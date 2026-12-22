@@ -70,9 +70,9 @@ export async function userAccess(profile_id: string, action: 'provision' | 'link
   throw new ApiError(body?.message ?? 'לא הצלחנו להכין את הכניסה למשתמש. בדוק שיש חיבור ונסה שוב.', body?.hint ?? 'NETWORK')
 }
 
-export async function nameLogin(name: string) {
-  const { data, error } = await supabase.functions.invoke('name-login', { body: { name } })
-  if (!error) return data as { token_hash: string; type: 'magiclink' }
+export async function nameLogin(name: string, code?: string) {
+  const { data, error } = await supabase.functions.invoke('name-login', { body: { name, code } })
+  if (!error) return data as { token_hash: string; type: 'magiclink'; need_code?: undefined } | { need_code: true }
   const body = await (error.context as Response | undefined)?.json?.().catch(() => null)
   throw new ApiError(body?.message ?? OFFLINE, body?.hint ?? 'NETWORK')
 }

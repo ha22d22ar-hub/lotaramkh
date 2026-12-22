@@ -11,6 +11,8 @@ export interface Person {
 }
 export interface User extends Person {
   phone?: string; access_until: string | null; perms: string[]; version: number; name_login: boolean
+  /** נכנס בשם פרטי ועוד לא בחר קוד אישי */
+  needs_code?: boolean; has_code?: boolean
   last_seen?: string | null; device?: string | null; open_sessions?: number
 }
 export interface Team { id: string; name: string; active: boolean; version: number }

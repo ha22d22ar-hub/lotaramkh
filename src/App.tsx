@@ -4,6 +4,7 @@ import { KINDS } from './lib/model'
 import { noticeTo, signOut, start, useStore } from './lib/store'
 import type { Kind } from './lib/types'
 import { back, go, useRoute } from './nav'
+import { CodeGate } from './CodeGate'
 import { PushGate, pushAsked } from './Push'
 import { toast, Toast } from './ui'
 import { FileForm, LibraryScreen } from './screens/Library'
@@ -68,6 +69,7 @@ export function App() {
     </div>
   )
 
+  if (s.meta.me.needs_code && navigator.onLine) return <CodeGate name={s.meta.me.full_name.split(' ')[0]} />
   if (parts[0] !== 'print' && !pushAsked(s.uid!)) return <PushGate uid={s.uid!} done={() => asked((n) => n + 1)} />
 
   const [a, b, c] = parts

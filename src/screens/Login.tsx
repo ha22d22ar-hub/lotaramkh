@@ -7,7 +7,7 @@ import { Err, F } from '../ui'
 const e164 = (p: string) => { const d = p.replace(/\D/g, ''); return '+' + (d.startsWith('00') ? d.slice(2) : d.startsWith('0') ? '972' + d.slice(1) : d) }
 
 export function Login({ token, type }: { token: string | null; type: string | null }) {
-  const [who, setWho] = useState(''), [code, setCode] = useState(''), [sent, setSent] = useState(false)
+  const [who, setWho] = useState(''), [code, setCode] = useState(''), [sent, setSent] = useState(false), [ask, setAsk] = useState(false)
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const id = who.includes('@') ? { email: who.trim() } : { phone: e164(who) }
 
@@ -30,7 +30,9 @@ export function Login({ token, type }: { token: string | null; type: string | nu
   const byName = !!who.trim() && !/[\d@]/.test(who)
   const send = (e: FormEvent) => { e.preventDefault(); void run(async () => {
     if (byName) {
-      const t = await nameLogin(who.trim()), { data, error } = await supabase.auth.verifyOtp(t)
+      const t = await nameLogin(who.trim(), ask ? code : undefined)
+      if (t.need_code) return setAsk(true)
+      const { data, error } = await supabase.auth.verifyOtp(t)
       check(error, 'הכניסה נכשלה. נסה שוב.')
       return enter(data.user!.id)
     }
@@ -54,9 +56,11 @@ export function Login({ token, type }: { token: string | null; type: string | nu
         <button className="link" onClick={() => go('login', true)}>כניסה עם קוד לטלפון</button>
       </> : !sent ? (
         <form className="sec" style={{ gap: 16 }} onSubmit={send}>
-          <F label="שם פרטי" hint="אפשר גם טלפון או מייל"><input value={who} onChange={(e) => setWho(e.target.value)} autoComplete="username" inputMode="text" required autoFocus /></F>
+          <F label="שם פרטי" hint="אפשר גם טלפון או מייל"><input value={who} onChange={(e) => setWho(e.target.value)} autoComplete="username" inputMode="text" required autoFocus readOnly={ask} /></F>
+          {ask && <F label="הקוד האישי שלך"><input className="ltr" type="password" inputMode="numeric" autoComplete="current-password" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus /></F>}
           <Err>{err}</Err>
           <button className="btn main big" disabled={busy}>{busy ? 'רגע…' : who.trim() && !byName ? 'שלח לי קוד' : 'כניסה'}</button>
+          {ask && <button type="button" className="link" onClick={() => { setAsk(false); setCode(''); setErr('') }}>כניסה עם שם אחר</button>}
         </form>
       ) : (
         <form className="sec" style={{ gap: 16 }} onSubmit={verify}>

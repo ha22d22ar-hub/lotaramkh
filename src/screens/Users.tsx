@@ -76,7 +76,7 @@ function Form({ user }: { user?: User }) {
         {v.role === 'reservist' && <F label="הגישה מסתיימת בתאריך" hint="אחרי התאריך הזה הכניסה נחסמת אוטומטית."><input required type="date" value={v.access_until} onChange={(e) => d.set({ access_until: e.target.value })} /></F>}
         {v.role === 'deputy' && <Chips label="מה מותר לו" options={Object.entries(PERMS)} value={v.perms} onChange={(x) => d.set({ perms: toggle(v.perms, x) })} />}
         <Check label="כניסה עם שם פרטי בלבד" checked={v.name_login} onChange={(name_login) => d.set({ name_login })} />
-        {v.name_login && <p className="sub">בלי קוד ובלי סיסמה: כל מי שיודע את הכתובת ואת השם יוכל להיכנס בשמו.</p>}
+        {v.name_login && <p className="sub">בכניסה הראשונה מספיק השם, ואז בוחרים קוד אישי בן 6 ספרות. מאז נכנסים עם השם והקוד.</p>}
       </div>
       <Err>{err}</Err>
       <button className="btn main big" disabled={busy}>{busy ? 'שומר…' : 'שמור'}</button>
@@ -101,6 +101,7 @@ function Access({ user: u, reload }: { user: User; reload: () => void }) {
     <div className="btns">
       {u.active && <button className="btn" disabled={busy} onClick={make}>קישור כניסה</button>}
       {!!u.open_sessions && <button className="btn" disabled={busy} onClick={() => confirm(`לנתק את ${u.full_name} מכל המכשירים?`) && run(() => call('disconnect_user', { p_id: u.id }))}>נתק מכל המכשירים</button>}
+      {u.has_code && <button className="btn" disabled={busy} onClick={() => confirm(`לאפס את הקוד של ${u.full_name}? כל המכשירים שלו ינותקו, ובכניסה הבאה הוא יבחר קוד חדש.`) && run(() => call('reset_login_code', { p_id: u.id }).then(() => toast('הקוד אופס')))}>אפס קוד כניסה</button>}
       <button className={'btn' + (u.active ? ' danger' : '')} disabled={busy} onClick={() => (!u.active || confirm(`להשבית את ${u.full_name}? הכניסה תיחסם מיד. כל התיעודים יישמרו עם השם.`))
         && run(() => call('save_user', { p_id: u.id, p_base: u.version, p_patch: { active: !u.active } }))}>{u.active ? 'השבת משתמש' : 'הפעל מחדש'}</button>
     </div>

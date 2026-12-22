@@ -517,7 +517,7 @@ describe('משתמשים', () => {
 })
 
 describe('כניסה עם שם פרטי', () => {
-  const target = (n) => rpc(db, {}, 'name_target', { p_name: n }, 'service_role')
+  const target = (n, c = null) => rpc(db, {}, 'name_target', { p_name: n, p_code: c }, 'service_role')
   test('רק מי שסומן, ורק בשם הפרטי', async () => {
     const id = randomUUID()
     await saveUser('manager', id, 0, { full_name: 'בדיקה כהן', role: 'soldier', name_login: true })
@@ -527,6 +527,20 @@ describe('כניסה עם שם פרטי', () => {
     expect(await code(saveUser('manager', randomUUID(), 0, { full_name: 'בלי טלפון', role: 'soldier' }))).toBe('INVALID')
     await saveUser('manager', id, 1, { active: false })
     expect((await target('בדיקה')).id).toBeUndefined()
+  })
+  test('בכניסה הראשונה בוחרים קוד, ומאז השם לבדו לא מספיק', async () => {
+    const id = randomUUID(), auth = randomUUID(), a = claimsFor(auth), b = claimsFor(auth), set = (c, x) => rpc(db, c, 'set_login_code', { p_code: x }), me = async (c) => (await rpc(db, c, 'sync_pull', { p_cursor: 0, p_meta: '' })).meta.me
+    await saveUser('manager', id, 0, { full_name: 'קודן', role: 'soldier', name_login: true }); await rpc(db, {}, 'link_auth_user', { p_id: id, p_auth: auth }, 'service_role')
+    for (const c of [a, b]) await rpc(db, c, 'start_session', { p_device: 'x' })
+    expect((await me(a)).needs_code).toBe(true); expect((await pull('soldier')).meta.me.needs_code).toBe(false)
+    for (const x of ['12345', 'abcdef', '111111', '123456', null]) expect(await code(set(a, x))).toBe('INVALID')
+    await set(a, '482913'); expect((await me(a)).needs_code).toBe(false); expect(await code(me(b))).toBe('REVOKED'); expect(await code(set(a, '777123'))).toBe('INVALID')
+    expect(await target('קודן')).toEqual({ need_code: true }); expect((await target('קודן', '000001')).error).toMatch('שגוי'); expect((await target('קודן', '482913')).id).toBe(id)
+    for (let i = 0; i < 5; i++) await target('קודן', '000001')
+    expect((await target('קודן', '482913')).error).toMatch('יותר מדי')
+    for (const u of ['soldier', 'lead']) expect(await code(rpc(db, U[u].claims, 'reset_login_code', { p_id: id }))).toBe('DENIED')
+    expect(JSON.stringify((await audit('manager', { p_q: 'קודן' })))).not.toContain('$2')
+    await rpc(db, U.manager.claims, 'reset_login_code', { p_id: id }); expect(await code(me(a))).toBe('REVOKED'); expect((await target('קודן')).id).toBe(id)
   })
   test('ניסיונות מוגבלים, ואין גישה מהדפדפן', async () => {
     await expect(rpc(db, U.soldier.claims, 'name_target', { p_name: 'x' })).rejects.toThrow(/permission denied/)

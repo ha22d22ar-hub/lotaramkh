@@ -9,7 +9,7 @@ import { MOVES } from '../lib/metrics.ts'
 import type { Acl, AuditRow, FileVersion, CheckItem, FileRef, ItemState, LogEntry, Kind, Material, Meta } from '../lib/types'
 import { Err, F, Pick, toast, useMeta } from '../ui'
 
-const ACTIONS: Record<string, string> = { create: 'יצירה', update: 'עדכון', delete: 'מחיקה', restore: 'שחזור', approve: 'אישור', login: 'כניסה', disable: 'השבתה', enable: 'הפעלה מחדש', disconnect: 'ניתוק מכשירים' }
+const ACTIONS: Record<string, string> = { create: 'יצירה', update: 'עדכון', delete: 'מחיקה', restore: 'שחזור', approve: 'אישור', login: 'כניסה', disable: 'השבתה', enable: 'הפעלה מחדש', disconnect: 'ניתוק מכשירים', code_set: 'בחירת קוד כניסה', code_reset: 'איפוס קוד כניסה' }
 const ENTITIES: Record<string, string> = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.one])), profiles: 'משתמש', teams: 'צוות', folders: 'תיקייה', settings: 'הגדרה' }
 export const SETTING_NAMES: Record<string, string> = { alerts: 'התראות', tasks: 'תזכורות ועומס במשימות', textile: 'תזכורות טקסטיל', inventory: 'בדיקות ציוד', library: 'ספריית מסמכים', file_categories: 'קטגוריות מסמכים', weekly: 'סיכום שבועי במייל', daily_template: 'תבנית דוח יומי', weekly_template: 'תבנית סיכום שבועי', presentation_template: 'תבנית מצגת', work_types: 'סוגי עבודה', inventory_categories: 'קטגוריות מלאי', meeting_partners: 'עם מי נפגשים' }
 

@@ -1,4 +1,4 @@
-// כניסה עם שם פרטי בלבד, למי שהמנהל סימן. השם נבדק במסד (name_target), כולל הגבלת ניסיונות.
+// כניסה עם שם פרטי, למי שהמנהל סימן, ועם קוד אישי אחרי שנבחר. השם והקוד נבדקים במסד (name_target), כולל הגבלת ניסיונות.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
@@ -8,10 +8,11 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
-    const { name } = await req.json()
-    const { data: t, error } = await admin.rpc('name_target', { p_name: String(name ?? '').slice(0, 60) })
+    const { name, code } = await req.json()
+    const { data: t, error } = await admin.rpc('name_target', { p_name: String(name ?? '').slice(0, 60), p_code: code == null ? null : String(code).slice(0, 20) })
     if (error) throw error
     if (t.error) return reply(403, { message: t.error, hint: 'DENIED' })
+    if (t.need_code) return reply(200, { need_code: true })
     const email = t.email ?? `${t.id}@users.invalid`
     if (!t.auth_user_id) {
       const { data, error: e1 } = await admin.auth.admin.createUser({ email, email_confirm: true, ...(t.phone && { phone: t.phone.slice(1), phone_confirm: true }) })

@@ -365,7 +365,11 @@ try {
     await p.getByLabel('שם פרטי').fill('אלמוני'); await p.getByRole('button', { name: 'כניסה' }).click()
     await p.getByText('השם לא מוכר').waitFor()
     await p.getByLabel('שם פרטי').fill('דוגמה'); await p.getByRole('button', { name: 'כניסה' }).click()
+    await p.getByRole('heading', { name: 'בחר קוד אישי' }).waitFor(); await p.getByLabel('קוד בן 6 ספרות').fill('482913'); await p.getByLabel('אותו קוד שוב').fill('482914'); await p.getByRole('button', { name: 'שמור קוד' }).click(); await p.getByText('לא זהים').waitFor(); await shot(p, 'code-set')
+    await p.getByLabel('אותו קוד שוב').fill('482913'); await p.getByRole('button', { name: 'שמור קוד' }).click()
     await p.getByRole('button', { name: 'המשך בלי עדכונים הפעם' }).click(); await p.getByText('שלום דוגמה').waitFor(); await p.context().close()
+    const q = await login(null); await q.getByLabel('שם פרטי').fill('דוגמה'); await q.getByRole('button', { name: 'כניסה' }).click(); await q.getByLabel('הקוד האישי שלך').fill('000001'); await q.getByRole('button', { name: 'כניסה', exact: true }).click(); await q.getByText('הקוד שגוי').waitFor(); await shot(q, 'code-ask')
+    await q.getByLabel('הקוד האישי שלך').fill('482913'); await q.getByRole('button', { name: 'כניסה', exact: true }).click(); await q.getByRole('button', { name: 'המשך בלי עדכונים הפעם' }).click(); await q.getByText('שלום דוגמה').waitFor(); await q.context().close()
   })
   const other = await login('0500000005'), refresh = async (p) => { await go(p, 'sync'); await p.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(p) }
   await step('משימה לצוות: פתיחה מהירה, הודעה לאנשי הצוות בלבד', async () => {
@@ -444,7 +448,7 @@ try {
   let link = ''
   await step('ספרייה: תיקייה עם הרשאות והעלאת מצגת מהטלפון', async () => {
     await go(boss, 'list/file'); await boss.getByRole('button', { name: 'תיקייה חדשה' }).click(); await boss.getByLabel('שם התיקייה').fill('בטיחות'); await boss.getByRole('button', { name: 'שמור תיקייה' }).click()
-    await boss.locator('.folder', { hasText: 'בטיחות' }).click()
+    await boss.locator('.folder', { hasText: 'בטיחות' }).click(); await boss.locator('main p b', { hasText: 'בטיחות' }).waitFor() // המסך מתחלף אחרי הלחיצה
     await boss.locator('.drop input').setInputFiles(pptxFile)
     await boss.getByText(/הוקטן מ-.*MB/).waitFor({ timeout: 30000 }); console.log('   ', await boss.getByText(/הוקטן מ-/).innerText())
     await boss.getByLabel('תגיות').fill('בטיחות, ירי'); await shot(boss, 'file-form')
