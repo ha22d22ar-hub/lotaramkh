@@ -1,0 +1,92 @@
+import { useEffect, type ReactNode } from 'react'
+import { configured } from './lib/api'
+import { KINDS } from './lib/model'
+import { signOut, start, useStore } from './lib/store'
+import type { Kind } from './lib/types'
+import { back, go, useRoute } from './nav'
+import { Toast } from './ui'
+import { Login } from './screens/Login'
+import { Home } from './screens/Home'
+import { Add, KindList, More } from './screens/Lists'
+import { RecordForm } from './screens/RecordForm'
+import { RecordView } from './screens/RecordView'
+import { SearchScreen } from './screens/Search'
+import { HistoryScreen } from './screens/History'
+import { Users, UserForm } from './screens/Users'
+import { SettingsScreen } from './screens/Settings'
+import { Audit } from './screens/Audit'
+import { SyncScreen } from './screens/Sync'
+
+const icon = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
+const NAV: [string, string, ReactNode][] = [
+  ['', 'בית', icon('M4 11l8-7 8 7v9h-5v-6H9v6H4z')],
+  ['list/task', 'משימות', icon('M4 6l2 2 3-4M4 14l2 2 3-4M13 6h7M13 14h7M13 20h7')],
+  ['add', 'הוספה', icon('M12 5v14M5 12h14')],
+  ['search', 'חיפוש', icon('M11 4a7 7 0 100 14 7 7 0 000-14zM16.5 16.5L21 21')],
+  ['more', 'עוד', icon('M4 7h16M4 12h16M4 17h16')],
+]
+
+function SyncBadge() {
+  const { pending, online, syncing, syncError } = useStore()
+  const all = [...pending.values()], bad = all.filter((p) => p.state !== 'pending').length
+  const [cls, text] = bad ? ['bad', `${bad} דורשים טיפול`] : syncError ? ['bad', 'שגיאת סנכרון']
+    : all.length ? ['wait', `${all.length} ממתינים לשליחה`] : !online ? ['wait', 'לא מחובר'] : ['', syncing ? 'מסנכרן…' : 'מסונכרן']
+  return <button className={'sync ' + cls} onClick={() => go('sync')}>{text}</button>
+}
+
+export function App() {
+  const s = useStore(), { parts, query } = useRoute(), path = parts.join('/')
+  useEffect(() => scrollTo(0, 0), [path])
+  if (!configured) return <div className="gate"><h1>האפליקציה עוד לא חוברה לשרת</h1><p>חסרות כתובת השרת והמפתח. ההוראות נמצאות בקובץ README.</p></div>
+  if (parts[0] === 'login' || s.phase === 'login') return <Login token={query.get('t')} type={query.get('k')} />
+  if (s.phase === 'locked') return <Locked />
+  if (!s.meta) return (
+    <div className="gate"><h1>טוען את הנתונים שלך…</h1>
+      {!s.syncing && <><p>{s.syncError ?? 'בפעם הראשונה צריך חיבור לאינטרנט. נסה שוב כשתהיה קליטה.'}</p><button className="btn main" onClick={() => start(s.uid!)}>נסה שוב</button></>}
+    </div>
+  )
+
+  const [a, b, c] = parts
+  const rec = b ? s.records.get(b) : undefined
+  const missing: [string, ReactNode] = ['לא נמצא', <div className="card"><p className="empty">הפריט לא נמצא. ייתכן שנמחק או שאין לך הרשאה לראות אותו.</p></div>]
+  const [title, body]: [string, ReactNode] = (() => {
+    switch (a) {
+      case undefined: return ['ניהול המחלקה', <Home />]
+      case 'list': return b in KINDS ? [KINDS[b as Kind].many, <KindList key={b} kind={b as Kind} />] : missing
+      case 'add': return ['מה להוסיף?', <Add />]
+      case 'new': return b in KINDS ? [b === 'report' ? (query.get('type') === 'weekly' ? 'סיכום שבועי' : 'דוח יומי') : KINDS[b as Kind].add,
+        <RecordForm key={location.hash} kind={b as Kind} reportType={query.get('type') === 'weekly' ? 'weekly' : 'daily'} />] : missing
+      case 'r': return !rec ? missing : c === 'edit' ? ['עריכת ' + KINDS[rec.kind].one, <RecordForm key={b} kind={rec.kind} rec={rec} />] : [KINDS[rec.kind].one, <RecordView key={b} r={rec} />]
+      case 'search': return ['חיפוש', <SearchScreen />]
+      case 'history': return ['היסטוריה וחקירה', <HistoryScreen />]
+      case 'users': return b ? [b === 'new' ? 'משתמש חדש' : 'עריכת משתמש', <UserForm key={b} id={b} />] : ['משתמשים', <Users />]
+      case 'settings': return ['הגדרות', <SettingsScreen />]
+      case 'audit': return ['יומן ביקורת', <Audit />]
+      case 'sync': return ['מצב סנכרון', <SyncScreen />]
+      case 'more': return ['עוד', <More />]
+      default: return missing
+    }
+  })()
+  return (
+    <div className="shell">
+      <header className="top">
+        {a && !NAV.some(([p]) => p === path) && <button className="back" aria-label="חזרה" onClick={back}>→</button>}
+        <h1>{title}</h1><SyncBadge />
+      </header>
+      <main>{body}</main>
+      <nav aria-label="ראשי">{NAV.map(([p, t, i]) => <button key={p} className={p === 'add' ? 'plus' : ''} aria-current={path === p ? 'page' : undefined} onClick={() => go(p)}>{i}{t}</button>)}</nav>
+      <Toast />
+    </div>
+  )
+}
+
+function Locked() {
+  const { lockReason, pending, uid } = useStore()
+  return (
+    <div className="gate"><h1>אין גישה כרגע</h1><p>{lockReason}</p>
+      {pending.size > 0 && <div className="note">{pending.size} שינויים שלא נשלחו שמורים במכשיר הזה. הם יישלחו אם תתחבר שוב עם אותו משתמש.</div>}
+      <button className="btn main big" onClick={() => signOut()}>כניסה מחדש</button>
+      <button className="btn" onClick={() => start(uid!)}>בדוק שוב</button>
+    </div>
+  )
+}

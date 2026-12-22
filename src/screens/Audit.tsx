@@ -1,0 +1,71 @@
+import { useEffect, useState } from 'react'
+import { call, message } from '../lib/api'
+import { fmtTime } from '../lib/dates'
+import { FIELDS, KINDS, PERMS, PRIORITIES, REPORT_TYPES, ROLES } from '../lib/model'
+import { sync } from '../lib/store'
+import type { AuditRow, Kind, Meta } from '../lib/types'
+import { Err, F, Pick, toast, useMeta } from '../ui'
+
+const ACTIONS: Record<string, string> = { create: 'יצירה', update: 'עדכון', delete: 'מחיקה', restore: 'שחזור', approve: 'אישור', login: 'כניסה', disable: 'השבתה', enable: 'הפעלה מחדש', disconnect: 'ניתוק מכשירים' }
+const ENTITIES: Record<string, string> = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.one])), profiles: 'משתמש', teams: 'צוות', settings: 'הגדרה' }
+export const SETTING_NAMES: Record<string, string> = { alerts: 'התראות', weekly_template: 'תבנית סיכום שבועי', presentation_template: 'תבנית מצגת', work_types: 'סוגי עבודה', inventory_categories: 'קטגוריות מלאי', meeting_partners: 'עם מי נפגשים' }
+
+/** ערך טכני לטקסט קריא */
+export function show(m: Meta, field: string, v: unknown, entity: string): string {
+  if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return 'ריק'
+  if (typeof v === 'boolean') return v ? 'כן' : 'לא'
+  const person = (id: unknown) => m.people.find((p) => p.id === id)?.full_name ?? String(id)
+  if (['assignees', 'shared_with'].includes(field)) return (v as string[]).map(person).join(', ')
+  if (['approved_by', 'created_by'].includes(field)) return person(v)
+  if (field === 'auth_user_id') return 'חובר'
+  if (field === 'team_id') return m.teams.find((t) => t.id === v)?.name ?? String(v)
+  if (field === 'kind') return KINDS[v as Kind].one
+  if (field === 'status') return KINDS[entity as Kind]?.statuses[String(v)] ?? String(v)
+  if (field === 'role') return ROLES[v as keyof typeof ROLES]
+  if (field === 'perms') return (v as string[]).map((p) => PERMS[p] ?? p).join(', ')
+  if (field === 'data.report_type') return REPORT_TYPES[String(v)]
+  if (field === 'data.priority') return PRIORITIES[String(v)] ?? String(v)
+  if (field.endsWith('_at')) return fmtTime(String(v))
+  if (Array.isArray(v)) return v.join(', ')
+  if (typeof v === 'object') return Object.entries(v).map(([k, x]) => `${k}: ${x}`).join('\n')
+  return String(v)
+}
+
+export function AuditItem({ a, onRestore }: { a: AuditRow; onRestore?: () => void }) {
+  const m = useMeta()
+  const late = a.client_at && Math.abs(+new Date(a.at) - +new Date(a.client_at)) > 120_000
+  return <details className="row" style={{ display: 'block' }}>
+    <summary style={{ color: 'inherit' }}><span><b>{a.actor_name}: {ACTIONS[a.action] ?? a.action}, {ENTITIES[a.entity] ?? a.entity} "{SETTING_NAMES[a.label] ?? a.label}"</b>
+      <span className="sub">{fmtTime(a.at)}{a.device && ` · ${a.device}`}{late && ` · בוצע בלי רשת ב-${fmtTime(a.client_at)}`}</span></span></summary>
+    <dl>{Object.keys(a.new ?? {}).map((k) => <div key={k} style={{ display: 'contents' }}><dt>{FIELDS[k] ?? k}</dt>
+      <dd className="pre">{a.old && <><span className="old">{show(m, k, a.old[k], a.entity)}</span>{' ← '}</>}<span className="new">{show(m, k, a.new![k], a.entity)}</span></dd></div>)}</dl>
+    {onRestore && a.action === 'delete' && <button className="btn" style={{ marginTop: 12 }} onClick={onRestore}>שחזר את הפריט</button>}
+  </details>
+}
+
+export function Audit() {
+  const m = useMeta(), empty = { q: '', actor: '', entity: '', action: '', from: '', to: '' }
+  const [f, setF] = useState(empty), [rows, setRows] = useState<AuditRow[]>([]), [more, setMore] = useState(false), [err, setErr] = useState(''), [tick, setTick] = useState(0)
+  const fetchRows = (before: number | null) => call<AuditRow[]>('search_audit', { p_q: f.q || null, p_actor: f.actor || null, p_entity: f.entity || null, p_action: f.action || null, p_from: f.from || null, p_to: f.to || null, p_before: before })
+  useEffect(() => {
+    let live = true
+    const t = setTimeout(() => fetchRows(null).then((r) => { if (live) { setRows(r); setMore(r.length === 50); setErr('') } }, (e) => live && setErr(message(e))), 300)
+    return () => { live = false; clearTimeout(t) }
+  }, [f, tick])
+  const next = () => fetchRows(rows[rows.length - 1].id).then((r) => { setRows([...rows, ...r]); setMore(r.length === 50) }, (e) => setErr(message(e)))
+  const restore = (id: string) => call('restore_record', { p_id: id }).then(() => { toast('הפריט שוחזר'); setTick(tick + 1); void sync() }, (e) => toast(message(e)))
+  return <>
+    <input type="search" aria-label="חיפוש ביומן" placeholder="חיפוש ביומן" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
+    <details><summary>סינון</summary><div className="two">
+      <Pick label="מי" value={f.actor} onChange={(actor) => setF({ ...f, actor })} empty="כולם" options={m.people.map((p) => [p.id, p.full_name])} />
+      <Pick label="פעולה" value={f.action} onChange={(action) => setF({ ...f, action })} empty="הכול" options={Object.entries(ACTIONS)} />
+      <Pick label="סוג" value={f.entity} onChange={(entity) => setF({ ...f, entity })} empty="הכול" options={Object.entries(ENTITIES)} />
+      <F label="מתאריך"><input type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></F>
+      <F label="עד תאריך"><input type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></F>
+    </div></details>
+    <Err>{err}</Err>
+    <div className="card">{rows.map((a) => <AuditItem key={a.id} a={a} onRestore={m.me.role === 'manager' ? () => restore(a.entity_id) : undefined} />)}
+      {!rows.length && !err && <p className="empty">אין רישומים שמתאימים לסינון.</p>}
+      {more && <button className="row link" onClick={next}>הצג עוד</button>}</div>
+  </>
+}

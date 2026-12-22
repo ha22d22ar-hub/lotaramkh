@@ -1,0 +1,64 @@
+// שרת פיתוח מקומי שמדמה את נקודות הקצה של Supabase שהאפליקציה משתמשת בהן.
+// לא מיועד לייצור: אין אימות אמיתי, וקוד הכניסה תמיד 123456.
+import { createServer } from 'node:http'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { createDb, rpc, seed, claimsFor } from './db.mjs'
+
+const db = await createDb()
+await seed(db)
+const refresh = new Map(), links = new Map()
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
+
+function session(claims) {
+  const exp = Math.floor(Date.now() / 1000) + 3600
+  const refresh_token = randomBytes(12).toString('hex')
+  refresh.set(refresh_token, claims)
+  return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ ...claims, exp })}.dev`, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token,
+    user: { id: claims.sub, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() } }
+}
+const byPhone = async (phone) => (await db.query(`select auth_user_id a, phone from app.profiles where phone = '+' || $1`, [String(phone).replace(/\D/g, '')])).rows[0]
+
+createServer(async (req, res) => {
+  const send = (code, body) => {
+    res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' })
+    res.end(body === undefined ? '' : JSON.stringify(body))
+  }
+  if (req.method === 'OPTIONS') return send(204)
+  let raw = ''
+  for await (const c of req) raw += c
+  const url = new URL(req.url, 'http://x'), path = url.pathname
+  try {
+    const body = raw ? JSON.parse(raw) : {}
+    const token = (req.headers.authorization ?? '').split('.')[1]
+    const claims = token ? JSON.parse(Buffer.from(token, 'base64url')) : {}
+    if (path.startsWith('/rest/v1/rpc/')) return send(200, await rpc(db, claims, path.slice(13), body))
+    if (path === '/functions/v1/user-access') {
+      const t = await rpc(db, claims, 'access_target', { p_id: body.profile_id })
+      const auth = t.auth_user_id ?? randomUUID()
+      await rpc(db, {}, 'link_auth_user', { p_id: t.id, p_auth: auth }, 'service_role')
+      if (body.action !== 'link') return send(200, { ok: true })
+      const token_hash = randomBytes(16).toString('hex')
+      links.set(token_hash, auth)
+      return send(200, { token_hash, type: 'magiclink' })
+    }
+    if (path === '/auth/v1/otp') return (await byPhone(body.phone)) ? send(200, {}) : send(422, { code: 'otp_disabled', message: 'Signups not allowed for otp' })
+    if (path === '/auth/v1/verify') {
+      if (body.token_hash) {
+        const auth = links.get(body.token_hash)
+        links.delete(body.token_hash)
+        return auth ? send(200, session(claimsFor(auth))) : send(403, { code: 'otp_expired', message: 'expired' })
+      }
+      const u = await byPhone(body.phone)
+      if (!u || body.token !== '123456') return send(403, { code: 'otp_expired', message: 'expired' })
+      return send(200, session(claimsFor(u.a, { phone: u.phone.slice(1) })))
+    }
+    if (path === '/auth/v1/token') {
+      const c = refresh.get(body.refresh_token)
+      return c ? send(200, session(c)) : send(400, { code: 'refresh_token_not_found', message: 'bad' })
+    }
+    if (path === '/auth/v1/logout') return send(204)
+    send(404, { message: 'not found' })
+  } catch (e) {
+    send(400, { code: e.code ?? 'X', message: e.message, hint: e.hint ?? null })
+  }
+}).listen(54321, () => console.log('שרת פיתוח: http://localhost:54321  (טלפון 0500000001 עד 0500000006, קוד 123456)'))

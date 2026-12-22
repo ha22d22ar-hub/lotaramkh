@@ -1,0 +1,83 @@
+// מסד נתונים מקומי לפיתוח ולבדיקות: Postgres אמיתי (PGlite) עם אותן מיגרציות של הייצור.
+import { PGlite } from '@electric-sql/pglite'
+import { readdirSync, readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+
+const dir = new URL('../supabase/migrations/', import.meta.url)
+
+export async function createDb() {
+  const db = new PGlite()
+  // מה ש-Supabase מספק מוכן
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema auth;
+    grant usage on schema auth, public to anon, authenticated, service_role;
+    create function auth.jwt() returns jsonb language sql stable as
+      $$ select coalesce(nullif(current_setting('request.jwt.claims', true),''),'{}')::jsonb $$;
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(auth.jwt()->>'sub','')::uuid $$;
+    alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;`)
+  for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'))
+  return db
+}
+
+/** מריץ פונקציה ציבורית בזהות של המשתמש, כמו PostgREST */
+export function rpc(db, claims, fn, args = {}, role = 'authenticated') {
+  if (!/^[a-z_]+$/.test(fn) || !Object.keys(args).every((k) => /^[a-z_]+$/.test(k))) throw new Error('bad name')
+  const keys = Object.keys(args)
+  return db.transaction(async (tx) => {
+    const { rows: types } = await tx.query(
+      `select unnest(proargnames) n, format_type(unnest(proargtypes::oid[]), null) t from pg_proc where proname=$1 and pronamespace='public'::regnamespace`, [fn])
+    const type = Object.fromEntries(types.map((t) => [t.n, t.t]))
+    await tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)])
+    await tx.exec(`set local role ${role}`)
+    const vals = keys.map((k) => (type[k] === 'jsonb' && args[k] !== null ? JSON.stringify(args[k]) : args[k]))
+    const { rows } = await tx.query(
+      `select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}::${type[k] ?? 'text'}`).join(',')}) v`, vals)
+    return rows[0]?.v ?? null
+  })
+}
+
+export const claimsFor = (authId, extra = {}) => ({
+  sub: authId, role: 'authenticated', session_id: randomUUID(),
+  amr: [{ method: 'otp', timestamp: Math.floor(Date.now() / 1000) }], ...extra,
+})
+
+/** צוותים, משתמשים ופריטים לדוגמה */
+export async function seed(db) {
+  const T = { textile: randomUUID(), workshop: randomUUID() }
+  await db.query(`insert into app.teams(id,name) values ($1,'צוות טקסטיל'),($2,'צוות סדנה')`, [T.textile, T.workshop])
+  const today = (await db.query(`select app.today()::text d`)).rows[0].d
+  const day = (n) => new Date(Date.parse(today) + n * 864e5).toISOString().slice(0, 10)
+  const users = {}
+  const add = async (key, name, role, team, phone, x = {}) => {
+    const u = { id: randomUUID(), auth: randomUUID(), phone }
+    await db.query(`insert into app.profiles(id,auth_user_id,full_name,role,team_id,phone,access_until,perms) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [u.id, u.auth, name, role, team, phone, x.until ?? null, x.perms ?? []])
+    u.claims = claimsFor(u.auth)
+    users[key] = u
+  }
+  await add('manager', 'מנהל לדוגמה', 'manager', null, '+972500000001')
+  await add('deputy', 'סגנית לדוגמה', 'deputy', null, '+972500000002', { perms: ['task', 'doc', 'report', 'meeting', 'approve'] })
+  await add('lead', 'מפקד צוות טקסטיל', 'team_lead', T.textile, '+972500000003')
+  await add('soldier', 'חייל א׳', 'soldier', T.textile, '+972500000004')
+  await add('soldier2', 'חייל ב׳', 'soldier', T.workshop, '+972500000005')
+  await add('reservist', 'מילואימניק לדוגמה', 'reservist', T.textile, '+972500000006', { until: day(14) })
+  for (const u of Object.values(users)) await rpc(db, u.claims, 'start_session', { p_device: 'נתוני דוגמה' })
+  const save = (u, patch, id = randomUUID()) =>
+    rpc(db, users[u].claims, 'save_record', { p_id: id, p_base: 0, p_patch: patch, p_op: randomUUID(), p_ops: [], p_client_at: new Date().toISOString() })
+      .then((r) => r.record)
+  const { soldier, soldier2, reservist, lead } = users
+  const recs = {
+    soldierTask: await save('manager', { kind: 'task', title: 'תיקון 12 אפודים', body: 'רצועות קרועות', assignees: [soldier.id], team_id: T.textile, due_date: today, data: { priority: 'high' } }),
+    late: await save('manager', { kind: 'task', title: 'ספירת ציוד בסדנה', assignees: [soldier2.id], team_id: T.workshop, due_date: day(-3) }),
+    done: await save('manager', { kind: 'task', title: 'גזירת בד לנרתיקים', assignees: [soldier.id], team_id: T.textile, status: 'done', data: { result: '40 יחידות מוכנות' } }),
+    resTask: await save('manager', { kind: 'task', title: 'הדרכת מכונת תפירה', assignees: [reservist.id], team_id: T.textile, due_date: day(5) }),
+    secret: await save('manager', { kind: 'file', title: 'מסמך רגיש לדוגמה', team_id: T.textile, sensitive: true }),
+  }
+  for (const n of [-80, -50, -20, -6]) await save('manager', { kind: 'meeting', title: 'פגישת תיאום טקסטיל', on_date: day(n), status: 'held', team_id: T.textile, assignees: [lead.id], data: { partner: 'מחלקת טקסטיל' } })
+  await save('manager', { kind: 'meeting', title: 'פגישת תיאום טקסטיל', on_date: day(2), team_id: T.textile, assignees: [lead.id], data: { partner: 'מחלקת טקסטיל', time: '10:00' } })
+  for (const n of [-21, -14, -7]) await save('deputy', { kind: 'report', title: 'סיכום שבועי', on_date: day(n), data: { report_type: 'weekly', sections: { 'מה בוצע השבוע': 'לדוגמה' } } })
+  await save('manager', { kind: 'inventory', title: 'חוט ניילון שחור', team_id: T.textile, data: { category: 'חומרי גלם', qty: 3, min_qty: 10, unit: 'גלילים' } })
+  await save('soldier', { kind: 'doc', title: 'תיקון תיקי נשיאה', body: 'הוחלפו 5 רוכסנים', on_date: day(-1), assignees: [soldier.id], data: { work_type: 'תיקון' } })
+  return { users, teams: T, recs, today, day, save }
+}
