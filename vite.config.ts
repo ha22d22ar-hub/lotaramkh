@@ -6,6 +6,8 @@ export default defineConfig({
   base: './',
   plugins: [
     react(),
+    // GitHub Pages מגיש את שורש המאגר: קובץ המקור מפנה ל-docs, והקובץ הבנוי לא
+    { name: 'to-docs', transformIndexHtml: (html) => html.replace(/\s*<script id="to-docs">.*?<\/script>/, '') },
     VitePWA({
       registerType: 'autoUpdate',
       workbox: { globPatterns: ['**/*.{js,css,html,svg,png}', '**/heebo-{hebrew,latin}-*.woff2'], globIgnores: ['push.js'], importScripts: ['push.js'] },
