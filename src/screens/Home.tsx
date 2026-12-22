@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { addDays, fmtDate, today, weekStart } from '../lib/dates'
-import { awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck, leads, teamNames, canMessage } from '../lib/model'
+import { awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck, leads, teamNames, canMessage, GREETS } from '../lib/model'
 import { byDue, dueText } from '../lib/tasks'
 import { canControl } from './Control'
 import { call } from '../lib/api'
 import { save, sync, useStore } from '../lib/store'
 import { emptyFilter, isStale, select, totals } from '../lib/textile'
 import { isShort, isTask } from '../lib/metrics.ts'
+import { Clock, GreetPick } from '../Greet'
 import { PushCard } from '../Push'
 import { MoveRow } from './Inventory'
 import { canWeek } from './Week'
@@ -60,7 +61,7 @@ export function Home() {
   return <>
     <div className="hero">
       <div className="hero-top">
-        <div><h2>שלום {m.me.full_name.split(' ')[0]}</h2><p>{new Date().toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
+        <div><h2>שלום {m.me.full_name.split(' ')[0]}</h2><p className="say">{GREETS[m.me.greet ?? 'name'].say}</p><Clock /></div>
         <div className="ring" role="img" aria-label={`הושלמו ${pct} אחוז מהמשימות השבוע`}>
           <svg viewBox="0 0 104 104"><circle cx="52" cy="52" r="46" /><circle className="val" cx="52" cy="52" r="46" pathLength={100} strokeDasharray="100 100" strokeDashoffset={100 - pct} opacity={pct ? 1 : 0} /></svg>{pct}%</div>
       </div>
@@ -75,6 +76,7 @@ export function Home() {
       <button className="btn main" onClick={() => go(textileTeam ? 'new/textile' : 'new/doc')}>תיעוד חדש</button>
       <button className="btn main" onClick={() => go('new/report?type=daily')}>דוח יומי</button>
     </div>
+    {!m.me.greet && <GreetPick />}
     {duty.map((x) => <div key={x.id} className="ask"><b>{x.state === 'late' ? 'עוד לא אישרת ביצוע' : 'הפעולה שלך להיום'}</b><span>{x.r.title}, {x.state === 'late' ? `היה צריך לבצע עד ${x.r.data.due_time}` : `${x.r.data.start} עד ${x.r.data.due_time}`}</span><button className="btn main" onClick={() => go('r/' + x.id)}>לביצוע ואישור</button></div>)}
     {has(m, 'task') && todays.length > 0 && <Section title="פעולות יומיות"><button className="week" onClick={() => go('routines')}><span><b>{count('done')}</b>בוצעו</span><span><b>{count('open')}</b>ממתינות</span><span><b>{count('late')}</b>עבר הזמן</span></button></Section>}
     {fresh.map((r) => <div key={r.id} className="ask"><b>{r.data.priority === 'urgent' ? 'משימה דחופה' : 'משימה חדשה'}</b><span>{r.title}{r.due_date && `, עד ${dueText(r)}`}</span>

@@ -556,6 +556,12 @@ try {
     boss.once('dialog', () => {}); await boss.getByRole('button', { name: 'הפסק הודעה' }).click(); await boss.getByText('הופסקה', { exact: true }).waitFor(); await sol.context().close()
   })
 
+  if (PART === 3) await step('שעון וברכה אישית במסך הבית', async () => {
+    const p = await login('0500000005'); assert.match(await p.locator('.clock').innerText(), /^\d\d:\d\d$/); await shot(p, 'greet-ask')
+    await p.getByRole('button', { name: 'נסיכה' }).click(); await p.getByText('מה קורה נסיכה?').waitFor(); await p.getByText('איך לפנות אליך?').waitFor({ state: 'detached' }); await shot(p, 'greet')
+    await go(p, 'more'); await p.getByRole('button', { name: 'מלך', exact: true }).click(); await synced(p); await go(p, ''); await p.getByText('מה קורה יא מלך?').waitFor(); await p.context().close()
+  })
+
   if (PART === 2) await step('אין גלישה לרוחב, בטלפון ובמחשב', async () => {
     const wide = await login('0500000001', { viewport: { width: 1280, height: 800 } })
     await shot(wide, 'desktop')

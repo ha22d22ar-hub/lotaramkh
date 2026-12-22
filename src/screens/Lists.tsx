@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { canCreate, has, isLate, isOpen, KIND_LIST, KINDS, activityDate, matches, ROLES, canMessage } from '../lib/model'
 import { signOut, useStore } from '../lib/store'
+import { GreetPick } from '../Greet'
 import { PushCard } from '../Push'
 import { fmtDate, PRESETS, preset, today, type Preset } from '../lib/dates'
 import { canWeek, openWeek } from './Week'
@@ -65,6 +66,7 @@ export function More() {
   return <>
     <div className="card">{links.map(([to, t]) => <button key={to} className="row" onClick={() => go(to)}><b>{t}</b></button>)}</div>
     <PushCard />
+    <GreetPick />
     <p className="sub">מחובר בתור {m.me.full_name}, {ROLES[m.me.role]}</p>
     <button className="btn danger" onClick={out}>התנתקות</button>
   </>

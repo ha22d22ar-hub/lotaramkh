@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { call, message } from '../lib/api'
 import { fmtTime } from '../lib/dates'
-import { FIELDS, AVAIL, KINDS, PERMS, place, PRIORITIES, REPEATS, REPORT_TYPES, ROLES } from '../lib/model'
+import { FIELDS, GREETS, AVAIL, KINDS, PERMS, place, PRIORITIES, REPEATS, REPORT_TYPES, ROLES } from '../lib/model'
 import { sync } from '../lib/store'
 import { entries, LEVELS, pathName, whoName } from '../lib/library'
 import { DAYS, ROTA } from '../lib/routines.ts'
@@ -45,6 +45,7 @@ export function show(m: Meta, field: string, v: unknown, entity: string): string
   if (field === 'kind') return KINDS[v as Kind].one
   if (field === 'status') return KINDS[entity as Kind]?.statuses[String(v)] ?? String(v)
   if (field === 'role') return ROLES[v as keyof typeof ROLES]
+  if (field === 'greet') return GREETS[v as keyof typeof GREETS]?.pick ?? String(v)
   if (field === 'extra_teams') return (v as string[]).map((x) => m.teams.find((t) => t.id === x)?.name ?? x).join(', ')
   if (field === 'perms') return (v as string[]).map((p) => PERMS[p] ?? p).join(', ')
   if (field === 'data.report_type') return REPORT_TYPES[String(v)]

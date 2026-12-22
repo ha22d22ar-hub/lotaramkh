@@ -542,6 +542,11 @@ describe('כניסה עם שם פרטי', () => {
     expect(JSON.stringify((await audit('manager', { p_q: 'קודן' })))).not.toContain('$2')
     await rpc(db, U.manager.claims, 'reset_login_code', { p_id: id }); expect(await code(me(a))).toBe('REVOKED'); expect((await target('קודן')).id).toBe(id)
   })
+  test('כל אחד בוחר איך לפנות אליו', async () => {
+    const set = (g) => rpc(db, U.soldier.claims, 'set_greet', { p_greet: g })
+    await set('princess'); expect((await pull('soldier')).meta.me.greet).toBe('princess'); expect((await pull('soldier2')).meta.me.greet).toBe(null)
+    for (const g of ['x', null]) expect(await code(set(g))).toBe('INVALID')
+  })
   test('ניסיונות מוגבלים, ואין גישה מהדפדפן', async () => {
     await expect(rpc(db, U.soldier.claims, 'name_target', { p_name: 'x' })).rejects.toThrow(/permission denied/)
     for (let i = 0; i < 30; i++) await target('ניחוש')
