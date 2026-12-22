@@ -50,6 +50,14 @@ export async function readForm(image: string): Promise<FormRead> {
   throw new ApiError(body?.message ?? 'אין חיבור לקריאת הטופס. הצילום נשמר, אפשר למלא ידנית.', body?.hint ?? 'NETWORK')
 }
 
+/** שליחת הסיכום השבועי עכשיו, דרך אותה פונקציה שהתזמון משתמש בה */
+export async function sendWeek(id: string): Promise<void> {
+  const { error } = await supabase.functions.invoke('jobs', { body: { id }, timeout: 90_000 })
+  if (!error) return
+  const body = await (error.context as Response | undefined)?.json?.().catch(() => null)
+  throw new ApiError(body?.message ?? 'אין חיבור. הסיכום לא נשלח.', body?.hint ?? 'NETWORK')
+}
+
 export const message = (e: unknown) => (e instanceof ApiError ? e.message : 'משהו השתבש. נסה שוב, ואם זה חוזר פנה למנהל המערכת.')
 
 export function deviceName() {

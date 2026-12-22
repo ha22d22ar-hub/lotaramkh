@@ -44,14 +44,14 @@ begin
 end $$;
 
 create function app.has(p app.profiles, perm text) returns boolean language sql immutable as
-$$ select p.role = 'manager' or (p.role = 'deputy' and perm = any(p.perms)) $$;
+$$ select p.role = 'manager' or (p.role = 'deputy' and case perm when 'move' then 'inventory' else perm end = any(p.perms)) $$;
 
 create function app.can_read(p app.profiles, r app.records) returns boolean language sql immutable as $$
   select r.deleted_at is null and coalesce(case
     when p.role = 'manager' then true
     when p.id = any(r.shared_with) or r.created_by = p.id then true
     when p.role = 'reservist' then false            -- רק מה שאושר לו במפורש
-    when p.id = any(r.assignees) then true
+    when p.id = any(r.assignees) or r.data->>'holder' = p.id::text then true
     when r.sensitive and not app.has(p,'sensitive') then false
     when p.role = 'deputy' then app.has(p, r.kind)
     when p.role = 'team_lead' then r.team_id = p.team_id
@@ -70,7 +70,7 @@ $$ select to_jsonb(r) - 'seq' - 'last_op' - 'deleted_at' $$;
 create function app.flat(j jsonb) returns jsonb language sql immutable as $$
   select case when jsonb_typeof(j->'data') = 'object'
     then (j - 'data') || coalesce((select jsonb_object_agg('data.'||key, value) from jsonb_each(j->'data')), '{}')
-    else j end - array['version','seq','updated_at','updated_by','last_op','created_at','data.thumb'] $$;
+    else j end - array['version','seq','updated_at','updated_by','last_op','created_at','data.thumb','data.snapshot'] $$;
 
 create function app.write_audit(p_action text, p_entity text, p_id text, p_label text, p_old jsonb, p_new jsonb)
 returns void language plpgsql security definer set search_path = app, pg_temp as $$

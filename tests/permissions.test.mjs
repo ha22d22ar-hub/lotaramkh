@@ -1,5 +1,9 @@
 import { beforeAll, describe, expect, test } from 'vitest'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import pptx from 'pptxgenjs'
+import { metrics } from '../src/lib/metrics.ts'
+import { sendWeek } from '../supabase/functions/jobs/core.ts'
 import { addPhoto, claimsFor, createDb, rpc, seed, seePhoto } from '../dev/db.mjs'
 
 let db, s, U
@@ -18,7 +22,7 @@ describe('צפייה', () => {
   test('חייל רואה רק את שלו', async () => {
     const own = ['כיסוי לציוד קשר', 'החלפת רוכסנים', 'תפירת כיסים לאפודים', ...Array(4).fill('ייצור נרתיקים')]
     expect((await titles('soldier')).sort()).toEqual(['גזירת בד לנרתיקים', 'תיקון 12 אפודים', 'תיקון תיקי נשיאה', ...own].sort())
-    expect(await titles('soldier2')).toEqual(['ספירת ציוד בסדנה'])
+    expect((await titles('soldier2')).sort()).toEqual(['דיסק חיתוך 115', 'דיסק חיתוך 115', 'ספירת ציוד בסדנה']) // אחראי על הדיסקים, ורואה גם את תנועת הפתיחה
     expect((await pull('soldier2')).meta.people.some((p) => p.phone && p.id !== U.soldier2.id)).toBe(false)
   })
   test('מפקד רואה את הצוות אבל לא מידע רגיש או צוות אחר', async () => {
@@ -134,6 +138,170 @@ describe('טקסטיל', () => {
     for (let i = 0; i < 40; i++) await rpc(db, U.lead.claims, 'start_form_read')
     expect(await code(rpc(db, U.lead.claims, 'start_form_read'))).toBe('INVALID')
   })
+})
+
+describe('מלאי', () => {
+  const item = async (id) => (await rpc(db, U.manager.claims, 'fetch_records', { p_ids: [id] }))[0]
+  const move = (u, it, data, body = 'בדיקה', id = randomUUID()) => save(u, id, 0, { kind: 'move', title: 'x', body, on_date: s.today, data: { item: it.id, ...data } })
+  test('פריט חדש דורש תמונה וסוג ציוד, ונפתח בתנועת פתיחה', async () => {
+    expect(await code(create('manager', { kind: 'inventory', title: 'בלי תמונה', data: { type: 'fixed', qty: 1 } }))).toBe('INVALID')
+    const m = (await pull('manager')).records.find((r) => r.kind === 'move' && r.data.item === s.recs.discs.id)
+    expect([m.data.before.qty, m.data.after.qty, m.data.opening, m.created_by]).toEqual([0, 40, true, U.manager.id])
+  })
+  test('כמות משתנה רק בתנועה, עם ערך קודם וחדש', async () => {
+    const d = s.recs.discs
+    expect(await code(save('manager', d.id, 1, { data: { qty: 99 } }))).toBe('INVALID')
+    const m = (await move('manager', d, { type: 'out', qty: 10 })).record
+    expect([m.status, m.data.before.qty, m.data.after.qty]).toEqual(['applied', 40, 30])
+    expect((await item(d.id)).data.qty).toBe(30)
+    expect(await code(move('manager', d, { type: 'out', qty: 31 }))).toBe('INVALID')
+    expect(await code(move('manager', d, { type: 'out', qty: -3 }))).toBe('INVALID')
+    expect(await code(move('manager', d, { type: 'out', qty: 1 }, ' '))).toBe('INVALID')
+    expect(await code(save('manager', m.id, 1, { status: 'rejected' }))).toBe('DENIED')
+    expect((await audit('manager', { p_q: 'דיסק' })).some((a) => a.old?.['data.qty'] === 40 && a.new['data.qty'] === 30 && a.actor_id === U.manager.id)).toBe(true)
+  })
+  test('שליחה חוזרת של אותה תנועה לא נספרת פעמיים', async () => {
+    const id = randomUUID(), op = randomUUID(), p = { kind: 'move', body: 'קנייה', on_date: s.today, data: { item: s.recs.discs.id, type: 'in', qty: 5 } }
+    await save('manager', id, 0, p, op); await save('manager', id, 0, p, op); await save('manager', id, 0, p, randomUUID(), [op]).catch(() => {})
+    expect((await item(s.recs.discs.id)).data.qty).toBe(35)
+  })
+  test('מי שלא מורשה רק מבקש, ומורשה מאשר', async () => {
+    const d = s.recs.discs
+    const m = (await move('soldier2', d, { type: 'out', qty: 25 })).record
+    expect(m.status).toBe('requested')
+    expect((await item(d.id)).data.qty).toBe(35)
+    expect(await code(save('soldier2', m.id, 1, { status: 'applied' }))).toBe('DENIED')
+    expect(await code(save('soldier2', d.id, (await item(d.id)).version, { status: 'worn' }))).toBe('DENIED')
+    expect(await code(move('soldier', d, { type: 'out', qty: 1 }))).toBe('GONE')
+    expect((await save('manager', m.id, 1, { status: 'applied' })).record.approved_by).toBe(U.manager.id)
+    expect((await item(d.id)).data.qty).toBe(10)
+    const { rows } = await db.query(`select profile_id p from app.notices where url = $1 and title like 'חוסר%'`, ['r/' + d.id])
+    expect(rows.map((r) => r.p).sort()).toEqual([U.manager.id, U.soldier2.id].sort())
+  })
+  test('ציוד קבוע: מי מחזיק, תיקון, בדיקה וגריעה', async () => {
+    const x = s.recs.machine
+    expect(await code(move('lead', x, { type: 'out' }))).toBe('INVALID')
+    await move('lead', x, { type: 'out', holder: U.soldier.id })
+    expect((await rpc(db, U.soldier.claims, 'fetch_records', { p_ids: [x.id] }))[0].data.holder).toBe(U.soldier.id)
+    await move('lead', x, { type: 'back' })
+    expect(await rpc(db, U.soldier.claims, 'fetch_records', { p_ids: [x.id] })).toEqual([])
+    await move('lead', x, { type: 'repair_out', qty: 1 })
+    expect((await item(x.id)).status).toBe('repair')
+    await move('lead', x, { type: 'repair_in', qty: 1 })
+    await move('lead', x, { type: 'service', next_check: '2030-01-01' })
+    expect([(await item(x.id)).status, (await item(x.id)).data.last_check, (await item(x.id)).data.next_check]).toEqual(['ok', s.today, '2030-01-01'])
+    await move('lead', x, { type: 'scrap', qty: 1 })
+    expect((await item(x.id)).status).toBe('retired')
+    expect(await code(move('lead', x, { type: 'in', qty: 1 }))).toBe('INVALID')
+  })
+  test('פריט עם תנועות לא נמחק, שינוי מצב נרשם כתנועה', async () => {
+    expect(await code(save('manager', s.recs.discs.id, (await item(s.recs.discs.id)).version, { deleted: true }))).toBe('INVALID')
+    const v = (await save('manager', s.recs.pail.id, 1, { status: 'worn' })).record.version
+    const m = (await pull('manager')).records.find((r) => r.kind === 'move' && r.data.type === 'state')
+    expect([m.data.before.status, m.data.after.status]).toEqual(['ok', 'worn'])
+    expect(await code(save('manager', s.recs.pail.id, v, { deleted: true }))).toBe('INVALID')
+    expect(await code(save('manager', s.recs.thread.id, 1, { deleted: true }))).toBe('OK')
+    await rpc(db, U.manager.claims, 'restore_record', { p_id: s.recs.thread.id })
+    expect((await pull('manager')).records.filter((r) => r.data.item === s.recs.thread.id).length).toBe(1)
+  })
+  test('שינוי צפייה בפריט חל גם על התנועות', async () => {
+    const t = await item(s.recs.thread.id)
+    await save('manager', t.id, t.version, { shared_with: [U.soldier2.id] })
+    expect((await pull('soldier2')).records.some((r) => r.kind === 'move' && r.data.item === t.id)).toBe(true)
+  })
+})
+
+describe('דוחות וסיכום שבועי', () => {
+  const setting = (key, value) => db.query(`update app.settings set value = value || $2::jsonb where key = $1`, [key, JSON.stringify(value)])
+  const at = async (t) => { await db.query(`select app.tick($1::timestamp)`, [t]); return (await db.query(`select key, profile_id p from app.notices where key ~ '^(daily|week)' order by id`)).rows }
+  const thu = '2031-01-09', out = []
+  const env = { rpc: (f, a) => rpc(db, {}, f, a, 'service_role'), photo: async () => readFileSync(new URL('../dev/sample.jpg', import.meta.url)), mail: async (m) => { out.push(m) }, push: async () => true, newKeys: () => ({ publicKey: 'a', privateKey: 'b' }), Pptx: pptx }
+  test('תזכורת יומית, תזכורת שנייה והתראה למנהל, בלי כפילויות', async () => {
+    await setting('alerts', { daily_report_people: [U.soldier.id, U.lead.id] })
+    expect(await at(thu + ' 10:00')).toEqual([])
+    expect((await at(thu + ' 16:31')).map((n) => n.p).sort()).toEqual([U.soldier.id, U.lead.id].sort())
+    expect((await at(thu + ' 16:40')).filter((n) => n.key.startsWith('daily')).length).toBe(2)
+    await create('soldier', { kind: 'report', title: 'יומי', on_date: thu, data: { report_type: 'daily' } })
+    const late = (await at(thu + ' 19:05')).filter((n) => /^daily[23]/.test(n.key)).map((n) => n.p)
+    expect(late).toEqual([U.lead.id, U.manager.id])
+    expect((await at('2031-01-10 19:05')).filter((n) => n.key.includes('2031-01-10'))).toEqual([]) // שישי
+  })
+  test('יום חמישי: טיוטה, הודעה, ואז שליחה אחת', async () => {
+    const rows = () => db.query(`select id, data, sensitive from app.records where data->'dept' = 'true' and on_date = $1`, [thu]).then((r) => r.rows)
+    expect((await rows()).length).toBe(1) // נוצר כבר בבדיקה הקודמת, אחרי שעת ההכנה
+    await at(thu + ' 15:05')
+    expect((await db.query('select count(*)::int n from app.week_sends')).rows[0].n).toBe(1)
+    const [w] = await rows()
+    expect(w.sensitive).toBe(true)
+    await sendWeek(env, w.id, null)
+    await at(thu + ' 15:10')
+    expect((await db.query('select count(*)::int n from app.week_sends')).rows[0].n).toBe(0)
+    expect((await rows())[0].data.sent_to).toEqual(['manager@example.com'])
+  })
+  test('המייל כולל מדדים, קישורים ומצגת, בלי תוכן רגיש', async () => {
+    out.length = 0
+    await setting('weekly', { site: 'https://app.example/' })
+    const t = await create('manager', { kind: 'task', title: 'סוד <b>כמוס</b>', sensitive: true, due_date: s.today })
+    await create('manager', { kind: 'task', title: 'גלוי <script>', due_date: s.today })
+    const id = await rpc(db, U.manager.claims, 'open_week', { p_day: s.today })
+    expect(await rpc(db, U.manager.claims, 'open_week', { p_day: s.today })).toBe(id)
+    await sendWeek(env, id, U.manager.id)
+    const m = out[0]
+    expect(m.html).toContain(`https://app.example/#/r/${s.recs.daily.id}`)
+    expect(m.html).toContain('גלוי &lt;script&gt;')
+    expect(m.html).not.toContain('כמוס'); expect(m.html).not.toContain(t.id)
+    expect(Buffer.from(m.attachment.base64, 'base64').subarray(0, 2).toString()).toBe('PK')
+    const snap = (await rpc(db, U.manager.claims, 'fetch_records', { p_ids: [id] }))[0].data.snapshot
+    const v = Object.fromEntries(snap.metrics.map((x) => [x.key, x.value]))
+    expect([v.made, v.fixed]).toEqual([24, 7])
+    expect(v.moves).toBe((await pull('manager')).records.filter((r) => r.kind === 'move' && r.status === 'applied' && !r.data.opening).length)
+    expect(snap.shortages.some((x) => x.id === s.recs.discs.id)).toBe(true)
+  })
+  test('כישלון שליחה נרשם והמנהל מקבל הודעה', async () => {
+    const id = await rpc(db, U.manager.claims, 'open_week', { p_day: s.day(-7) })
+    await expect(sendWeek({ ...env, mail: async () => { throw new Error('נפל') } }, id, null)).rejects.toThrow('נפל')
+    expect((await db.query(`select 1 from app.notices where key like 'weekfail:%'`)).rows.length).toBe(1)
+    expect((await rpc(db, U.manager.claims, 'fetch_records', { p_ids: [id] }))[0].data.sent_at).toBeUndefined()
+  })
+  test('הסיכום המחלקתי סגור למי שלא מורשה, ואי אפשר לזייף שליחה', async () => {
+    for (const u of ['deputy', 'lead', 'soldier']) expect(await code(rpc(db, U[u].claims, 'open_week', { p_day: s.today }))).toBe('DENIED')
+    const id = await rpc(db, U.manager.claims, 'open_week', { p_day: s.today })
+    expect(await code(rpc(db, U.deputy.claims, 'can_send_week', { p_id: id }))).toBe('DENIED')
+    const r = await create('lead', { kind: 'report', title: 'x', on_date: s.today, data: { report_type: 'weekly', dept: true, sent_at: 'x', snapshot: {} } })
+    expect([r.data.dept, r.data.sent_at, r.data.snapshot]).toEqual([undefined, undefined, undefined])
+    for (const f of ['claim_jobs', 'week_data', 'set_vapid']) await expect(rpc(db, U.manager.claims, f, {})).rejects.toThrow()
+    expect(await code(rpc(db, {}, 'claim_jobs', { p_key: 'x' }, 'service_role'))).toBe('DENIED')
+  })
+  test('התראות נשלחות רק למכשירים מחוברים של משתמש פעיל, ולכתובות מוכרות בלבד', async () => {
+    const sub = (e) => ({ p_sub: { endpoint: e, keys: { p256dh: 'a', auth: 'b' } } })
+    expect(await code(rpc(db, U.lead.claims, 'save_push', sub('https://evil.example/x')))).toBe('INVALID')
+    expect(await code(rpc(db, U.lead.claims, 'save_push', sub('https://evil.example/googleapis.com/')))).toBe('INVALID')
+    await rpc(db, U.lead.claims, 'save_push', sub('https://fcm.googleapis.com/fcm/send/1'))
+    await rpc(db, U.soldier.claims, 'save_push', sub('https://web.push.apple.com/2'))
+    await db.query(`update app.sessions set revoked_at = now() where profile_id = $1`, [U.soldier.id])
+    await db.query(`insert into app.notices (key, profile_id, title) values ('t1', $1, 'למפקד'), ('t2', $2, 'לחייל')`, [U.lead.id, U.soldier.id])
+    const key = (await db.query(`select value v from app.private where key = 'cron_key'`)).rows[0].v
+    const j = await rpc(db, {}, 'claim_jobs', { p_key: key }, 'service_role')
+    expect(j.push.filter((x) => ['למפקד', 'לחייל'].includes(x.title)).map((x) => x.title)).toEqual(['למפקד'])
+    expect((await rpc(db, {}, 'claim_jobs', { p_key: key }, 'service_role')).push).toEqual([])
+    await db.query(`update app.sessions set revoked_at = null where profile_id = $1`, [U.soldier.id])
+  })
+})
+
+describe('מדדים', () => {
+  const T = '2031-03-12', now = { from: '2031-03-09', to: '2031-03-15' }, before = { from: '2031-03-02', to: '2031-03-08' }
+  const task = (x) => ({ kind: 'task', status: 'open', data: {}, created_at: '2031-02-01T10:00:00Z', due_date: null, done_date: null, ...x })
+  const get = (all) => Object.fromEntries(metrics(all, now, before, T).map((m) => [m.key, [m.value, m.prev]]))
+  test('איחור ועמידה בזמנים מול השבוע הקודם', () => {
+    const m = get([task({ due_date: '2031-03-10', status: 'done', done_date: '2031-03-10' }), task({ due_date: '2031-03-10', status: 'done', done_date: '2031-03-11' }), task({ due_date: '2031-03-05' }), task({ due_date: '2031-03-14' }), task({ due_date: '2031-03-01', status: 'cancelled' })])
+    expect(m.ontime).toEqual([50, 0]); expect(m.late).toEqual([1, 1]); expect(m.closed).toEqual([2, 0])
+  })
+  test('חוסרים בתקופה קודמת משוחזרים מהתנועות', () => {
+    const item = { id: 'i', kind: 'inventory', status: 'ok', created_at: '2031-01-01T00:00:00Z', data: { type: 'consumable', qty: 2, min_qty: 5 } }
+    const mv = { kind: 'move', status: 'applied', on_date: '2031-03-10', created_at: '2031-03-10T09:00:00Z', data: { item: 'i', type: 'out', before: { qty: 9, repair: 0, status: 'ok', min_qty: 5 } } }
+    expect(get([item, mv]).short).toEqual([1, 0])
+  })
+  test('שעות הלילה נספרות לפי שעון ישראל', () => expect(get([task({ created_at: '2031-03-08T22:30:00Z' })]).opened).toEqual([1, 0]))
 })
 
 describe('משתמשים', () => {

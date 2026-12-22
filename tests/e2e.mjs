@@ -1,17 +1,35 @@
 // בדיקת קצה לקצה בדפדפן מול שרת הפיתוח. הרצה: npm run e2e
+// הבדיקה רצה בשלושה חלקים במקביל, כל אחד עם שרת ונתונים משלו. חלק יחיד: PART=1 npm run e2e
 import { createRequire } from 'node:module'
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 let pw
 try { pw = createRequire(import.meta.url)('playwright') } catch { console.error('חסר Playwright: npm i -D playwright'); process.exit(1) }
-const shots = process.env.SHOTS
+const build = () => assert.equal(spawnSync('npx', ['vite', 'build', '--mode', 'development', '--outDir', 'dist-e2e/base'], { stdio: 'ignore' }).status, 0)
+const PART = Number(process.env.PART ?? 0)
+if (!PART) {
+  build()
+  const codes = await Promise.all([1, 2, 3].map((n) => new Promise((ok) => spawn(process.execPath, [process.argv[1]], { env: { ...process.env, PART: String(n), BUILT: '1' }, stdio: 'inherit' }).on('exit', ok))))
+  console.log(codes.every((c) => c === 0) ? 'כל החלקים עברו' : 'יש כישלון')
+  process.exit(codes.every((c) => c === 0) ? 0 : 1)
+}
+const shots = process.env.SHOTS, BACK = 54320 + PART, FRONT = 4300 + PART, OUT = 'dist-e2e/' + PART
 if (shots) mkdirSync(shots, { recursive: true })
 
-assert.equal(spawnSync('npx', ['vite', 'build', '--mode', 'development', '--outDir', 'dist-e2e'], { stdio: 'ignore' }).status, 0)
-const procs = [spawn('node', ['dev/server.mjs']), spawn('node', ['node_modules/vite/bin/vite.js', 'preview', '--outDir', 'dist-e2e', '--port', '4188', '--strictPort'])]
-const URL_ = 'http://localhost:4188/'
-for (const u of [URL_, 'http://localhost:54321/x']) for (let i = 0; ; i++) { try { await fetch(u); break } catch { if (i > 60) throw new Error('לא עלה: ' + u); await new Promise((r) => setTimeout(r, 250)) } }
+if (process.env.PART && !process.env.BUILT) build()
+rmSync(OUT, { recursive: true, force: true }); cpSync('dist-e2e/base', OUT, { recursive: true })
+for (const f of readdirSync(OUT + '/assets')) if (f.endsWith('.js')) { const t = readFileSync(`${OUT}/assets/${f}`, 'utf8'); if (t.includes('localhost:54321')) writeFileSync(`${OUT}/assets/${f}`, t.replaceAll('localhost:54321', 'localhost:' + BACK)) }
+const procs = [spawn('node', ['dev/server.mjs'], { env: { ...process.env, PORT: String(BACK) } })]
+process.on('exit', () => procs.forEach((p) => p.kill()))
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json', woff2: 'font/woff2' }
+const web = createServer((q, r) => {
+  const f = OUT + (q.url.split('?')[0] === '/' ? '/index.html' : q.url.split('?')[0])
+  try { const b = readFileSync(f); r.writeHead(200, { 'content-type': TYPES[f.split('.').pop()] ?? 'application/octet-stream' }); r.end(b) } catch { r.writeHead(404); r.end() }
+}).listen(FRONT)
+const URL_ = `http://localhost:${FRONT}/`
+for (const u of [URL_, `http://localhost:${BACK}/x`]) for (let i = 0; ; i++) { try { await fetch(u); break } catch { if (i > 60) throw new Error('לא עלה: ' + u); await new Promise((r) => setTimeout(r, 250)) } }
 
 const browser = await pw.chromium.launch()
 const errors = []
@@ -34,12 +52,16 @@ async function login(phone, opts = {}) {
 const go = (p, h) => p.evaluate((x) => { location.hash = '/' + x }, h)
 const shot = async (p, n) => { if (shots) { await p.waitForTimeout(1500); await p.screenshot({ path: `${shots}/${n}.png`, fullPage: true }) } }
 const synced = (p) => p.locator('.sync', { hasText: 'מסונכרן' }).waitFor()
-const step = async (name, f) => { const t = Date.now(); await f(); console.log(`✓ ${name} (${Date.now() - t}ms)`) }
+const step = async (name, f) => { const t = Date.now(); await f(); console.log(`✓ [${PART}] ${name} (${Date.now() - t}ms)`) }
 
 try {
-  if (shots) { const p = await login(null); await shot(p, 'login'); await p.context().close() }
+  if (shots && PART === 1) { const p = await login(null); await shot(p, 'login'); await p.context().close() }
   const [boss, soldier, deputy] = await Promise.all([login('0500000001'), login('050-0000004'), login('0500000002')])
 
+  const jpg = await (await browser.newPage({ viewport: { width: 1200, height: 1600 } })).screenshot({ type: 'jpeg' })
+  const pic = { name: 'a.jpg', mimeType: 'image/jpeg', buffer: jpg }
+
+  if (PART === 1) {
   await step('חייל רואה רק את שלו, גם בחיפוש ובקישור ישיר', async () => {
     await shot(soldier, 'soldier-home')
     await go(soldier, 'search')
@@ -142,8 +164,34 @@ try {
     await boss.getByRole('searchbox').fill('תיעוד מהשטח')
     await boss.getByText('בוצע בלי רשת').or(boss.getByText('יצירה, תיעוד')).first().waitFor()
   })
-  const jpg = await (await browser.newPage({ viewport: { width: 1200, height: 1600 } })).screenshot({ type: 'jpeg' })
-  const pic = { name: 'a.jpg', mimeType: 'image/jpeg', buffer: jpg }
+  await step('סיכום שבועי לפי התבנית', async () => {
+    await go(deputy, 'new/report?type=weekly')
+    await deputy.getByLabel('מה בוצע השבוע').fill('הושלמו כל התיקונים')
+    await shot(deputy, 'weekly')
+    await deputy.getByRole('button', { name: 'הגש' }).click(); await synced(deputy)
+  })
+  await step('שינוי הגדרה מגיע למשתמש אחר', async () => {
+    await go(boss, 'settings')
+    await boss.getByText('סוגי עבודה', { exact: true }).click()
+    const card = boss.locator('details[open]')
+    await card.getByLabel('פריט חדש').fill('רקמה')
+    await card.getByRole('button', { name: 'שמור' }).click()
+    await boss.getByText('ההגדרה נשמרה').waitFor()
+    await go(soldier, 'sync'); await soldier.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(soldier)
+    await go(soldier, 'new/doc')
+    await soldier.getByRole('button', { name: 'רקמה' }).waitFor()
+  })
+  await step('השבתה חוסמת מיד ומוחקת נתונים מהמכשיר', async () => {
+    await go(boss, 'users')
+    await boss.getByText('חייל חדש').click()
+    await boss.getByRole('button', { name: 'השבת משתמש' }).click()
+    await boss.getByRole('button', { name: 'הפעל מחדש' }).waitFor()
+    await go(fresh, 'sync'); await fresh.getByRole('button', { name: 'סנכרן עכשיו' }).click()
+    await fresh.getByText('החשבון הושבת').waitFor()
+  })
+  }
+
+  if (PART === 2) {
   await step('טקסטיל: תיעוד עם תמונה, גם בלי רשת', async () => {
     await go(soldier, '')
     await soldier.getByRole('button', { name: 'תיעוד חדש' }).click()
@@ -203,46 +251,115 @@ try {
     await boss.getByRole('button', { name: 'חזרה' }).click()
     await boss.locator('[data-made]').waitFor()
   })
-  await step('סיכום שבועי לפי התבנית', async () => {
-    await go(deputy, 'new/report?type=weekly')
-    await deputy.getByLabel('מה בוצע השבוע').fill('הושלמו כל התיקונים')
-    await shot(deputy, 'weekly')
-    await deputy.getByRole('button', { name: 'הגש' }).click(); await synced(deputy)
+  }
+
+  if (PART === 3) {
+  await step('מלאי: פריט חדש עם תמונה, חיפוש ותנועה בלי רשת', async () => {
+    await go(boss, 'new/inventory')
+    await boss.getByLabel('שם הפריט').fill('ראשי דיסק למשחזת')
+    await boss.getByRole('button', { name: 'שמור' }).click()
+    await boss.getByText('חסרה תמונה').waitFor()
+    await boss.getByLabel('צלם תמונה').setInputFiles(pic)
+    await boss.locator('.photos img').waitFor()
+    await boss.getByLabel(/מק"ט/).fill('7290009876543')
+    await boss.getByLabel('כמות במלאי').fill('20')
+    await boss.getByLabel('התראה מתחת לכמות').fill('10')
+    await boss.getByLabel('מחסן').fill('מחסן ב')
+    await shot(boss, 'inv-form')
+    await boss.getByRole('button', { name: 'שמור' }).click(); await boss.locator('.big-num').waitFor(); await synced(boss)
+    await go(boss, 'list/inventory')
+    await boss.getByRole('searchbox').fill('6543')
+    await boss.locator('.row').first().click()
+    await boss.context().setOffline(true)
+    await boss.getByLabel('כמות', { exact: true }).fill('14')
+    await boss.getByLabel('סיבה').fill('עבודה בסדנה')
+    await boss.getByRole('button', { name: 'רשום תנועה' }).click()
+    await boss.getByText('1 ממתינים לשליחה').waitFor()
+    assert.equal(await boss.locator('.big-num').innerText(), '6')
+    await boss.context().setOffline(false); await boss.evaluate(() => dispatchEvent(new Event('online'))); await synced(boss)
+    await boss.getByText('מ-20 ל-6').waitFor()
+    await shot(boss, 'inv-item')
+    await go(boss, 'list/inventory'); await shot(boss, 'inv-list')
   })
-  await step('שינוי הגדרה מגיע למשתמש אחר', async () => {
-    await go(boss, 'settings')
-    await boss.getByText('סוגי עבודה', { exact: true }).click()
-    const card = boss.locator('details[open]')
-    await card.getByLabel('פריט חדש').fill('רקמה')
-    await card.getByRole('button', { name: 'שמור' }).click()
-    await boss.getByText('ההגדרה נשמרה').waitFor()
-    await go(soldier, 'sync'); await soldier.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(soldier)
-    await go(soldier, 'new/doc')
-    await soldier.getByRole('button', { name: 'רקמה' }).waitFor()
+  await step('מלאי: בקשה של לא מורשה ואישור, חוסרים והזמנה', async () => {
+    const other = await login('0500000005')
+    await go(other, 'list/inventory')
+    await other.getByText('דיסק חיתוך').click()
+    await other.getByLabel('כמות', { exact: true }).fill('5')
+    await other.getByLabel('סיבה').fill('נגמרו בעמדה')
+    await other.getByRole('button', { name: 'שלח לאישור' }).click(); await synced(other)
+    assert.equal(await other.locator('.big-num').innerText(), '40')
+    await go(boss, 'sync'); await boss.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(boss)
+    await go(boss, 'list/move')
+    await boss.getByRole('button', { name: 'אשר', exact: true }).click(); await synced(boss)
+    await boss.getByText('מ-40 ל-35').waitFor()
+    await go(boss, 'shortages')
+    await boss.locator('.row').nth(1).waitFor()
+    await boss.getByRole('button', { name: 'צור רשימת הזמנה' }).click()
+    assert.equal(await boss.getByLabel('כמות להזמנה, ראשי דיסק למשחזת').inputValue(), '14')
+    await shot(boss, 'order')
+    await boss.getByRole('button', { name: 'PDF' }).click()
+    await boss.getByRole('heading', { name: 'רשימת הזמנה' }).waitFor()
+    await go(boss, 'print/stock'); await boss.getByRole('heading', { name: 'דוח מלאי' }).waitFor(); await shot(boss, 'stock-print')
+    await other.context().close()
   })
-  await step('השבתה חוסמת מיד ומוחקת נתונים מהמכשיר', async () => {
-    await go(boss, 'users')
-    await boss.getByText('חייל חדש').click()
-    await boss.getByRole('button', { name: 'השבת משתמש' }).click()
-    await boss.getByRole('button', { name: 'הפעל מחדש' }).waitFor()
-    await go(fresh, 'sync'); await fresh.getByRole('button', { name: 'סנכרן עכשיו' }).click()
-    await fresh.getByText('החשבון הושבת').waitFor()
+  await step('דוח יומי עם תמונה', async () => {
+    await go(soldier, 'new/report?type=daily')
+    await soldier.getByLabel('מה בוצע היום').fill('נתפרו 30 נרתיקים')
+    await soldier.getByLabel('חוסרים ותקלות').fill('מחט נשברה')
+    await soldier.getByLabel('צלם תמונה').setInputFiles(pic)
+    await soldier.locator('.photos img').waitFor()
+    await shot(soldier, 'daily')
+    await soldier.getByRole('button', { name: 'הגש' }).click(); await soldier.locator('main h1').waitFor(); await synced(soldier)
+    await go(soldier, 'list/report')
+    await soldier.getByLabel('חיפוש ברשימה').fill('מחט'); await soldier.getByText('1 דוחות').waitFor()
   })
-  await step('אין גלישה לרוחב, בטלפון ובמחשב', async () => {
+  await step('מדדים: השוואה ופירוט', async () => {
+    await go(boss, 'sync'); await boss.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(boss)
+    await go(boss, 'metrics')
+    assert.equal(await boss.locator('[data-metric=made] b').innerText(), '24')
+    await boss.locator('[data-metric=short]').click()
+    await boss.getByText('חוסרים פתוחים: מה עומד').waitFor()
+    await shot(boss, 'metrics')
+  })
+  await step('סיכום שבועי: יצירה, עריכה, מצגת ושליחה', async () => {
+    await go(boss, 'list/report')
+    await boss.getByRole('button', { name: 'סיכום שבועי', exact: true }).click()
+    await boss.getByRole('button', { name: 'ערוך' }).click()
+    await boss.getByLabel('ברכה אישית').fill('כל הכבוד על השבוע')
+    await boss.locator('.pick img').first().waitFor()
+    await shot(boss, 'week-edit')
+    await boss.getByRole('button', { name: 'שמור', exact: true }).click(); await synced(boss)
+    const [file] = await Promise.all([boss.waitForEvent('download'), boss.getByRole('button', { name: 'הורד מצגת' }).click()])
+    if (shots) await file.saveAs(shots + '/deck.pptx')
+    await boss.getByRole('button', { name: 'מצגת כ-PDF' }).click()
+    await boss.locator('.ph-grid img').first().waitFor()
+    if (shots) { await boss.waitForTimeout(800); await boss.pdf({ path: shots + '/deck.pdf', preferCSSPageSize: true, printBackground: true }) }
+    await boss.getByRole('button', { name: 'חזרה' }).click()
+    await boss.getByRole('button', { name: 'שלח עכשיו' }).click()
+    await boss.getByText(/^נשלח .*manager@example/).waitFor()
+    await shot(boss, 'week')
+    const { mails } = await (await fetch(`http://localhost:${BACK}/dev/outbox`)).json()
+    assert.equal(mails.length, 1); assert.match(mails[0].html, /כל הכבוד על השבוע/); assert.ok(mails[0].attachment.base64.length > 1000)
+    if (shots) { const p = await (await browser.newContext({ viewport: { width: 700, height: 900 } })).newPage(); await p.setContent(mails[0].html); await p.screenshot({ path: shots + '/mail.png', fullPage: true }); await p.context().close() }
+  })
+  }
+
+  if (PART === 2) await step('אין גלישה לרוחב, בטלפון ובמחשב', async () => {
     const wide = await login('0500000001', { viewport: { width: 1280, height: 800 } })
     await shot(wide, 'desktop')
     await boss.setViewportSize({ width: 340, height: 700 })
-    for (const p of [boss, wide]) for (const h of ['', 'add', 'more', 'list/inventory', 'list/textile', 'new/textile', 'new/task', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync']) {
+    for (const p of [boss, wide]) for (const h of ['', 'add', 'more', 'list/inventory', 'list/textile', 'new/textile', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=daily', 'new/task', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync']) {
       await go(p, h); await p.waitForTimeout(120)
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'גלישה במסך ' + h)
     }
   })
   assert.deepEqual(errors, [])
-  console.log('הכול עבר')
+  console.log(`חלק ${PART} עבר`)
 } catch (e) {
-  console.error('✗', e.message)
-  if (shots) for (const [i, c] of browser.contexts().entries()) await c.pages()[0]?.screenshot({ path: `${shots}/fail-${i}.png` }).catch(() => {})
+  console.error(`✗ [${PART}]`, e.message)
+  if (shots) for (const [i, c] of browser.contexts().entries()) await c.pages()[0]?.screenshot({ path: `${shots}/fail-${PART}-${i}.png` }).catch(() => {})
   process.exitCode = 1
 } finally {
-  await browser.close(); procs.forEach((p) => p.kill())
+  await browser.close(); procs.forEach((p) => p.kill()); web.close(); web.closeAllConnections()
 }

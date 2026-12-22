@@ -1,21 +1,22 @@
 import { useState } from 'react'
 import { call, message } from '../lib/api'
-import { ROLES } from '../lib/model'
 import { sync } from '../lib/store'
-import type { Role, SettingsMap, Team } from '../lib/types'
-import { Chips, DraftNote, Err, F, toast, toggle, useDraft, useMeta } from '../ui'
+import type { SettingsMap, Team } from '../lib/types'
+import { Check, Chips, DraftNote, Err, F, toast, toggle, useDraft, useMeta } from '../ui'
 import { SETTING_NAMES } from './Audit'
 
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת']
-type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'textile'>
+type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'textile' | 'inventory' | 'weekly' | 'presentation_template'>
 
 export function SettingsScreen() {
   const { settings: s } = useMeta()
   return <>
     <Alerts key={'a' + s.alerts.version} />
     <TextileRules key={'t' + s.textile.version} />
+    <Weekly key={'w' + s.weekly.version} />
+    <Checks key={'i' + s.inventory.version} />
     <Teams />
-    {(['weekly_template', 'work_types', 'inventory_categories', 'meeting_partners', 'presentation_template'] as ListKey[]).map((k) => <ListEditor key={k + s[k].version} k={k} />)}
+    {(['daily_template', 'weekly_template', 'work_types', 'inventory_categories', 'meeting_partners'] as ListKey[]).map((k) => <ListEditor key={k + s[k].version} k={k} />)}
   </>
 }
 
@@ -29,18 +30,19 @@ function useSave<K extends keyof SettingsMap>(k: K, version: number, done: () =>
 }
 
 function Alerts() {
-  const { settings } = useMeta(), d = useDraft('set-alerts', () => ({ ...settings.alerts.value, version: settings.alerts.version })), v = d.value
-  const { save, err, busy } = useSave('alerts', v.version, d.done)
+  const { settings, people } = useMeta(), d = useDraft('set-alerts', () => ({ ...settings.alerts.value, version: settings.alerts.version })), v = d.value
+  const { save, err, busy } = useSave('alerts', v.version, d.done), bad = v.daily_report_deadline <= v.daily_report_time
   return <details className="card pad"><summary>שעות והתראות</summary><div className="sec" style={{ gap: 16 }}>
     <DraftNote d={d} />
-    <F label="שעת הגשת הדוח היומי"><input type="time" value={v.daily_report_time} onChange={(e) => d.set({ daily_report_time: e.target.value })} /></F>
+    <div className="two"><F label="שעת ההתראה לדוח היומי"><input type="time" value={v.daily_report_time} onChange={(e) => d.set({ daily_report_time: e.target.value })} /></F>
+    <F label="אם לא מולא עד" hint="תישלח תזכורת נוספת, והתראה למנהל"><input type="time" value={v.daily_report_deadline} onChange={(e) => d.set({ daily_report_deadline: e.target.value })} /></F></div>
     <Chips label="ימים שבהם מגישים" options={DAYS.map((x, i) => [String(i), x])} value={v.daily_report_days.map(String)} onChange={(x) => d.set({ daily_report_days: toggle(v.daily_report_days.map(String), x).map(Number).sort() })} />
-    <Chips label="מי מגיש דוח יומי" options={Object.entries(ROLES)} value={v.daily_report_roles} onChange={(x) => d.set({ daily_report_roles: toggle(v.daily_report_roles, x) as Role[] })} />
+    <Chips label="מי אחראי על הדוח היומי" options={people.filter((p) => p.active || v.daily_report_people.includes(p.id)).map((p) => [p.id, p.full_name])} value={v.daily_report_people} onChange={(x) => d.set({ daily_report_people: toggle(v.daily_report_people, x) })} />
     <div className="two">
       <F label="להציג משימות כמה ימים לפני היעד"><input type="number" min={0} max={60} value={v.due_soon_days} onChange={(e) => d.set({ due_soon_days: +e.target.value })} /></F>
       <F label="להציג פגישות כמה ימים קדימה"><input type="number" min={0} max={60} value={v.meetings_ahead_days} onChange={(e) => d.set({ meetings_ahead_days: +e.target.value })} /></F>
     </div>
-    <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => { const { version: _, ...x } = v; void save(x) }}>שמור</button>
+    <Err>{err || (bad && 'השעה השנייה צריכה להיות אחרי שעת ההתראה.')}</Err><button className="btn main" disabled={busy || bad} onClick={() => { const { version: _, ...x } = v; void save(x) }}>שמור</button>
   </div></details>
 }
 
@@ -49,6 +51,30 @@ function TextileRules() {
   return <details className="card pad"><summary>תזכורות טקסטיל</summary><div className="sec" style={{ gap: 16 }}>
     <F label="להזכיר למבצע אחרי כמה ימים בביצוע"><input type="number" min={1} max={90} value={d.value.stale_days} onChange={(e) => d.set({ stale_days: +e.target.value })} /></F>
     <Err>{err}</Err><button className="btn main" disabled={busy || d.value.stale_days < 1} onClick={() => save({ stale_days: d.value.stale_days })}>שמור</button></div></details>
+}
+
+function Weekly() {
+  const { settings: s } = useMeta(), here = location.origin + location.pathname
+  const d = useDraft('set-weekly', () => ({ ...s.weekly.value, site: s.weekly.value.site || here, version: s.weekly.version })), v = d.value, { save, err, busy } = useSave('weekly', v.version, d.done), bad = v.prepare >= v.time
+  return <details className="card pad"><summary>סיכום שבועי במייל</summary><div className="sec" style={{ gap: 16 }}><DraftNote d={d} />
+    <Chips label="יום השליחה" options={DAYS.map((x, i) => [String(i), x])} value={String(v.day)} onChange={(x) => d.set({ day: +x })} />
+    <div className="two"><F label="שעת הכנת הטיוטה" hint="מכאן ועד השליחה אפשר לערוך"><input type="time" value={v.prepare} onChange={(e) => d.set({ prepare: e.target.value })} /></F><F label="שעת השליחה"><input type="time" value={v.time} onChange={(e) => d.set({ time: e.target.value })} /></F></div>
+    <Check label="לשלוח אוטומטית בשעה הזו" checked={v.send} onChange={(send) => d.set({ send })} /><Check label="לצרף מצגת למייל" checked={v.deck} onChange={(deck) => d.set({ deck })} />
+    <F label="ברכה קבועה"><textarea value={v.greeting} onChange={(e) => d.set({ greeting: e.target.value })} /></F>
+    <F label="כתובת האפליקציה" hint="לכאן יובילו הקישורים במייל"><input className="ltr" type="url" value={v.site} onChange={(e) => d.set({ site: e.target.value })} /></F>
+    <p className="sub">המייל נשלח לכל מנהל פעיל שיש לו כתובת מייל בכרטיס המשתמש.</p>
+    <Err>{err || (bad && 'שעת השליחה צריכה להיות אחרי שעת ההכנה.')}</Err><button className="btn main" disabled={busy || bad || !/^https?:\/\//.test(v.site)} onClick={() => { const { version: _, ...x } = v; void save(x) }}>שמור</button>
+    <DeckTitles key={s.presentation_template.version} /></div></details>
+}
+function DeckTitles() {
+  const { settings: s } = useMeta(), d = useDraft('set-deck', () => ({ t: s.presentation_template.value, version: s.presentation_template.version })), { save, err, busy } = useSave('presentation_template', d.value.version, d.done), t = d.value.t
+  return <details><summary>כותרות קבועות במצגת</summary><div className="sec" style={{ gap: 12 }}>{(Object.keys(t) as (keyof typeof t)[]).map((k) => <F key={k} label={s.presentation_template.value[k]}><input value={t[k]} maxLength={60} onChange={(e) => d.set({ t: { ...t, [k]: e.target.value } })} /></F>)}
+    <Err>{err}</Err><button className="btn main" disabled={busy || Object.values(t).some((x) => !x.trim())} onClick={() => save(t)}>שמור כותרות</button></div></details>
+}
+function Checks() {
+  const { settings: s } = useMeta(), d = useDraft('set-inventory', () => ({ ...s.inventory.value, version: s.inventory.version })), { save, err, busy } = useSave('inventory', d.value.version, d.done)
+  return <details className="card pad"><summary>בדיקות ציוד</summary><div className="sec" style={{ gap: 16 }}><F label="להציג בדיקות כמה ימים מראש"><input type="number" min={1} max={365} value={d.value.check_days} onChange={(e) => d.set({ check_days: +e.target.value })} /></F>
+    <Err>{err}</Err><button className="btn main" disabled={busy || d.value.check_days < 1} onClick={() => save({ check_days: d.value.check_days })}>שמור</button></div></details>
 }
 
 function ListEditor({ k }: { k: ListKey }) {

@@ -2,7 +2,7 @@ import { activityDate } from './model'
 import type { Rec } from './types'
 
 export const ACTIVITIES = {
-  meetings: 'פגישות שהתקיימו', weekly: 'סיכומי שבוע', daily: 'דוחות יומיים', tasks_done: 'משימות שהושלמו', tasks_open: 'משימות שנפתחו', docs: 'תיעודים', textile: 'עבודות טקסטיל שהושלמו',
+  meetings: 'פגישות שהתקיימו', weekly: 'סיכומי שבוע', daily: 'דוחות יומיים', tasks_done: 'משימות שהושלמו', tasks_open: 'משימות שנפתחו', docs: 'תיעודים', textile: 'עבודות טקסטיל שהושלמו', moves: 'תנועות מלאי',
 } as const
 export type Activity = keyof typeof ACTIVITIES
 export interface Query { activity: Activity; from: string; to: string; partner?: string; team?: string; who?: string }
@@ -15,6 +15,7 @@ const isActivity: Record<Activity, (r: Rec) => boolean> = {
   tasks_open: (r) => r.kind === 'task',
   docs: (r) => r.kind === 'doc',
   textile: (r) => r.kind === 'textile' && r.status === 'done',
+  moves: (r) => r.kind === 'move' && r.status === 'applied',
 }
 export const dateOf = (a: Activity, r: Rec) => (a === 'tasks_open' ? new Date(r.created_at).toLocaleDateString('sv') : activityDate(r))
 

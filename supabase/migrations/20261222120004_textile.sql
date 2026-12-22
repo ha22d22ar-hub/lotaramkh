@@ -12,16 +12,18 @@ alter table app.records
     else array['active'] end)),
   add constraint dated check (kind not in ('doc','textile','report','meeting') or on_date is not null);
 
--- תנאי הסגירה: כמות חיובית ולפחות תמונה אחת שבאמת הגיעה לשרת
-create function app.textile_complete(r app.records) returns boolean language plpgsql stable
+create function app.has_photo(r app.records) returns boolean language plpgsql stable
 security definer set search_path = app, pg_temp as $$
 begin
-  if jsonb_typeof(r.data->'qty') is distinct from 'number' or (r.data->>'qty')::numeric <= 0
-     or jsonb_typeof(r.data->'photos') is distinct from 'array' then return false; end if;
+  if jsonb_typeof(r.data->'photos') is distinct from 'array' then return false; end if;
   return exists (select 1 from jsonb_array_elements(r.data->'photos') x
     join storage.objects o on o.bucket_id = 'photos' and o.name = r.id::text || '/' || (x->>'id') || '.jpg');
 end $$;
 
+-- תנאי הסגירה: כמות חיובית ולפחות תמונה אחת שבאמת הגיעה לשרת
+create function app.textile_complete(r app.records) returns boolean language sql stable
+security definer set search_path = app, pg_temp as $$
+  select case when jsonb_typeof(r.data->'qty') = 'number' then (r.data->>'qty')::numeric > 0 and app.has_photo(r) else false end $$;
 -- תמונות: תיקייה לכל פריט, והגישה אליה זהה לגישה לפריט
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('photos', 'photos', false, 4194304, array['image/jpeg']);
@@ -64,6 +66,6 @@ end $$;
 
 insert into app.settings (key, value) values ('textile', '{"stale_days":3}');
 
-revoke all on function app.textile_complete(app.records) from public, anon, authenticated;
+revoke all on function app.textile_complete(app.records), app.has_photo(app.records) from public, anon, authenticated;
 revoke all on function public.can_photo(text, boolean), public.start_form_read() from public, anon, authenticated;
 grant execute on function public.can_photo(text, boolean), public.start_form_read() to authenticated;

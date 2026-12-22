@@ -17,11 +17,12 @@ export function RecordView({ r }: { r: Rec }) {
   const put = async (patch: Patch, msg: string) => {
     try { await save(r.id, patch, r); toast(navigator.onLine ? msg : msg + '. יישלח כשיחזור החיבור.') } catch { toast('לא הצלחנו לשמור במכשיר. נסה שוב.') }
   }
+  const order = [...m.settings[d.report_type === 'daily' ? 'daily_template' : 'weekly_template'].value]
   const waiting = has(m, r.kind) ? awaitingAccess(m, r) : []
   const facts: [string, React.ReactNode][] = ([
     ['סוג', r.kind === 'report' && REPORT_TYPES[d.report_type!]],
-    ['כמות', r.kind === 'textile' && d.qty], ['עם מי', d.partner], ['סוג עבודה', d.work_type], ['קטגוריה', d.category],
-    ['כמות', r.kind === 'inventory' && `${d.qty ?? 0} ${d.unit ?? ''}`], ['התרעה מתחת ל', d.min_qty], ['מיקום', d.location],
+    ['כמות', r.kind === 'textile' && d.qty], ['עם מי', d.partner], ['סוג עבודה', d.work_type], 
+   
     [r.kind === 'task' || r.kind === 'textile' ? 'התחלה' : 'תאריך', r.on_date && [fmtDate(r.on_date), d.time].filter(Boolean).join(' ')],
     ['יעד', r.due_date && fmtDate(r.due_date)], [r.kind === 'textile' ? 'סיום' : 'בוצע', r.done_date && fmtDate(r.done_date)],
     [r.kind === 'meeting' ? 'משתתפים' : 'ביצוע', r.assignees.map(name).join(', ')], ['צוות', m.teams.find((t) => t.id === r.team_id)?.name],
@@ -38,7 +39,7 @@ export function RecordView({ r }: { r: Rec }) {
     <div className="card pad">
       <div><h1>{r.title}</h1><p style={{ marginTop: 8 }} className="chips"><Status r={r} />{r.sensitive && <span className="tag bad">מידע רגיש</span>}</p></div>
       {r.body && <p className="pre">{r.body}</p>}
-      {Object.entries(d.sections ?? {}).filter(([, t]) => t.trim()).map(([k, t]) => <div key={k}><h2>{k}</h2><p className="pre">{t}</p></div>)}
+      {Object.entries(d.sections ?? {}).filter(([, t]) => t.trim()).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b)).map(([k, t]) => <div key={k}><h2>{k}</h2><p className="pre">{t}</p></div>)}
       {d.url && (safeUrl ? <a href={safeUrl} target="_blank" rel="noreferrer noopener" className="ltr">{safeUrl}</a> : <span className="ltr">{d.url}</span>)}
       {d.result && <div><h2>תוצאה</h2><p className="pre">{d.result}</p></div>}
       {!!d.photos?.length && <Photos r={r} />}
@@ -96,7 +97,7 @@ function Progress({ r, put }: { r: Rec; put: (p: Patch, m: string) => void }) {
     </div></div>
 }
 
-function RecHistory({ id }: { id: string }) {
+export function RecHistory({ id }: { id: string }) {
   const [rows, setRows] = useState<AuditRow[]>(), [err, setErr] = useState('')
   const load = (open: boolean) => { if (open) call<AuditRow[]>('record_history', { p_id: id }).then((x) => { setRows(x); setErr('') }, (e) => setErr(e instanceof ApiError && e.code === 'NETWORK' ? 'ההיסטוריה זמינה רק עם חיבור לאינטרנט.' : message(e))) }
   return <details onToggle={(e) => load(e.currentTarget.open)}><summary>היסטוריית שינויים</summary>

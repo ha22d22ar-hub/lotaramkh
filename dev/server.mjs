@@ -5,10 +5,20 @@ import { createServer } from 'node:http'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { addPhoto, createDb, rpc, seed, seePhoto, claimsFor } from './db.mjs'
 
+import pptx from 'pptxgenjs'
+import { sendWeek, tick } from '../supabase/functions/jobs/core.ts'
+
 const db = await createDb()
 await seed(db)
-const sample = readFileSync(new URL('../public/icon-512.png', import.meta.url))
 const files = new Map(), refresh = new Map(), links = new Map()
+// אותו קוד של הפונקציה jobs, עם מייל והתראות שנשמרים בזיכרון במקום להישלח
+const mails = [], pushes = []
+const jobs = {
+  rpc: (fn, args) => rpc(db, {}, fn, args, 'service_role'), photo: async (p) => files.get(p) ?? jpeg,
+  mail: async (m) => { mails.push(m); console.log('מייל אל', m.to, m.subject) }, push: async (sub, payload) => { pushes.push(JSON.parse(payload)); return true },
+  newKeys: () => ({ publicKey: 'dev', privateKey: 'dev' }), Pptx: pptx.default ?? pptx,
+}
+const jpeg = readFileSync(new URL('./sample.jpg', import.meta.url))
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
 
 function session(claims) {
@@ -32,7 +42,7 @@ createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), path = url.pathname
   try {
     const token = (req.headers.authorization ?? '').split('.')[1]
-    const claims = token ? JSON.parse(Buffer.from(token, 'base64url')) : {}
+    const claims = token && token !== 'service' ? JSON.parse(Buffer.from(token, 'base64url')) : {}
     const file = /^\/storage\/v1\/object\/(?:authenticated\/)?photos\/(.+)$/.exec(path)?.[1]
     if (file && req.method === 'POST') {
       if (files.has(file)) return send(400, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' })
@@ -45,7 +55,7 @@ createServer(async (req, res) => {
     if (file) {
       if (!(await seePhoto(db, claims, file)).length) return send(400, { statusCode: '404', error: 'not_found', message: 'Object not found' })
       res.writeHead(200, { 'content-type': 'image/jpeg', 'access-control-allow-origin': '*' })
-      return res.end(files.get(file) ?? sample)
+      return res.end(files.get(file) ?? jpeg)
     }
     const body = buf.length ? JSON.parse(buf) : {}
     if (path === '/functions/v1/read-form') {
@@ -54,6 +64,14 @@ createServer(async (req, res) => {
       return send(200, { title: 'תיקון תיקי גב', description: 'הוחלפו רצועות ונתפרו קרעים', quantity: 15, performers: ['חייל א'], work_type: 'תיקון', team: null,
         start_date: c.today, end_date: c.today, materials: [{ name: 'חוט ניילון', quantity: 2, unit: 'גלילים' }], notes: 'דחוף', unsure: ['quantity'] })
     }
+    if (path === '/functions/v1/jobs') {
+      const key = req.headers['x-cron-key']
+      if (key) return send(200, await tick(jobs, key))
+      await sendWeek(jobs, body.id, await rpc(db, claims, 'can_send_week', { p_id: body.id }))
+      return send(200, { ok: true })
+    }
+    if (path === '/dev/outbox') return send(200, { mails, pushes })
+    if (path.startsWith('/rest/v1/rpc/') && token === 'service') return send(200, await rpc(db, {}, path.slice(13), body, 'service_role'))
     if (path.startsWith('/rest/v1/rpc/')) return send(200, await rpc(db, claims, path.slice(13), body))
     if (path === '/functions/v1/user-access') {
       const t = await rpc(db, claims, 'access_target', { p_id: body.profile_id })
@@ -84,4 +102,4 @@ createServer(async (req, res) => {
   } catch (e) {
     send(400, { code: e.code ?? 'X', message: e.message, hint: e.hint ?? null })
   }
-}).listen(54321, () => console.log('שרת פיתוח: http://localhost:54321  (טלפון 0500000001 עד 0500000006, קוד 123456)'))
+}).listen(process.env.PORT ?? 54321, () => console.log('שרת פיתוח פועל  (טלפון 0500000001 עד 0500000006, קוד 123456)'))

@@ -77,11 +77,11 @@ function Output({ data }: { data: ReturnType<typeof buckets> }) {
 }
 
 export function Photos({ r, large }: { r: Rec; large?: boolean }) {
-  return <div className={'photos' + (large ? ' large' : '')}>{r.data.photos?.map((p) => <PhotoView key={p.id} rec={r.id} id={p.id} label={p.type === 'doc' ? 'צילום המסמך' : 'צילום המשימה או התוצר'} />)}</div>
+  return <div className={'photos' + (large ? ' large' : '')}>{r.data.photos?.map((p) => <PhotoView key={p.id} rec={r.id} id={p.id} label={r.kind !== 'textile' ? '' : p.type === 'doc' ? 'צילום המסמך' : 'צילום המשימה או התוצר'} />)}</div>
 }
 export function PhotoView({ rec, id, label }: { rec: string; id: string; label: string }) {
   const { url, failed } = usePhoto(rec, id)
-  return <figure>{url ? <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={label} /></a> : <div className="ph">{failed ? 'התמונה תיטען כשיהיה חיבור' : 'טוען…'}</div>}<figcaption>{label}</figcaption></figure>
+  return <figure>{url ? <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={label || 'תמונה'} /></a> : <div className="ph">{failed ? 'התמונה תיטען כשיהיה חיבור' : 'טוען…'}</div>}<figcaption>{label}</figcaption></figure>
 }
 
 export function PrintView({ query }: { query: URLSearchParams }) {

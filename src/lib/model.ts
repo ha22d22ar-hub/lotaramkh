@@ -1,4 +1,5 @@
 import { today } from './dates'
+import { MOVES } from './metrics.ts'
 import type { Kind, Meta, Rec, Role } from './types'
 
 export const ROLES: Record<Role, string> = {
@@ -10,7 +11,8 @@ export const KINDS: Record<Kind, { one: string; many: string; add: string; statu
   textile: { one: 'תיעוד טקסטיל', many: 'תיעוד טקסטיל', add: 'תיעוד טקסטיל', statuses: { in_progress: 'בביצוע', done: 'הושלם', waiting_material: 'ממתין לחומר', waiting_approval: 'ממתין לאישור', cancelled: 'בוטל' } },
   report: { one: 'דוח', many: 'דוחות', add: 'דוח חדש', statuses: { submitted: 'הוגש', returned: 'הוחזר לתיקון', approved: 'אושר' } },
   meeting: { one: 'פגישה', many: 'פגישות', add: 'פגישה חדשה', statuses: { planned: 'מתוכננת', held: 'התקיימה', cancelled: 'בוטלה' } },
-  inventory: { one: 'פריט מלאי', many: 'מלאי', add: 'פריט מלאי חדש', statuses: { active: 'במלאי' } },
+  inventory: { one: 'פריט מלאי', many: 'מלאי', add: 'פריט מלאי חדש', statuses: { ok: 'תקין', repair: 'בתיקון', missing: 'חסר', worn: 'בלאי', retired: 'הוצא משימוש' } },
+  move: { one: 'תנועת מלאי', many: 'תנועות מלאי', add: 'תנועה חדשה', statuses: { requested: 'ממתין לאישור', applied: 'בוצע', rejected: 'נדחה' } },
   file: { one: 'מסמך', many: 'מסמכים', add: 'מסמך חדש', statuses: { active: 'פעיל' } },
 }
 export const KIND_LIST = Object.keys(KINDS) as Kind[]
@@ -26,7 +28,8 @@ export const FIELDS: Record<string, string> = {
   deleted_at: 'נמחק', created_by: 'נוצר על ידי',
   'data.priority': 'דחיפות', 'data.result': 'תוצאה', 'data.work_type': 'סוג עבודה', 'data.report_type': 'סוג דוח', 'data.sections': 'תוכן הסיכום',
   'data.partner': 'עם מי', 'data.time': 'שעה', 'data.category': 'קטגוריה', 'data.qty': 'כמות', 'data.min_qty': 'כמות מינימום', 'data.unit': 'יחידה',
-  'data.location': 'מיקום', 'data.url': 'קישור', 'data.review_note': 'הערת מנהל',
+  'data.type': 'סוג', 'data.sku': 'מק"ט או מספר סידורי', 'data.store': 'מחסן', 'data.shelf': 'מדף', 'data.cabinet': 'ארון', 'data.holder': 'מחזיק', 'data.repair': 'כמות בתיקון', 'data.last_check': 'בדיקה אחרונה', 'data.next_check': 'בדיקה הבאה',
+  'data.item': 'פריט', 'data.before': 'לפני', 'data.after': 'אחרי', 'data.condition': 'מצב', 'data.opening': 'פתיחה', 'data.greeting': 'ברכה', 'data.titles': 'כותרות במצגת', 'data.deck_photos': 'תמונות במצגת', 'data.sent_at': 'נשלח', 'data.sent_to': 'נשלח אל', 'data.dept': 'סיכום מחלקתי', 'data.url': 'קישור', 'data.review_note': 'הערת מנהל',
   'data.photos': 'תמונות', 'data.materials': 'חומרים', 'data.notes': 'הערות', 'data.exception': 'סגירה חריגה',
   full_name: 'שם מלא', role: 'תפקיד', phone: 'טלפון', email: 'מייל', active: 'פעיל', access_until: 'סיום גישה', perms: 'הרשאות',
   sessions_revoked_at: 'ניתוק מכשירים', auth_user_id: 'חשבון כניסה', name: 'שם', value: 'ערך', key: 'הגדרה', device: 'מכשיר',
@@ -34,9 +37,9 @@ export const FIELDS: Record<string, string> = {
 export const REPORT_TYPES: Record<string, string> = { daily: 'דוח יומי', weekly: 'סיכום שבועי' }
 export const PRIORITIES: Record<string, string> = { normal: 'רגילה', high: 'דחופה' }
 
-export const has = (m: Meta, perm: string) => m.me.role === 'manager' || (m.me.role === 'deputy' && m.me.perms.includes(perm))
-export const canCreate = (m: Meta, k: Kind) =>
-  has(m, k) || m.me.role === 'team_lead' || k === 'doc' || k === 'textile' || k === 'report' || (k === 'task' && m.me.role !== 'reservist')
+export const has = (m: Meta, perm: string) => m.me.role === 'manager' || (m.me.role === 'deputy' && m.me.perms.includes(perm === 'move' ? 'inventory' : perm))
+export const canCreate = (m: Meta, k: Kind) => k !== 'move' &&
+  (has(m, k) || m.me.role === 'team_lead' || k === 'doc' || k === 'textile' || k === 'report' || (k === 'task' && m.me.role !== 'reservist'))
 
 /** מראה של כללי השרת, כדי לא להציג כפתורים שייכשלו. ההכרעה תמיד בשרת. */
 export function access(m: Meta, r: Rec): 'full' | 'own' | 'progress' | 'read' {
@@ -52,7 +55,9 @@ export const canDelete = (m: Meta, r: Rec) =>
 
 export const isOpen = (r: Rec) => r.kind === 'task' && !['done', 'cancelled'].includes(r.status)
 export const isLate = (r: Rec) => isOpen(r) && !!r.due_date && r.due_date < today()
-export const isLow = (r: Rec) => r.kind === 'inventory' && r.data.min_qty != null && (r.data.qty ?? 0) < r.data.min_qty
+/** ציוד קבוע שמועד הבדיקה שלו הגיע או מתקרב */
+export const isCheckDue = (r: Rec, until: string) => r.kind === 'inventory' && r.status !== 'retired' && !!r.data.next_check && r.data.next_check <= until
+export const place = (d: { store?: string | null; shelf?: string | null; cabinet?: string | null }) => [d.store, d.shelf && `מדף ${d.shelf}`, d.cabinet && `ארון ${d.cabinet}`].filter(Boolean).join(', ')
 /** מילואימניק ששויך על ידי מפקד וטרם קיבל אישור צפייה ממנהל */
 export const awaitingAccess = (m: Meta, r: Rec) =>
   r.assignees.filter((a) => m.people.find((p) => p.id === a)?.role === 'reservist' && !r.shared_with.includes(a) && r.created_by !== a)
@@ -65,7 +70,7 @@ export function matches(r: Rec, q: string, name: (id: string) => string) {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return true
   const d = r.data
-  const hay = [r.title, r.body, d.result, d.work_type, d.partner, d.category, d.location, d.notes, ...(d.materials ?? []).map((x) => x.name), ...Object.values(d.sections ?? {}), ...r.assignees.map(name), name(r.created_by)]
+  const hay = [r.title, r.body, d.result, d.work_type, d.partner, d.category, d.sku, place(d), r.kind === 'inventory' && KINDS.inventory.statuses[r.status], r.kind === 'move' && MOVES[d.type!], d.notes, ...(d.materials ?? []).map((x) => x.name), ...Object.values(d.sections ?? {}), ...r.assignees.map(name), name(r.created_by)]
     .join(' ').toLowerCase()
   return words.every((w) => hay.includes(w))
 }

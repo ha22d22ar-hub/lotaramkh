@@ -1,5 +1,5 @@
 export type Role = 'manager' | 'deputy' | 'team_lead' | 'soldier' | 'reservist'
-export type Kind = 'task' | 'doc' | 'textile' | 'report' | 'meeting' | 'inventory' | 'file'
+export type Kind = 'task' | 'doc' | 'textile' | 'report' | 'meeting' | 'inventory' | 'move' | 'file'
 
 export interface Person {
   id: string; full_name: string; role: Role; team_id: string | null; active: boolean
@@ -13,11 +13,17 @@ export interface Team { id: string; name: string; active: boolean; version: numb
 
 export interface Photo { id: string; type: 'doc' | 'product' }
 export interface Material { name: string; qty: number | null; unit: string; item?: string }
+export interface ItemState { qty: number; repair: number; status?: string; min_qty?: number | null; holder?: string | null; store?: string | null; shelf?: string | null; cabinet?: string | null }
 export interface RecordData {
+  // מלאי: type הוא סוג הציוד. בתנועה: type הוא סוג התנועה, והמצב לפני ואחרי נקבע בשרת.
+  type?: string; sku?: string; store?: string | null; shelf?: string | null; cabinet?: string | null; holder?: string | null; repair?: number; last_check?: string | null; next_check?: string | null
+  item?: string; condition?: string; opening?: boolean; before?: ItemState; after?: ItemState
+  // סיכום שבועי מחלקתי
+  dept?: boolean; greeting?: string; titles?: Partial<SettingsMap['presentation_template']>; deck_photos?: string[]; sent_at?: string; sent_to?: string[]; snapshot?: unknown
   photos?: Photo[]; thumb?: string; materials?: Material[]; notes?: string; exception?: boolean
   priority?: string; result?: string; work_type?: string; report_type?: 'daily' | 'weekly'
   sections?: Record<string, string>; partner?: string; time?: string
-  category?: string; qty?: number | null; min_qty?: number | null; unit?: string; location?: string
+  category?: string; qty?: number | null; min_qty?: number | null; unit?: string
   url?: string; review_note?: string
 }
 export interface Rec {
@@ -31,9 +37,12 @@ export type Patch = Partial<Pick<Rec, 'kind' | 'title' | 'body' | 'status' | 'te
   | 'assignees' | 'shared_with' | 'sensitive' | 'data'>> & { deleted?: true; approve?: true }
 
 export interface SettingsMap {
-  alerts: { daily_report_time: string; daily_report_days: number[]; daily_report_roles: Role[]; due_soon_days: number; meetings_ahead_days: number }
+  alerts: { daily_report_time: string; daily_report_deadline: string; daily_report_days: number[]; daily_report_people: string[]; due_soon_days: number; meetings_ahead_days: number }
   textile: { stale_days: number }
-  weekly_template: string[]; presentation_template: string[]
+  inventory: { check_days: number }
+  weekly: { day: number; prepare: string; time: string; send: boolean; deck: boolean; greeting: string; site: string }
+  daily_template: string[]; weekly_template: string[]
+  presentation_template: Record<'open' | 'metrics' | 'photos' | 'done' | 'problems' | 'moves' | 'plan', string>
   work_types: string[]; inventory_categories: string[]; meeting_partners: string[]
 }
 export type Settings = { [K in keyof SettingsMap]: { value: SettingsMap[K]; version: number } }

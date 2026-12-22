@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { call, message } from '../lib/api'
 import { fmtTime } from '../lib/dates'
-import { FIELDS, KINDS, PERMS, PRIORITIES, REPORT_TYPES, ROLES } from '../lib/model'
+import { FIELDS, KINDS, PERMS, place, PRIORITIES, REPORT_TYPES, ROLES } from '../lib/model'
 import { sync } from '../lib/store'
-import type { AuditRow, Kind, Material, Meta } from '../lib/types'
+import { MOVES } from '../lib/metrics.ts'
+import type { AuditRow, ItemState, Kind, Material, Meta } from '../lib/types'
 import { Err, F, Pick, toast, useMeta } from '../ui'
 
 const ACTIONS: Record<string, string> = { create: 'יצירה', update: 'עדכון', delete: 'מחיקה', restore: 'שחזור', approve: 'אישור', login: 'כניסה', disable: 'השבתה', enable: 'הפעלה מחדש', disconnect: 'ניתוק מכשירים' }
 const ENTITIES: Record<string, string> = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.one])), profiles: 'משתמש', teams: 'צוות', settings: 'הגדרה' }
-export const SETTING_NAMES: Record<string, string> = { alerts: 'התראות', textile: 'תזכורות טקסטיל', weekly_template: 'תבנית סיכום שבועי', presentation_template: 'תבנית מצגת', work_types: 'סוגי עבודה', inventory_categories: 'קטגוריות מלאי', meeting_partners: 'עם מי נפגשים' }
+export const SETTING_NAMES: Record<string, string> = { alerts: 'התראות', textile: 'תזכורות טקסטיל', inventory: 'בדיקות ציוד', weekly: 'סיכום שבועי במייל', daily_template: 'תבנית דוח יומי', weekly_template: 'תבנית סיכום שבועי', presentation_template: 'תבנית מצגת', work_types: 'סוגי עבודה', inventory_categories: 'קטגוריות מלאי', meeting_partners: 'עם מי נפגשים' }
 
 /** ערך טכני לטקסט קריא */
 export function show(m: Meta, field: string, v: unknown, entity: string): string {
@@ -17,8 +18,12 @@ export function show(m: Meta, field: string, v: unknown, entity: string): string
   const person = (id: unknown) => m.people.find((p) => p.id === id)?.full_name ?? String(id)
   if (['assignees', 'shared_with'].includes(field)) return (v as string[]).map(person).join(', ')
   if (['approved_by', 'created_by'].includes(field)) return person(v)
-  if (field === 'data.photos') return `${(v as unknown[]).length} תמונות`
+  if (field === 'data.photos' || field === 'data.deck_photos') return `${(v as unknown[]).length} תמונות`
   if (field === 'data.materials') return (v as Material[]).map((x) => [x.name, x.qty, x.unit].filter(Boolean).join(' ')).join(', ')
+  if (field === 'data.holder') return person(v)
+  if (field === 'data.type') return MOVES[String(v)] ?? (v === 'fixed' ? 'קבוע' : 'משתנה')
+  if (field === 'data.before' || field === 'data.after') { const x = v as ItemState; return [`כמות ${x.qty}`, KINDS.inventory.statuses[x.status ?? ''], place(x)].filter(Boolean).join(', ') }
+  if (field === 'data.condition') return KINDS.inventory.statuses[String(v)]
   if (field === 'auth_user_id') return 'חובר'
   if (field === 'team_id') return m.teams.find((t) => t.id === v)?.name ?? String(v)
   if (field === 'kind') return KINDS[v as Kind].one

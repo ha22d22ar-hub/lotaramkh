@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fmtDate } from './lib/dates'
-import { activityDate, isLate, isLow, KINDS, REPORT_TYPES } from './lib/model'
+import { activityDate, isLate, KINDS, place, REPORT_TYPES } from './lib/model'
+import { available, isShort, MOVES, shortText } from './lib/metrics.ts'
 import { clearDraft, readDraft, useStore, writeDraft } from './lib/store'
 import type { Meta, Rec } from './lib/types'
 import { go } from './nav'
@@ -40,23 +41,23 @@ export function Pick({ label, options, value, onChange, empty }: { label: string
 export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return <section className="sec"><header><h2>{title}</h2>{action}</header>{children}</section>
 }
-export const Status = ({ r }: { r: Rec }) => ['inventory', 'file'].includes(r.kind) ? null : <span className={'tag ' + r.status}>{KINDS[r.kind].statuses[r.status]}</span>
+export const Status = ({ r }: { r: Rec }) => r.kind === 'file' || r.kind === 'move' && r.status === 'applied' || r.kind === 'inventory' && r.status === 'ok' ? null : <span className={'tag ' + r.status}>{KINDS[r.kind].statuses[r.status]}</span>
 
 export function RecRow({ r, showKind }: { r: Rec; showKind?: boolean }) {
   const { pending } = useStore(), { teams } = useMeta(), name = useName(), p = pending.get(r.id)
   const date = r.kind === 'task' ? r.done_date ?? r.due_date : r.kind === 'textile' ? activityDate(r) : r.on_date
   const sub = [
-    showKind && (r.kind === 'report' ? REPORT_TYPES[r.data.report_type!] : KINDS[r.kind].one),
-    r.kind === 'inventory' ? `${r.data.qty ?? 0} ${r.data.unit ?? ''}` : r.kind === 'report' ? name(r.created_by) : r.assignees.map(name).join(', '),
-    r.kind === 'textile' && r.data.qty != null && `${r.data.qty} פריטים`, r.data.partner, r.data.time, r.kind === 'inventory' && teams.find((t) => t.id === r.team_id)?.name,
+    showKind && (r.kind === 'move' ? MOVES[r.data.type!] : r.kind === 'report' ? REPORT_TYPES[r.data.report_type!] : KINDS[r.kind].one),
+    r.kind === 'inventory' ? `${available(r)} ${r.data.unit ?? ''}` : r.kind === 'report' || r.kind === 'move' ? name(r.created_by) : r.assignees.map(name).join(', '),
+    r.kind === 'textile' && r.data.qty != null && `${r.data.qty} פריטים`, r.data.partner, r.data.time, r.kind === 'inventory' && [r.data.sku, place(r.data) || teams.find((t) => t.id === r.team_id)?.name].filter(Boolean).join(' · '), r.kind === 'report' && r.data.dept && (r.data.sent_at ? 'נשלח' : 'עוד לא נשלח'),
   ].filter(Boolean).join(' · ')
   return (
-    <button className="row" onClick={() => go('r/' + r.id)}>
-      {r.kind === 'textile' && (r.data.thumb ? <img className="thumb" src={r.data.thumb} alt="" /> : <span className="thumb" />)}
+    <button className="row" onClick={() => go('r/' + (r.kind === 'move' ? r.data.item : r.id))}>
+      {['textile', 'inventory'].includes(r.kind) && (r.data.thumb ? <img className="thumb" src={r.data.thumb} alt="" /> : <span className="thumb" />)}
       <span className="grow"><b>{r.title}</b>
         <span className="sub">{sub}{date && <>{sub && ' · '}<span className={isLate(r) ? 'late' : ''}>{isLate(r) ? 'באיחור, יעד ' : ''}{fmtDate(date)}</span></>}</span>
       </span>
-      {isLow(r) && <span className="tag bad">חסר</span>}
+      {isShort(r) && r.status === 'ok' && <span className="tag bad">{shortText(r).split(' מתוך')[0]}</span>}
       {p ? <span className={'tag ' + (p.state === 'pending' ? 'wait' : 'bad')}>{p.state === 'pending' ? 'טרם סונכרן' : 'דורש טיפול'}</span> : <Status r={r} />}
     </button>
   )

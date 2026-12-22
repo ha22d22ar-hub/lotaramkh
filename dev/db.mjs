@@ -78,6 +78,7 @@ export async function seed(db) {
   await add('soldier2', 'חייל ב׳', 'soldier', T.workshop, '+972500000005')
   await add('reservist', 'מילואימניק לדוגמה', 'reservist', T.textile, '+972500000006', { until: day(14) })
   for (const u of Object.values(users)) await rpc(db, u.claims, 'start_session', { p_device: 'נתוני דוגמה' })
+  await db.query(`update app.profiles set email = 'manager@example.com' where id = $1`, [users.manager.id])
   const save = (u, patch, id = randomUUID()) =>
     rpc(db, users[u].claims, 'save_record', { p_id: id, p_base: 0, p_patch: patch, p_op: randomUUID(), p_ops: [], p_client_at: new Date().toISOString() })
       .then((r) => r.record)
@@ -92,13 +93,27 @@ export async function seed(db) {
   for (const n of [-80, -50, -20, -6]) await save('manager', { kind: 'meeting', title: 'פגישת תיאום טקסטיל', on_date: day(n), status: 'held', team_id: T.textile, assignees: [lead.id], data: { partner: 'מחלקת טקסטיל' } })
   await save('manager', { kind: 'meeting', title: 'פגישת תיאום טקסטיל', on_date: day(2), team_id: T.textile, assignees: [lead.id], data: { partner: 'מחלקת טקסטיל', time: '10:00' } })
   for (const n of [-21, -14, -7]) await save('deputy', { kind: 'report', title: 'סיכום שבועי', on_date: day(n), data: { report_type: 'weekly', sections: { 'מה בוצע השבוע': 'לדוגמה' } } })
-  await save('manager', { kind: 'inventory', title: 'חוט ניילון שחור', team_id: T.textile, data: { category: 'חומרי גלם', qty: 3, min_qty: 10, unit: 'גלילים' } })
+  const stock = async (title, data, x = {}) => {
+    const id = randomUUID(), photo = randomUUID()
+    await addPhoto(db, users.manager.claims, `${id}/${photo}.jpg`)
+    return save('manager', { kind: 'inventory', title, team_id: T.textile, assignees: [lead.id], ...x, data: { type: 'consumable', photos: [{ id: photo, type: 'product' }], ...data } }, id)
+  }
+  recs.thread = await stock('חוט ניילון שחור', { category: 'חומרי גלם', sku: 'TX-1001', qty: 3, min_qty: 10, unit: 'גלילים', store: 'מחסן א', shelf: '2' })
+  recs.discs = await stock('דיסק חיתוך 115', { category: 'חומרי גלם', sku: '7290001234567', qty: 40, min_qty: 15, unit: 'יחידות', store: 'מחסן ב', cabinet: '3' }, { team_id: T.workshop, assignees: [soldier2.id] })
+  recs.machine = await stock('מכונת תפירה תעשייתית', { type: 'fixed', category: 'מכונות', sku: 'SN-48213', qty: 1, unit: 'יחידה', store: 'סדנת טקסטיל', last_check: day(-170), next_check: day(12) })
+  recs.pail = await stock('פיילה לצבע', { type: 'fixed', category: 'כלי עבודה', sku: 'P-07', qty: 4, unit: 'יחידות', store: 'מחסן ב' }, { team_id: T.workshop })
   await save('soldier', { kind: 'doc', title: 'תיקון תיקי נשיאה', body: 'הוחלפו 5 רוכסנים', on_date: day(-1), assignees: [soldier.id], data: { work_type: 'תיקון' } })
   const textile = async (u, title, work_type, qty, n) => {
     const id = randomUUID(), photo = randomUUID()
     await addPhoto(db, users[u].claims, `${id}/${photo}.jpg`)
     return save(u, { kind: 'textile', title, body: 'בוצע לפי ההזמנה', status: 'done', on_date: day(n), done_date: day(n), assignees: [users[u].id], team_id: T.textile, data: { work_type, qty, photos: [{ id: photo, type: 'product' }] } }, id)
   }
+  const daily = async (n, x) => {
+    const id = randomUUID(), photo = randomUUID()
+    await addPhoto(db, users.lead.claims, `${id}/${photo}.jpg`)
+    return save('lead', { kind: 'report', title: 'דוח יומי', on_date: day(n), data: { report_type: 'daily', photos: [{ id: photo, type: 'product' }], sections: x } }, id)
+  }
+  recs.daily = await daily(0, { 'מה בוצע היום': 'הושלמו אפודים', 'מה לא בוצע ולמה': 'מכונה 2 לא עבדה חצי יום', 'חוסרים ותקלות': 'נגמר חוט שחור', 'מה מתוכנן למחר': 'להתחיל בנרתיקים החדשים' })
   recs.vests = await textile('soldier', 'תפירת כיסים לאפודים', 'ייצור', 24, 0)
   await textile('soldier', 'החלפת רוכסנים', 'תיקון', 7, 0)
   for (const n of [-9, -16, -24, -40]) { await textile('soldier', 'ייצור נרתיקים', 'ייצור', 12 - n, n); await textile('lead', 'תיקון רצועות', 'תיקון', 4 - Math.round(n / 5), n) }

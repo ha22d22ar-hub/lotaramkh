@@ -180,9 +180,10 @@ end $$;
 -- ───────────── ברירות מחדל ─────────────
 
 insert into app.settings (key, value) values
- ('alerts', '{"daily_report_time":"17:00","daily_report_days":[0,1,2,3,4],"daily_report_roles":["team_lead","soldier"],"due_soon_days":2,"meetings_ahead_days":7}'),
+ ('alerts', '{"daily_report_time":"16:30","daily_report_deadline":"19:00","daily_report_days":[0,1,2,3,4],"daily_report_people":[],"due_soon_days":2,"meetings_ahead_days":7}'),
  ('weekly_template', '["מה בוצע השבוע","מה לא הושלם ולמה","תקלות וחסרים","תוכנית לשבוע הבא","נושאים להחלטת מנהל"]'),
- ('presentation_template', '["שער","תמונת מצב","משימות שהושלמו","תפוקות ומספרים","פערים וחסמים","תוכנית להמשך"]'),
+ ('presentation_template', '{"open":"סיכום שבוע","metrics":"מדדי השבוע","photos":"תמונות מהשבוע","done":"מה הושלם","problems":"חוסרים ובעיות","moves":"תנועות מלאי","plan":"תוכנית לשבוע הבא"}'),
+ ('daily_template', '["מה בוצע היום","מה לא בוצע ולמה","חוסרים ותקלות","ציוד חסר","מה מתוכנן למחר"]'),
  ('work_types', '["ייצור","תיקון","התאמה","גזירה","תפירה","אחר"]'),
- ('inventory_categories', '["ציוד","חומרי גלם","כלי עבודה","מתכלים","אחר"]'),
+ ('inventory_categories', '["כלי עבודה","מכונות","חומרי גלם","ציוד בטיחות","אחר"]'),
  ('meeting_partners', '["מחלקת טקסטיל","פגישת צוות","ספק","יחידה אחרת"]');

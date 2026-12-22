@@ -1,9 +1,9 @@
+import { PRODUCE, REPAIR } from './metrics.ts'
 import { addDays, iso, parse, preset, today, weekStart, type Preset } from './dates'
 import { activityDate, matches } from './model'
 import type { Rec } from './types'
 
-/** מה נספר כייצור ומה כתיקון. שאר סוגי העבודה (גזירה, תפירה) הם שלבים, וספירתם הייתה מכפילה פריטים. */
-export const PRODUCE = 'ייצור', REPAIR = 'תיקון'
+// נספרים רק ייצור ותיקון. שאר סוגי העבודה (גזירה, תפירה) הם שלבים, וספירתם הייתה מכפילה פריטים.
 
 export interface Filter { period: string; from: string; to: string; who: string; team: string; type: string; status: string; q: string }
 export const emptyFilter = (): Filter => ({ period: 'השבוע', ...preset('השבוע'), who: '', team: '', type: '', status: '', q: '' })

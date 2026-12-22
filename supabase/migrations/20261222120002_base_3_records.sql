@@ -83,14 +83,27 @@ begin
     perform app.fail('GONE','הפריט לא נמצא בשרת.');
   end if;
 
+  -- תנועת מלאי מעדכנת גם את הפריט עצמו
+  if coalesce(r.kind, p_patch->>'kind') = 'move' then
+    return jsonb_build_object('record', app.rec_json(app.save_move(p, r, p_id, p_patch, p_op)));
+  end if;
+
   if not is_new and p_patch->'deleted' = 'true' then
     if not (app.has(p, r.kind) or (p.role='team_lead' and r.kind='task' and r.created_by=p.id and r.team_id=p.team_id)) then
       perform app.fail('DENIED','אין לך הרשאה למחוק. פנה למנהל המחלקה.');
+    end if;
+    if r.kind = 'inventory' then
+      if exists (select 1 from app.records where kind = 'move' and data->>'item' = p_id::text and data->'opening' is null) then
+        perform app.fail('INVALID','אי אפשר למחוק פריט שיש לו היסטוריית תנועות. אפשר לסמן אותו כ"הוצא משימוש".');
+      end if;
+      update app.records set deleted_at = now(), updated_by = p.id where kind = 'move' and data->>'item' = p_id::text;
     end if;
     update app.records set deleted_at = now(), updated_by = p.id, last_op = p_op where id = p_id;
     return jsonb_build_object('deleted', true);
   end if;
 
+  -- שדות שרק השרת קובע
+  p_patch := p_patch #- '{data,snapshot}' #- '{data,sent_at}' #- '{data,sent_to}' #- '{data,dept}' #- '{data,holder}' #- '{data,repair}';
   select coalesce(jsonb_object_agg(key,value),'{}') into patch from jsonb_each(p_patch)
     where key in ('title','body','status','team_id','on_date','due_date','done_date','assignees','shared_with','sensitive')
        or (is_new and key = 'kind');
@@ -102,7 +115,7 @@ begin
     n.body := coalesce(n.body,''); n.assignees := coalesce(n.assignees,'{}'); n.shared_with := coalesce(n.shared_with,'{}');
     n.sensitive := coalesce(n.sensitive,false); n.data := coalesce(p_patch->'data','{}');
     n.status := coalesce(n.status, case n.kind when 'task' then 'open' when 'textile' then 'in_progress' when 'doc' then 'recorded'
-      when 'report' then 'submitted' when 'meeting' then 'planned' else 'active' end);
+      when 'report' then 'submitted' when 'meeting' then 'planned' when 'inventory' then 'ok' else 'active' end);
   else
     n := jsonb_populate_record(r, patch);
     n.data := r.data || coalesce(p_patch->'data','{}');
@@ -190,6 +203,8 @@ begin
   else n.approved_by := null; n.approved_at := null;
   end if;
 
+  if n.kind = 'inventory' then n := app.check_item(r, n, is_new); end if;
+
   -- מילואימניק רואה משימה רק אחרי שמנהל שייך אותה או אישר; הסרה מהמשימה סוגרת גם את הצפייה
   if not is_new and not (p_patch ? 'shared_with') then
     n.shared_with := array(select s from unnest(n.shared_with) s
@@ -203,11 +218,25 @@ begin
 
   if is_new then
     insert into app.records select (n).*;
+    if n.kind = 'inventory' then
+      perform app.log_move(p, n, 'in', 'מלאי פתיחה', app.today(), '{"opening":true}', app.item_state(n) || '{"qty":0}', app.item_state(n));
+    end if;
   else
     update app.records set title=n.title, body=n.body, status=n.status, team_id=n.team_id, on_date=n.on_date,
       due_date=n.due_date, done_date=n.done_date, assignees=n.assignees, shared_with=n.shared_with,
       sensitive=n.sensitive, data=n.data, approved_by=n.approved_by, approved_at=n.approved_at,
       updated_by=n.updated_by, last_op=n.last_op where id = p_id;
+    if n.kind = 'inventory' then
+      -- מי שרואה את הפריט רואה גם את התנועות שלו
+      if (n.team_id, n.assignees, n.shared_with, n.sensitive) is distinct from (r.team_id, r.assignees, r.shared_with, r.sensitive) then
+        update app.records set team_id=n.team_id, assignees=n.assignees, shared_with=n.shared_with, sensitive=n.sensitive, updated_by=p.id
+          where kind = 'move' and data->>'item' = p_id::text;
+      end if;
+      if n.status is distinct from r.status then
+        perform app.log_move(p, n, 'state', 'עדכון מצב', app.today(), '{}', app.item_state(r), app.item_state(n));
+      end if;
+      perform app.notify_short(r, n);
+    end if;
   end if;
   select * into r from app.records where id = p_id;
   return jsonb_build_object('record', app.rec_json(r));
@@ -220,4 +249,5 @@ begin
   if p.role <> 'manager' then perform app.fail('DENIED','רק מנהל המחלקה יכול לשחזר פריט שנמחק.'); end if;
   update app.records set deleted_at = null, updated_by = p.id, last_op = null where id = p_id and deleted_at is not null;
   if not found then perform app.fail('GONE','הפריט כבר שוחזר.'); end if;
+  update app.records set deleted_at = null, updated_by = p.id where kind = 'move' and data->>'item' = p_id::text and deleted_at is not null;
 end $$;

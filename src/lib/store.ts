@@ -1,7 +1,8 @@
 import { openDB, type IDBPDatabase } from 'idb'
 import { useSyncExternalStore } from 'react'
 import { ApiError, call, deviceName, isLockout, message, supabase } from './api'
-import { applyPatch, mergePatch, unflatten } from './merge'
+import { applyMove } from './inventory'
+import { applyPatch, conflictFields, mergePatch, unflatten } from './merge'
 import type { Meta, Patch, Pending, Rec } from './types'
 
 export interface State {
@@ -34,6 +35,11 @@ function rebuild(extra: Partial<State> = {}) {
     const now = p.at
     const b = base.get(p.id) ?? (p.base === 0 ? blank(p.id, me, now) : undefined)
     if (b) records.set(p.id, applyPatch(b, p.patch))
+  }
+  // תנועות מלאי שעוד לא נשלחו כבר משפיעות על הכמות המוצגת
+  for (const p of pending.values()) if (p.kind === 'move' && p.state === 'pending' && records.get(p.id)?.status === 'applied') {
+    const m = records.get(p.id)!, it = records.get(m.data.item!)
+    if (it) records.set(it.id, applyMove(it, m))
   }
   set({ ...extra, records })
 }
@@ -214,7 +220,11 @@ async function push() {
       await pushPhotos(p)
       const r = await call<{ record?: Rec; conflict?: Rec; by?: string }>('save_record',
         { p_id: p.id, p_base: p.base, p_patch: p.patch, p_op: p.op, p_ops: p.ops, p_client_at: p.at })
-      if (r.conflict) next = { state: 'conflict', server: r.conflict, by: r.by }
+      if (r.conflict) {
+        next = { state: 'conflict', server: r.conflict, by: r.by }
+        // תנועת מלאי שלי קידמה את הגרסה של הפריט: אין כאן אדם אחר ואין שדה משותף, אז ממשיכים לבד
+        if (r.conflict.updated_by === state.meta?.me.id && !p.patch.deleted && !conflictFields({ ...p, server: r.conflict }).some((f) => f.clash)) { next = { base: r.conflict.version, orig: r.conflict, ops: [] }; again = true }
+      }
       else saved = r.record
     } catch (e) {
       if (!(e instanceof ApiError) || e.code === 'NETWORK' || isLockout(e)) throw e
@@ -256,6 +266,7 @@ async function reconcile() {
   for (let i = 0; i < missing.length; i += 200) await store(await call<Rec[]>('fetch_records', { p_ids: missing.slice(i, i + 200) }))
 }
 
+navigator.serviceWorker?.addEventListener('message', (e) => { if (typeof e.data?.go === 'string') location.hash = '/' + e.data.go })
 addEventListener('online', () => { set({ online: true }); void sync() })
 addEventListener('offline', () => set({ online: false }))
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void sync() })

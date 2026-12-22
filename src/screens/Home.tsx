@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
 import { addDays, fmtDate, today, weekStart } from '../lib/dates'
-import { awaitingAccess, canCreate, has, isLate, isLow, isOpen } from '../lib/model'
-import { useStore } from '../lib/store'
+import { awaitingAccess, canCreate, has, isCheckDue, isLate, isOpen } from '../lib/model'
+import { call } from '../lib/api'
+import { sync, useStore } from '../lib/store'
 import { emptyFilter, isStale, select, totals } from '../lib/textile'
+import { isShort } from '../lib/metrics.ts'
+import { PushCard } from '../Push'
+import { MoveRow } from './Inventory'
+import { canWeek } from './Week'
 import { go } from '../nav'
 import { RecList, Section, useMeta } from '../ui'
 
@@ -15,7 +20,9 @@ export function Home() {
   const soon = mine.filter((r) => !isLate(r) && (!r.due_date || r.due_date <= now || r.status === 'in_progress'))
   const next = mine.filter((r) => !isLate(r) && !soon.includes(r) && r.due_date! <= addDays(now, alerts.due_soon_days))
   const lateOthers = all.filter((r) => isLate(r) && !r.assignees.includes(me)).sort(byDue)
-  const low = all.filter(isLow)
+  const low = has(m, 'inventory') || m.me.role === 'team_lead' ? all.filter(isShort) : all.filter((r) => isShort(r) && r.assignees.includes(me))
+  const asks = all.filter((r) => r.kind === 'move' && r.status === 'requested' && (has(m, 'move') || (m.me.role === 'team_lead' && r.team_id === m.me.team_id)))
+  const checks = all.filter((r) => isCheckDue(r, addDays(now, m.settings.inventory.value.check_days)) && (has(m, 'inventory') || r.assignees.includes(me)))
   const meetings = all.filter((r) => r.kind === 'meeting' && r.status === 'planned' && r.on_date! >= now && r.on_date! <= addDays(now, alerts.meetings_ahead_days))
     .sort((a, b) => (a.on_date! + (a.data.time ?? '')).localeCompare(b.on_date! + (b.data.time ?? '')))
   const pastMeetings = all.filter((r) => r.kind === 'meeting' && r.status === 'planned' && r.on_date! < now && (r.created_by === me || has(m, 'meeting')))
@@ -24,16 +31,26 @@ export function Home() {
   const stale = all.filter((r) => isStale(r, m.settings.textile.value.stale_days) && (r.assignees.includes(me) || r.created_by === me))
   const textileApprove = has(m, 'approve') && has(m, 'textile') ? all.filter((r) => r.kind === 'textile' && r.status === 'waiting_approval') : []
   const week = totals(select(all, emptyFilter(), () => ''))
-  const toApprove = has(m, 'approve') ? all.filter((r) => r.kind === 'report' && r.status === 'submitted') : []
+  const toApprove = has(m, 'approve') ? all.filter((r) => r.kind === 'report' && r.status === 'submitted' && !r.data.dept) : []
   const access = has(m, 'task') ? all.filter((r) => isOpen(r) && awaitingAccess(m, r).length) : []
 
-  const needsDaily = alerts.daily_report_roles.includes(m.me.role) && alerts.daily_report_days.includes(new Date().getDay())
+  const needsDaily = alerts.daily_report_people.includes(me) && alerts.daily_report_days.includes(new Date().getDay())
     && !all.some((r) => r.kind === 'report' && r.data.report_type === 'daily' && r.created_by === me && r.on_date === now)
-  const dailyDue = new Date().toTimeString().slice(0, 5) >= alerts.daily_report_time
+  const clock = new Date().toTimeString().slice(0, 5), dailyDue = clock >= alerts.daily_report_deadline
+  const notSent = m.me.role === 'manager' && clock >= alerts.daily_report_deadline && alerts.daily_report_days.includes(new Date().getDay())
+    ? alerts.daily_report_people.filter((p) => p !== me && !all.some((r) => r.kind === 'report' && r.data.report_type === 'daily' && r.created_by === p && r.on_date === now)) : []
+  const summary = canWeek(m) ? all.find((r) => r.data.dept && !r.data.sent_at && r.on_date! >= weekStart(now)) : undefined
 
   const open = all.filter(isOpen), late = open.filter(isLate).length
   const doneWeek = all.filter((r) => r.kind === 'task' && r.status === 'done' && r.done_date! >= weekStart(now)).length
   const pct = doneWeek + open.length ? Math.round((doneWeek / (doneWeek + open.length)) * 100) : 0
+
+  // הקישורים במייל צריכים את כתובת האפליקציה. נרשמת לבד בכניסה הראשונה של מנהל, וניתנת לשינוי בהגדרות.
+  const weekly = m.settings.weekly
+  useEffect(() => {
+    if (m.me.role === 'manager' && !weekly.value.site && location.protocol === 'https:' && navigator.onLine)
+      call('save_setting', { p_key: 'weekly', p_base: weekly.version, p_value: { ...weekly.value, site: location.origin + location.pathname } }).then(() => sync(), () => {})
+  }, [weekly.version])
 
   return <>
     <div className="hero">
@@ -53,12 +70,16 @@ export function Home() {
       <button className="btn main" onClick={() => go(textileTeam ? 'new/textile' : 'new/doc')}>תיעוד חדש</button>
       <button className="btn main" onClick={() => go('new/report?type=daily')}>דוח יומי</button>
     </div>
+    <PushCard quiet />
+    {m.me.role === 'manager' && !alerts.daily_report_people.length && <div className="note"><span>עוד לא נבחר מי אחראי על הדוח היומי.</span><button className="btn" onClick={() => go('settings')}>בחר אחראי</button></div>}
+    {notSent.length > 0 && <div className="note bad"><span><b>הדוח היומי לא הוגש:</b> {notSent.map((p) => m.people.find((x) => x.id === p)?.full_name).join(', ')}</span></div>}
+    {summary && <div className="note"><span><b>הסיכום השבועי מוכן.</b> אפשר לערוך ולשלוח.</span><button className="btn" onClick={() => go('r/' + summary.id)}>פתח</button></div>}
     {(has(m, 'textile') || textileTeam) && <Section title="טקסטיל השבוע"><button className="week" onClick={() => go('list/textile')}>
       <span><b>{week.made}</b>פריטים יוצרו</span><span><b>{week.fixed}</b>תיקונים</span><span><b>{week.jobs}</b>משימות</span></button></Section>}
     {textileApprove.length > 0 && <Section title={`תיעודי טקסטיל שממתינים לאישור (${textileApprove.length})`}><RecList items={textileApprove} empty="" max={5} /></Section>}
     {stale.length > 0 && <Section title="עבודות שעדיין בביצוע: הושלמו?"><RecList items={stale} empty="" max={5} /></Section>}
     {needsDaily && <div className={'note' + (dailyDue ? ' bad' : '')}>
-      <span><b>הדוח היומי עוד לא מולא.</b> {dailyDue ? `היה צריך להגיש עד ${alerts.daily_report_time}.` : `להגשה עד ${alerts.daily_report_time}.`}</span>
+      <span><b>הדוח היומי עוד לא מולא.</b> {dailyDue ? `היה צריך להגיש עד ${alerts.daily_report_deadline}.` : `להגשה עד ${alerts.daily_report_deadline}.`}</span>
       <button className="btn" onClick={() => go('new/report?type=daily')}>מלא עכשיו</button>
     </div>}
     {returned.length > 0 && <Section title="דוחות שהוחזרו אליך לתיקון"><RecList items={returned} empty="" /></Section>}
@@ -68,7 +89,9 @@ export function Home() {
     {toApprove.length > 0 && <Section title={`דוחות שממתינים לאישור (${toApprove.length})`}><RecList items={toApprove} empty="" showKind max={5} /></Section>}
     {access.length > 0 && <Section title="מילואימניקים שממתינים לאישור צפייה"><RecList items={access} empty="" max={5} /></Section>}
     {lateOthers.length > 0 && <Section title={`משימות של אחרים באיחור (${lateOthers.length})`}><RecList items={lateOthers} empty="" max={5} /></Section>}
-    {low.length > 0 && <Section title="מלאי מתחת למינימום"><RecList items={low} empty="" max={5} /></Section>}
+    {asks.length > 0 && <Section title={`בקשות מלאי לאישור (${asks.length})`}><div className="card">{asks.slice(0, 5).map((r) => <MoveRow key={r.id} r={r} link />)}</div></Section>}
+    {low.length > 0 && <Section title={`חוסרים במלאי (${low.length})`}><RecList items={low} empty="" max={3} /><button className="btn" onClick={() => go('shortages')}>רשימת חוסרים והזמנה</button></Section>}
+    {checks.length > 0 && <Section title={`בדיקות ציוד קרובות (${checks.length})`}><RecList items={checks} empty="" max={3} /></Section>}
     {pastMeetings.length > 0 && <Section title="פגישות שעברו: האם התקיימו?"><RecList items={pastMeetings} empty="" max={5} /></Section>}
     <Section title={`פגישות עד ${fmtDate(addDays(now, alerts.meetings_ahead_days))}`}><RecList items={meetings} empty="אין פגישות קרובות." max={5} /></Section>
   </>
