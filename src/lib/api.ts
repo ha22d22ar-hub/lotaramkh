@@ -32,6 +32,37 @@ export async function call<T = null>(fn: string, args: Record<string, unknown> =
   throw new ApiError('השמירה נדחתה כי אחד הערכים לא תקין. בדוק את השדות ונסה שוב.', 'REJECTED')
 }
 
+/** העלאת קובץ לספרייה עם התקדמות. קובץ גדול ברשת סלולרית יכול לקחת דקות, ולכן אין מגבלת זמן כוללת. */
+export async function uploadRaw(path: string, blob: Blob, progress: (n: number) => void) {
+  const { data } = await supabase.auth.getSession()
+  await new Promise<void>((ok, no) => {
+    const x = new XMLHttpRequest(), dead = () => no(new ApiError(OFFLINE, 'NETWORK'))
+    let last = Date.now()
+    // חיבור תקוע: שתי דקות בלי שום התקדמות
+    const t = setInterval(() => { if (Date.now() - last > 120_000) x.abort() }, 10_000)
+    x.open('POST', `${url}/storage/v1/object/library/${path}`)
+    x.setRequestHeader('Authorization', `Bearer ${data.session?.access_token ?? key}`); x.setRequestHeader('apikey', key); x.setRequestHeader('Content-Type', 'application/octet-stream')
+    x.upload.onprogress = (e) => { last = Date.now(); if (e.lengthComputable) progress(e.loaded / e.total) }
+    x.onloadend = () => clearInterval(t)
+    x.onerror = x.onabort = dead
+    x.onload = () => {
+      const code = Number((() => { try { return JSON.parse(x.responseText).statusCode } catch { return 0 } })() || x.status)
+      if (x.status < 300 || code === 409) return ok()
+      if (code >= 500 || code === 429 || code === 408 || code === 401) return dead()
+      no(new ApiError(code === 413 ? 'הקובץ גדול מדי לשרת. הקטן אותו או פצל אותו.' : 'השרת לא קיבל את הקובץ. בדוק שיש לך הרשאה להעלות לתיקייה הזו.', 'REJECTED'))
+    }
+    x.send(new Blob([blob], { type: 'application/octet-stream' }))
+  })
+}
+
+export interface Shared { password?: boolean; error?: string; url?: string; title?: string; name?: string; ext?: string; size?: number; expires_at?: string }
+export async function shareCall<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('share', { body, timeout: 90_000 })
+  if (!error) return data as T
+  const b = await (error.context as Response | undefined)?.json?.().catch(() => null)
+  throw new ApiError(b?.message ?? OFFLINE, b?.hint ?? 'NETWORK')
+}
+
 export async function userAccess(profile_id: string, action: 'provision' | 'link') {
   const { data, error } = await supabase.functions.invoke('user-access', { body: { profile_id, action } })
   if (!error) return data as { token_hash: string; type: string }

@@ -3,13 +3,15 @@ import { call, message } from '../lib/api'
 import { fmtTime } from '../lib/dates'
 import { FIELDS, AVAIL, KINDS, PERMS, place, PRIORITIES, REPEATS, REPORT_TYPES, ROLES } from '../lib/model'
 import { sync } from '../lib/store'
+import { entries, LEVELS, pathName, whoName } from '../lib/library'
+import { DAYS, ROTA } from '../lib/routines.ts'
 import { MOVES } from '../lib/metrics.ts'
-import type { AuditRow, CheckItem, FileRef, ItemState, LogEntry, Kind, Material, Meta } from '../lib/types'
+import type { Acl, AuditRow, FileVersion, CheckItem, FileRef, ItemState, LogEntry, Kind, Material, Meta } from '../lib/types'
 import { Err, F, Pick, toast, useMeta } from '../ui'
 
 const ACTIONS: Record<string, string> = { create: 'יצירה', update: 'עדכון', delete: 'מחיקה', restore: 'שחזור', approve: 'אישור', login: 'כניסה', disable: 'השבתה', enable: 'הפעלה מחדש', disconnect: 'ניתוק מכשירים' }
-const ENTITIES: Record<string, string> = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.one])), profiles: 'משתמש', teams: 'צוות', settings: 'הגדרה' }
-export const SETTING_NAMES: Record<string, string> = { alerts: 'התראות', tasks: 'תזכורות ועומס במשימות', textile: 'תזכורות טקסטיל', inventory: 'בדיקות ציוד', weekly: 'סיכום שבועי במייל', daily_template: 'תבנית דוח יומי', weekly_template: 'תבנית סיכום שבועי', presentation_template: 'תבנית מצגת', work_types: 'סוגי עבודה', inventory_categories: 'קטגוריות מלאי', meeting_partners: 'עם מי נפגשים' }
+const ENTITIES: Record<string, string> = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.one])), profiles: 'משתמש', teams: 'צוות', folders: 'תיקייה', settings: 'הגדרה' }
+export const SETTING_NAMES: Record<string, string> = { alerts: 'התראות', tasks: 'תזכורות ועומס במשימות', textile: 'תזכורות טקסטיל', inventory: 'בדיקות ציוד', library: 'ספריית מסמכים', file_categories: 'קטגוריות מסמכים', weekly: 'סיכום שבועי במייל', daily_template: 'תבנית דוח יומי', weekly_template: 'תבנית סיכום שבועי', presentation_template: 'תבנית מצגת', work_types: 'סוגי עבודה', inventory_categories: 'קטגוריות מלאי', meeting_partners: 'עם מי נפגשים' }
 
 /** ערך טכני לטקסט קריא */
 export function show(m: Meta, field: string, v: unknown, entity: string): string {
@@ -20,11 +22,18 @@ export function show(m: Meta, field: string, v: unknown, entity: string): string
   if (['approved_by', 'created_by'].includes(field)) return person(v)
   if (field === 'data.photos' || field === 'data.deck_photos') return `${(v as unknown[]).length} תמונות`
   if (field === 'data.materials') return (v as Material[]).map((x) => [x.name, x.qty, x.unit].filter(Boolean).join(' ')).join(', ')
+  if (field === 'data.acl' || field === 'acl') return entries(v as Acl).map((e) => `${whoName(m, e.who)}: ${LEVELS.find(([l]) => l === e.level)![1]}`).join('\n') || 'רק המנהל ומי שהעלה'
+  if (field === 'data.versions') return (v as FileVersion[]).map((x) => `${x.n}. ${x.name}, ${x.who}`).join('\n')
+  if (field === 'data.folder' || field === 'parent_id') return pathName(m, String(v)) || 'תיקייה שנמחקה'
+  if (field === 'data.days') return (v as number[]).map((d) => DAYS[d]).join(', ')
+  if (field === 'data.rota') return ROTA[String(v)] ?? String(v)
+  if (field === 'data.roster') return Object.entries(v).map(([d, id]) => `${d.split('-').reverse().join('.')}: ${person(id)}`).join('\n') || 'ריק'
+  if (['data.fix_to', 'data.done_by'].includes(field)) return person(v)
   if (field === 'data.log') return (v as LogEntry[]).map((x) => [x.name, x.status && KINDS.task.statuses[x.status], x.approved && 'אישור ביצוע', x.returned && 'החזרה לתיקון', x.due !== undefined && `מועד ${x.due || 'הוסר'}`, x.text, x.photos?.length && `${x.photos.length} תמונות`].filter(Boolean).join(', ')).join('\n')
   if (field === 'data.acks') return Object.keys(v).map(person).join(', ') || 'ריק'
-  if (field === 'data.checklist') return (v as CheckItem[]).map((x) => (x.done ? '✓ ' : '') + x.text).join('\n')
+  if (field === 'data.checklist') return (v as CheckItem[]).map((x) => (x.ok === false ? 'תקול: ' : x.done ? '✓ ' : '') + x.text + (x.note ? `, ${x.note}` : '')).join('\n')
   if (field === 'data.files') return (v as FileRef[]).map((x) => x.name).join(', ')
-  if (field === 'data.links') return `${(v as string[]).length} פריטים`
+  if (field === 'data.links') return (v as string[]).length === 1 ? 'פריט אחד' : `${(v as string[]).length} פריטים`
   if (field === 'data.repeat') return REPEATS[String(v)] ?? String(v)
   if (field === 'avail') return AVAIL[String(v)] ?? String(v)
   if (field === 'data.holder') return person(v)

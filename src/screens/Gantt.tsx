@@ -3,6 +3,7 @@ import { addDays, daysBetween, fmtDate, iso, parse, today, weekStart } from '../
 import { access, isOpen, PRIORITIES } from '../lib/model'
 import { save, useStore } from '../lib/store'
 import { byDue, load, mark, overloads, short, span, tone, TONES, type Tone } from '../lib/tasks'
+import { isTask } from '../lib/metrics.ts'
 import type { Rec } from '../lib/types'
 import { range } from '../lib/week.ts'
 import { go } from '../nav'
@@ -16,7 +17,7 @@ export function GanttScreen({ query }: { query: URLSearchParams }) {
   const [move, setMove] = useState<Move | null>(null), drag = useRef<{ x: number; w: number; moved: boolean } | null>(null)
   const first = parse(now), month = new Date(first.getFullYear(), first.getMonth() + s.n, 1)
   const from = s.by === 'week' ? addDays(weekStart(now), s.n * 7) : iso(month), len = s.by === 'week' ? 7 : new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate(), days = Array.from({ length: len }, (_, i) => addDays(from, i)), to = days[len - 1]
-  const all = [...records.values()].filter((r) => r.kind === 'task' && r.status !== 'cancelled'), max = m.settings.tasks.value.max_per_day
+  const all = [...records.values()].filter((r) => isTask(r) && r.status !== 'cancelled'), max = m.settings.tasks.value.max_per_day
   const inView = all.filter((r) => { const x = span(r); return x && x.from <= to && (x.lateTo ?? x.to) >= from && (!s.team || r.team_id === s.team || r.assignees.some((a) => m.people.find((p) => p.id === a)?.team_id === s.team)) }).sort(byDue)
   const undated = all.filter((r) => isOpen(r) && !r.due_date && (!s.team || r.team_id === s.team))
   const people = m.people.filter((p) => (!s.team || p.team_id === s.team) && inView.some((r) => r.assignees.includes(p.id)))

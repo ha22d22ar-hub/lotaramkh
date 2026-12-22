@@ -6,10 +6,12 @@ import { canControl } from './Control'
 import { call } from '../lib/api'
 import { save, sync, useStore } from '../lib/store'
 import { emptyFilter, isStale, select, totals } from '../lib/textile'
-import { isShort } from '../lib/metrics.ts'
+import { isShort, isTask } from '../lib/metrics.ts'
 import { PushCard } from '../Push'
 import { MoveRow } from './Inventory'
 import { canWeek } from './Week'
+import { runs } from '../lib/routines.ts'
+import { myRuns } from './Routines'
 import { go } from '../nav'
 import { RecList, Section, toast, useMeta } from '../ui'
 
@@ -43,8 +45,9 @@ export function Home() {
     ? alerts.daily_report_people.filter((p) => p !== me && !all.some((r) => r.kind === 'report' && r.data.report_type === 'daily' && r.created_by === p && r.on_date === now)) : []
   const summary = canWeek(m) ? all.find((r) => r.data.dept && !r.data.sent_at && r.on_date! >= weekStart(now)) : undefined
 
+  const duty = myRuns(all, m), todays = has(m, 'task') ? runs(all, now, now, () => '', now, clock) : [], count = (s: string) => todays.filter((x) => x.state === s).length
   const open = all.filter(isOpen), late = open.filter(isLate).length
-  const doneWeek = all.filter((r) => r.kind === 'task' && r.status === 'done' && r.done_date! >= weekStart(now)).length
+  const doneWeek = all.filter((r) => isTask(r) && r.status === 'done' && r.done_date! >= weekStart(now)).length
   const pct = doneWeek + open.length ? Math.round((doneWeek / (doneWeek + open.length)) * 100) : 0
 
   // הקישורים במייל צריכים את כתובת האפליקציה. נרשמת לבד בכניסה הראשונה של מנהל, וניתנת לשינוי בהגדרות.
@@ -72,6 +75,8 @@ export function Home() {
       <button className="btn main" onClick={() => go(textileTeam ? 'new/textile' : 'new/doc')}>תיעוד חדש</button>
       <button className="btn main" onClick={() => go('new/report?type=daily')}>דוח יומי</button>
     </div>
+    {duty.map((x) => <div key={x.id} className="ask"><b>{x.state === 'late' ? 'עוד לא אישרת ביצוע' : 'הפעולה שלך להיום'}</b><span>{x.r.title}, {x.state === 'late' ? `היה צריך לבצע עד ${x.r.data.due_time}` : `${x.r.data.start} עד ${x.r.data.due_time}`}</span><button className="btn main" onClick={() => go('r/' + x.id)}>לביצוע ואישור</button></div>)}
+    {has(m, 'task') && todays.length > 0 && <Section title="פעולות יומיות"><button className="week" onClick={() => go('routines')}><span><b>{count('done')}</b>בוצעו</span><span><b>{count('open')}</b>ממתינות</span><span><b>{count('late')}</b>עבר הזמן</span></button></Section>}
     {fresh.map((r) => <div key={r.id} className="ask"><b>{r.data.priority === 'urgent' ? 'משימה דחופה' : 'משימה חדשה'}</b><span>{r.title}{r.due_date && `, עד ${dueText(r)}`}</span>
       <div className="btns"><button className="btn main" onClick={() => save(r.id, { ack: true }, r).then(() => toast('הקבלה אושרה'), () => toast('לא הצלחנו לשמור במכשיר. נסה שוב.'))}>אישור קבלה</button><button className="btn" onClick={() => go('r/' + r.id)}>פתח</button></div></div>)}
     <PushCard quiet />

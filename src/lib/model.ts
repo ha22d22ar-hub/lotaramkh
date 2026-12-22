@@ -1,6 +1,6 @@
 import { clock, today } from './dates'
-import { MOVES } from './metrics.ts'
-import type { Kind, Meta, Rec, Role } from './types'
+import { isTask, MOVES } from './metrics.ts'
+import type { Acl, Aud, Kind, Meta, Rec, Role } from './types'
 
 export const ROLES: Record<Role, string> = {
   manager: 'מנהל מחלקה', deputy: 'סגן / עוזר מנהל', team_lead: 'מפקד צוות', soldier: 'חייל', reservist: 'מילואימניק',
@@ -14,12 +14,13 @@ export const KINDS: Record<Kind, { one: string; many: string; add: string; statu
   inventory: { one: 'פריט מלאי', many: 'מלאי', add: 'פריט מלאי חדש', statuses: { ok: 'תקין', repair: 'בתיקון', missing: 'חסר', worn: 'בלאי', retired: 'הוצא משימוש' } },
   move: { one: 'תנועת מלאי', many: 'תנועות מלאי', add: 'תנועה חדשה', statuses: { requested: 'ממתין לאישור', applied: 'בוצע', rejected: 'נדחה' } },
   file: { one: 'מסמך', many: 'מסמכים', add: 'מסמך חדש', statuses: { active: 'פעיל' } },
+  routine: { one: 'פעולה חוזרת', many: 'פעולות חוזרות', add: 'פעולה חוזרת חדשה', statuses: { active: 'פעילה', paused: 'מושהית' } },
 }
 export const KIND_LIST = Object.keys(KINDS) as Kind[]
 
 /** מה שהמנהל יכול לאשר לסגן */
 export const PERMS: Record<string, string> = {
-  task: 'ניהול משימות', doc: 'ניהול תיעודים', textile: 'ניהול תיעוד טקסטיל', report: 'ניהול דוחות', meeting: 'ניהול פגישות', inventory: 'ניהול מלאי', file: 'ניהול מסמכים',
+  task: 'ניהול משימות ופעולות יומיות', doc: 'ניהול תיעודים', textile: 'ניהול תיעוד טקסטיל', report: 'ניהול דוחות', meeting: 'ניהול פגישות', inventory: 'ניהול מלאי', file: 'ניהול מסמכים',
   approve: 'אישור דוחות ותיעודים', sensitive: 'צפייה במידע רגיש', users: 'ניהול משתמשים', settings: 'שינוי הגדרות', audit: 'יומן ביקורת',
 }
 export const FIELDS: Record<string, string> = {
@@ -30,7 +31,8 @@ export const FIELDS: Record<string, string> = {
   'data.partner': 'עם מי', 'data.time': 'שעה', 'data.category': 'קטגוריה', 'data.qty': 'כמות', 'data.min_qty': 'כמות מינימום', 'data.unit': 'יחידה',
   'data.type': 'סוג', 'data.sku': 'מק"ט או מספר סידורי', 'data.store': 'מחסן', 'data.shelf': 'מדף', 'data.cabinet': 'ארון', 'data.holder': 'מחזיק', 'data.repair': 'כמות בתיקון', 'data.last_check': 'בדיקה אחרונה', 'data.next_check': 'בדיקה הבאה',
   'data.item': 'פריט', 'data.before': 'לפני', 'data.after': 'אחרי', 'data.condition': 'מצב', 'data.opening': 'פתיחה', 'data.greeting': 'ברכה', 'data.titles': 'כותרות במצגת', 'data.deck_photos': 'תמונות במצגת', 'data.sent_at': 'נשלח', 'data.sent_to': 'נשלח אל', 'data.dept': 'סיכום מחלקתי', 'data.url': 'קישור', 'data.review_note': 'הערת מנהל',
-  'data.due_time': 'שעת יעד', 'data.done_time': 'שעת סיום', 'data.whole_team': 'לכל הצוות', 'data.need_photo': 'חובה תמונת סיום', 'data.checklist': 'רשימת בדיקה', 'data.links': 'פריטים מקושרים', 'data.files': 'קבצים', 'data.repeat': 'חזרה', 'data.repeat_day': 'יום בחודש', 'data.repeated': 'נפתח המופע הבא', 'data.series': 'סדרה', 'data.log': 'תיעוד', 'data.acks': 'אישרו קבלה',
+  'data.due_time': 'שעת יעד', 'data.done_time': 'שעת סיום', 'data.whole_team': 'לכל הצוות', 'data.need_photo': 'חובה תמונת סיום', 'data.checklist': 'רשימת בדיקה', 'data.links': 'פריטים מקושרים', 'data.files': 'קבצים', 'data.repeat': 'חזרה', 'data.repeat_day': 'יום בחודש', 'data.repeated': 'נפתח המופע הבא', 'data.series': 'סדרה', 'data.folder': 'תיקייה', 'data.tags': 'תגיות', 'data.week': 'שבוע', 'data.acl': 'הרשאות', 'data.ver': 'גרסה', 'data.ext': 'סוג קובץ', 'data.upload': 'גרסה חדשה', 'data.revert': 'חזרה לגרסה', 'data.purged': 'נמחק סופית', parent_id: 'תיקיית אם', acl: 'הרשאות',
+  'data.days': 'ימים', 'data.start': 'שעת ביצוע', 'data.rota': 'אחראי', 'data.roster': 'החלפות', 'data.fix_to': 'מטפל בתקלות', 'data.routine': 'פעולה חוזרת', 'data.missed': 'לא בוצע', 'data.faults': 'תקלות', 'data.done_by': 'ביצע', 'data.fault': 'תקלה', 'data.from': 'דווח מתוך', 'data.log': 'תיעוד', 'data.acks': 'אישרו קבלה',
   job: 'תפקיד בפועל', name_login: 'כניסה עם שם פרטי', avail: 'זמינות', avail_until: 'עד תאריך', avail_note: 'הערת זמינות',
   'data.photos': 'תמונות', 'data.materials': 'חומרים', 'data.notes': 'הערות', 'data.exception': 'סגירה חריגה',
   full_name: 'שם מלא', role: 'תפקיד', phone: 'טלפון', email: 'מייל', active: 'פעיל', access_until: 'סיום גישה', perms: 'הרשאות',
@@ -41,12 +43,24 @@ export const PRIORITIES: Record<string, string> = { normal: 'רגילה', high: 
 export const REPEATS: Record<string, string> = { daily: 'כל יום', workdays: 'ימים א׳ עד ה׳', weekly: 'כל שבוע', monthly: 'כל חודש' }
 export const AVAIL: Record<string, string> = { available: 'זמין', partial: 'זמין חלקית', away: 'לא זמין' }
 
-export const has = (m: Meta, perm: string) => m.me.role === 'manager' || (m.me.role === 'deputy' && m.me.perms.includes(perm === 'move' ? 'inventory' : perm))
-export const canCreate = (m: Meta, k: Kind) => k !== 'move' &&
+export const has = (m: Meta, perm: string) => m.me.role === 'manager' || (m.me.role === 'deputy' && m.me.perms.includes(perm === 'move' ? 'inventory' : perm === 'routine' ? 'task' : perm))
+export const canCreate = (m: Meta, k: Kind) => k === 'routine' ? has(m, 'task') : k === 'file' ? m.me.role !== 'reservist' || m.folders.some((f) => f.edit) : k !== 'move' &&
   (has(m, k) || m.me.role === 'team_lead' || k === 'doc' || k === 'textile' || k === 'report' || (k === 'task' && m.me.role !== 'reservist'))
 
+const inAud = (m: Meta, a?: Aud) => !!a && (a.people.includes(m.me.id) || (m.me.role !== 'reservist' && (a.all || (!!m.me.team_id && a.teams.includes(m.me.team_id)))))
+/** עריכה או הורדה של מסמך. מראה של app.file_can בשרת. */
+export function fileCan(m: Meta, r: Rec, what: 'edit' | 'get' | 'delete'): boolean {
+  if (m.me.role === 'manager' || r.created_by === m.me.id) return true
+  let acl: Acl | null | undefined = r.data.acl
+  if (r.sensitive && !has(m, 'sensitive')) return what === 'get' ? !!acl && [...acl.get.people, ...acl.edit.people].includes(m.me.id) : what === 'edit' && !!acl?.edit.people.includes(m.me.id)
+  if (has(m, 'file') || (m.me.role === 'team_lead' && r.team_id === m.me.team_id)) return true
+  if (what === 'delete') return false
+  const f = m.folders.find((x) => x.id === r.data.folder)
+  return acl ? inAud(m, acl.edit) || (what === 'get' && inAud(m, acl.get)) : !!f && (what === 'edit' ? f.edit : f.get)
+}
 /** מראה של כללי השרת, כדי לא להציג כפתורים שייכשלו. ההכרעה תמיד בשרת. */
 export function access(m: Meta, r: Rec): 'full' | 'own' | 'progress' | 'read' {
+  if (r.kind === 'file') return fileCan(m, r, 'edit') ? 'full' : 'read'
   if (r.kind === 'task' ? r.approved_by && !canApprove(m, r) : (r.status === 'approved' || (r.kind === 'textile' && r.approved_by)) && !has(m, 'approve')) return 'read'
   if (has(m, r.kind) || (m.me.role === 'team_lead' && r.team_id === m.me.team_id)) return 'full'
   if (r.created_by === m.me.id && ['task', 'doc', 'report', 'textile'].includes(r.kind)) return 'own'
@@ -56,13 +70,13 @@ export function access(m: Meta, r: Rec): 'full' | 'own' | 'progress' | 'read' {
 }
 /** אישור ביצוע של משימה: מנהל, סגן מורשה, או המפקד שפתח אותה */
 export const canApprove = (m: Meta, r: Rec) => has(m, 'task') || (m.me.role === 'team_lead' && r.created_by === m.me.id && r.team_id === m.me.team_id)
-export const canDelete = (m: Meta, r: Rec) =>
+export const canDelete = (m: Meta, r: Rec) => r.kind === 'file' ? fileCan(m, r, 'delete') :
   has(m, r.kind) || (m.me.role === 'team_lead' && r.kind === 'task' && r.created_by === m.me.id && r.team_id === m.me.team_id)
 
 export const unacked = (r: Rec) => (isOpen(r) ? r.assignees.filter((a) => !r.data.acks?.[a]) : [])
 /** הושלמה ומחכה לעין של מי שפתח אותה. משימה שאדם רשם לעצמו לא צריכה אישור. */
-export const toApprove = (r: Rec) => r.kind === 'task' && r.status === 'done' && !r.approved_by && !(r.assignees.length === 1 && r.assignees[0] === r.created_by)
-export const isOpen = (r: Rec) => r.kind === 'task' && !['done', 'cancelled'].includes(r.status)
+export const toApprove = (r: Rec) => isTask(r) && r.status === 'done' && !r.approved_by && !(r.assignees.length === 1 && r.assignees[0] === r.created_by)
+export const isOpen = (r: Rec) => isTask(r) && !['done', 'cancelled'].includes(r.status)
 export const isLate = (r: Rec) => isOpen(r) && !!r.due_date && (r.due_date < today() || (r.due_date === today() && !!r.data.due_time && r.data.due_time <= clock()))
 /** ציוד קבוע שמועד הבדיקה שלו הגיע או מתקרב */
 export const isCheckDue = (r: Rec, until: string) => r.kind === 'inventory' && r.status !== 'retired' && !!r.data.next_check && r.data.next_check <= until
@@ -79,7 +93,7 @@ export function matches(r: Rec, q: string, name: (id: string) => string) {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return true
   const d = r.data
-  const hay = [r.title, r.body, d.result, ...(d.log ?? []).map((x) => x.text), ...(d.checklist ?? []).map((x) => x.text), d.work_type, d.partner, d.category, d.sku, place(d), r.kind === 'inventory' && KINDS.inventory.statuses[r.status], r.kind === 'move' && MOVES[d.type!], d.notes, ...(d.materials ?? []).map((x) => x.name), ...Object.values(d.sections ?? {}), ...r.assignees.map(name), name(r.created_by)]
+  const hay = [r.title, r.body, d.result, ...(d.log ?? []).map((x) => x.text), ...(d.checklist ?? []).map((x) => x.text), d.work_type, d.partner, d.category, d.sku, ...(d.tags ?? []), d.versions?.find((x) => x.id === d.cur)?.name, place(d), r.kind === 'inventory' && KINDS.inventory.statuses[r.status], r.kind === 'move' && MOVES[d.type!], d.notes, ...(d.materials ?? []).map((x) => x.name), ...Object.values(d.sections ?? {}), ...r.assignees.map(name), name(r.created_by)]
     .join(' ').toLowerCase()
   return words.every((w) => hay.includes(w))
 }

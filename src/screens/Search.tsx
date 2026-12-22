@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { call } from '../lib/api'
 import { activityDate, KIND_LIST, KINDS, matches, ROLES } from '../lib/model'
 import { PRESETS, preset, type Preset } from '../lib/dates'
 import { useStore } from '../lib/store'
@@ -9,9 +10,12 @@ export function SearchScreen() {
   const { records } = useStore(), m = useMeta(), name = useName()
   const [q, setQ] = useState(''), [kind, setKind] = useState(''), [period, setPeriod] = useState(''), [who, setWho] = useState('')
   const range = period ? preset(period as Preset) : null
+  // תוכן של קבצים נבדק בשרת, שמחזיר רק מה שמותר למשתמש לראות
+  const [hits, setHits] = useState<string[]>([])
+  useEffect(() => { setHits([]); if (q.trim().length < 2) return; let live = true; const t = setTimeout(() => call<string[]>('search_files', { p_q: q }).then((x) => { if (live) setHits(x) }, () => {}), 350); return () => { live = false; clearTimeout(t) } }, [q])
   const active = q.trim() || kind || period || who
-  const found = active ? [...records.values()].filter((r) => (!kind || r.kind === kind) && (!who || r.assignees.includes(who) || r.created_by === who)
-    && (!range || (activityDate(r) >= range.from && activityDate(r) <= range.to)) && matches(r, q, name)).sort((a, b) => activityDate(b).localeCompare(activityDate(a))) : []
+  const found = active ? [...records.values()].filter((r) => !r.data.routine && (!kind || r.kind === kind) && (!who || r.assignees.includes(who) || r.created_by === who)
+    && (!range || (activityDate(r) >= range.from && activityDate(r) <= range.to)) && (hits.includes(r.id) || matches(r, q, name))).sort((a, b) => activityDate(b).localeCompare(activityDate(a))) : []
   const people = (q.trim() || kind === 'person') && !period && (!kind || kind === 'person') ? m.people.filter((p) => (!who || p.id === who) && [p.full_name, p.phone, p.email, ROLES[p.role]].join(' ').includes(q.trim())) : []
   return <>
     <input type="search" aria-label="חיפוש" placeholder="מה לחפש?" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />

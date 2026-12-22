@@ -14,7 +14,7 @@ export function KindList({ kind, initial }: { kind: Kind; initial?: string | nul
   const [q, setQ] = useState(''), [status, setStatus] = useState(initial ?? (kind === 'task' ? 'active' : '')), [team, setTeam] = useState(''), [period, setPeriod] = useState(''), [type, setType] = useState(''), [day, setDay] = useState('')
   const range = day ? { from: day, to: day } : period ? preset(period as Preset) : null, report = kind === 'report'
   const st = Object.entries(KINDS[kind].statuses)
-  const items = [...records.values()].filter((r) => r.kind === kind && (!team || r.team_id === team) && matches(r, q, name)
+  const items = [...records.values()].filter((r) => r.kind === kind && !r.data.routine && (!team || r.team_id === team) && matches(r, q, name)
     && (!range || (r.on_date! >= range.from && r.on_date! <= range.to)) && (!type || (type === 'dept' ? !!r.data.dept : r.data.report_type === type))
     && (!status || (status === 'active' ? isOpen(r) : status === 'late' ? isLate(r) : status === 'today' ? isOpen(r) && r.due_date === today() : status === 'mine' ? isOpen(r) && r.assignees.includes(m.me.id) : r.status === status)))
     .sort((a, b) => kind === 'inventory' || kind === 'file' ? a.title.localeCompare(b.title, 'he')
@@ -23,7 +23,7 @@ export function KindList({ kind, initial }: { kind: Kind; initial?: string | nul
     {kind === 'report'
       ? <div className="btns"><button className="btn main" onClick={() => go('new/report?type=daily')}>דוח יומי</button><button className="btn main" onClick={() => canWeek(m) ? openWeek() : go('new/report?type=weekly')}>סיכום שבועי</button></div>
       : canCreate(m, kind) && <button className="btn main big" onClick={() => go('new/' + kind)}>{KINDS[kind].add}</button>}
-    {kind === 'task' && <div className="btns">{canControl(m) && <button className="btn" onClick={() => go('control')}>שליטה</button>}<button className="btn" onClick={() => go('gantt')}>גאנט</button><button className="btn" onClick={() => go('print/plan')}>תוכנית שבועית</button></div>}
+    {kind === 'task' && <div className="btns">{canControl(m) && <button className="btn" onClick={() => go('control')}>שליטה</button>}<button className="btn" onClick={() => go('gantt')}>גאנט</button><button className="btn" onClick={() => go('print/plan')}>תוכנית שבועית</button><button className="btn" onClick={() => go('routines')}>פעולות יומיות</button></div>}
     <input type="search" aria-label="חיפוש ברשימה" placeholder="חיפוש ברשימה" value={q} onChange={(e) => setQ(e.target.value)} />
     <div className="two">
       {st.length > 1 && <Pick label="סטטוס" value={status} onChange={setStatus} empty="הכול" options={[...(kind === 'task' ? [['active', 'כל הפתוחות'], ['mine', 'שלי'], ['today', 'להיום'], ['late', 'באיחור']] as [string, string][] : []), ...st]} />}
@@ -42,15 +42,16 @@ export function Add() {
   const m = useMeta()
   const items: [string, string, string][] = KIND_LIST.filter((k) => canCreate(m, k)).flatMap((k): [string, string, string][] =>
     k === 'report' ? [['new/report?type=daily', 'דוח יומי', 'מה נעשה היום'], ['new/report?type=weekly', 'סיכום שבועי', 'לפי התבנית שהמנהל הגדיר']]
-      : [['new/' + k, KINDS[k].one, { task: 'משהו שצריך לבצע', doc: 'משהו שכבר בוצע', textile: 'עבודה של מחלקת טקסטיל, עם כמות ותמונה', meeting: 'פגישה שתהיה או שהייתה', inventory: 'ציוד או חומר, עם תמונה וכמות', move: '', file: 'קישור או תוכן לשמירה' }[k]!]])
+      : [['new/' + k, KINDS[k].one, { task: 'משהו שצריך לבצע', doc: 'משהו שכבר בוצע', textile: 'עבודה של מחלקת טקסטיל, עם כמות ותמונה', meeting: 'פגישה שתהיה או שהייתה', inventory: 'ציוד או חומר, עם תמונה וכמות', move: '', file: 'מצגת, מסמך, תמונה, סרטון או קישור', routine: 'פעולה שנפתחת לבד בכל יום, עם אחראי ורשימת בדיקה' }[k]!]])
   return <div className="card">{items.map(([to, t, s]) => <button key={to} className="row" onClick={() => go(to)}><span className="grow"><b>{t}</b><span className="sub">{s}</span></span></button>)}</div>
 }
 
 export function More() {
   const m = useMeta(), { pending } = useStore()
   const links: [string, string][] = [
-    ...(canControl(m) ? [['control', 'שליטה במשימות']] as [string, string][] : []), ['gantt', 'גאנט'], ['print/plan', 'תוכנית עבודה שבועית'], ['people', 'אנשים'], ['metrics', 'מדדים'], ...KIND_LIST.filter((k) => k !== 'task' && k !== 'move').map((k): [string, string] => ['list/' + k, KINDS[k].many]),
-    ['shortages', 'חוסרים'], ['history', 'היסטוריה וחקירה לאחור'],
+    ...(canControl(m) ? [['control', 'שליטה במשימות']] as [string, string][] : []), ['list/file', 'ספריית מסמכים'], ['routines', 'פעולות יומיות'], ['gantt', 'גאנט'], ['print/plan', 'תוכנית עבודה שבועית'], ['people', 'אנשים'], ['metrics', 'מדדים'], ...KIND_LIST.filter((k) => !['task', 'move', 'file', 'routine'].includes(k)).map((k): [string, string] => ['list/' + k, KINDS[k].many]),
+    ['shortages', 'חוסרים'], ['history', 'היסטוריה וחקירה לאחור'], ['export', 'ייצוא נתונים'],
+    ...(m.me.role === 'manager' ? [['safe', 'כספת סיסמאות'], ['library/log', 'יומן ייצוא']] as [string, string][] : []),
     ...(has(m, 'users') ? [['users', 'משתמשים']] as [string, string][] : []),
     ...(has(m, 'audit') ? [['audit', 'יומן ביקורת']] as [string, string][] : []),
     ...(has(m, 'settings') ? [['settings', 'הגדרות']] as [string, string][] : []),

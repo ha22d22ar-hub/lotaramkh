@@ -1,5 +1,5 @@
 import { addDays, clock, daysBetween, parse, today } from './dates'
-import { dueIn, onTime, type Span } from './metrics.ts'
+import { dueIn, isTask, onTime, type Span } from './metrics.ts'
 import { exportSheets } from './inventory'
 import { isLate, isOpen, KINDS, PRIORITIES } from './model'
 import type { Meta, Person, Rec } from './types'
@@ -20,7 +20,7 @@ export function span(r: Rec): { from: string; to: string; lateTo?: string } | nu
   return { from: start, to, ...(isLate(r) && now > to && { lateTo: now }) }
 }
 export const onDay = (r: Rec, day: string) => { const s = isOpen(r) && span(r); return !!s && day >= s.from && day <= (s.lateTo ?? s.to) }
-export const load = (all: Rec[], who: string, day: string) => all.filter((r) => r.kind === 'task' && r.assignees.includes(who) && onDay(r, day))
+export const load = (all: Rec[], who: string, day: string) => all.filter((r) => isTask(r) && r.assignees.includes(who) && onDay(r, day))
 export interface Over { who: string; day: string; n: number }
 export const overloads = (all: Rec[], who: string[], days: string[], max: number): Over[] => {
   const now = today(), open = all.filter((r) => isOpen(r) && r.due_date)
@@ -35,12 +35,12 @@ export const mark = (r: Rec) => ({ urgent: '‼', high: '!' }[r.data.priority!] 
 export interface Perf { done: number; due: number; ontime: number; pct: number | null; open: number; late: number }
 export function perf(items: Rec[], s: Span): Perf {
   const due = dueIn(items, s, today()), ok = due.filter(onTime).length, open = items.filter(isOpen)
-  return { done: items.filter((r) => r.kind === 'task' && r.status === 'done' && r.done_date! >= s.from && r.done_date! <= s.to).length, due: due.length, ontime: ok, pct: due.length ? Math.round((ok / due.length) * 100) : null, open: open.length, late: open.filter(isLate).length }
+  return { done: items.filter((r) => isTask(r) && r.status === 'done' && r.done_date! >= s.from && r.done_date! <= s.to).length, due: due.length, ontime: ok, pct: due.length ? Math.round((ok / due.length) * 100) : null, open: open.length, late: open.filter(isLate).length }
 }
 
 /** מה נכנס לתוכנית העבודה של השבוע, לפי יום היעד */
 export function plan(all: Rec[], from: string, teamId = '', who = '') {
-  const to = addDays(from, 6), items = all.filter((r) => r.kind === 'task' && r.status !== 'cancelled' && (!teamId || r.team_id === teamId) && (!who || r.assignees.includes(who)))
+  const to = addDays(from, 6), items = all.filter((r) => isTask(r) && r.status !== 'cancelled' && (!teamId || r.team_id === teamId) && (!who || r.assignees.includes(who)))
   const days = Array.from({ length: 7 }, (_, i) => addDays(from, i)).map((day) => ({ day, items: items.filter((r) => r.due_date === day).sort(byDue) }))
   return { to, days, before: items.filter((r) => isOpen(r) && !!r.due_date && r.due_date < from).sort(byDue), running: items.filter((r) => isOpen(r) && (r.due_date ? r.due_date > to && !!r.on_date && r.on_date <= to : true)).sort(byDue) }
 }

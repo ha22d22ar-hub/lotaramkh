@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { fmtDate, PRESETS, preset, type Preset } from '../lib/dates'
 import { activityDate, KINDS } from '../lib/model'
 import { usePhoto } from '../lib/photos'
-import { useStore } from '../lib/store'
+import { noteExport, useStore } from '../lib/store'
 import { buckets, byPerson, emptyFilter, exportExcel, fromQuery, select, toQuery, totals, unitFor, type Filter, type Totals } from '../lib/textile'
 import type { Rec } from '../lib/types'
 import { go } from '../nav'
@@ -92,7 +92,7 @@ export function PrintView({ query }: { query: URLSearchParams }) {
     ['תאריך התחלה', day(r.on_date)], ['תאריך סיום', day(r.done_date)], ['חומרים שנצרכו', (r.data.materials ?? []).map((x) => [x.name, x.qty, x.unit].filter(Boolean).join(' ')).join(', ')], ['הערות', r.data.notes],
     ['אושר על ידי', r.approved_by ? `${name(r.approved_by)}, ${new Date(r.approved_at!).toLocaleDateString('he-IL')}` : '']] as [string, string | undefined][]).filter((x): x is [string, string] => !!x[1])
   return <div className="print">
-    <div className="btns noprint"><button className="btn" onClick={() => history.back()}>חזרה</button><button className="btn main" onClick={() => print()}>שמור כ-PDF או הדפס</button></div>
+    <div className="btns noprint"><button className="btn" onClick={() => history.back()}>חזרה</button><button className="btn main" onClick={() => { void noteExport('print', one ? one.title : 'דוח טקסטיל'); print() }}>שמור כ-PDF או הדפס</button></div>
     <p className="noprint sub">בחלון שייפתח בחר "שמירה כ-PDF" בתור המדפסת.</p>
     <header><h1>{one ? one.title : 'תיעוד ביצוע משימות, מחלקת טקסטיל'}</h1><p>{one ? 'תיעוד ביצוע משימה, מחלקת טקסטיל' : `${day(f.from)} עד ${day(f.to)}`}</p></header>
     {one ? <><p className="pre">{one.body}</p><dl>{facts(one).map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><Photos r={one} large /></> : <>

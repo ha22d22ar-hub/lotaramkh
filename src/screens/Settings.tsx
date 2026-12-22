@@ -6,7 +6,7 @@ import { Check, Chips, DraftNote, Err, F, toast, toggle, useDraft, useMeta } fro
 import { SETTING_NAMES } from './Audit'
 
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת']
-type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'weekly' | 'presentation_template'>
+type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'library' | 'weekly' | 'presentation_template'>
 
 export function SettingsScreen() {
   const { settings: s } = useMeta()
@@ -16,8 +16,9 @@ export function SettingsScreen() {
     <TextileRules key={'t' + s.textile.version} />
     <Weekly key={'w' + s.weekly.version} />
     <Checks key={'i' + s.inventory.version} />
+    <Library key={'l' + s.library.version} />
     <Teams />
-    {(['daily_template', 'weekly_template', 'work_types', 'inventory_categories', 'meeting_partners'] as ListKey[]).map((k) => <ListEditor key={k + s[k].version} k={k} />)}
+    {(['daily_template', 'weekly_template', 'work_types', 'inventory_categories', 'file_categories', 'meeting_partners'] as ListKey[]).map((k) => <ListEditor key={k + s[k].version} k={k} />)}
   </>
 }
 
@@ -82,6 +83,11 @@ function DeckTitles() {
   const { settings: s } = useMeta(), d = useDraft('set-deck', () => ({ t: s.presentation_template.value, version: s.presentation_template.version })), { save, err, busy } = useSave('presentation_template', d.value.version, d.done), t = d.value.t
   return <details><summary>כותרות קבועות במצגת</summary><div className="sec" style={{ gap: 12 }}>{(Object.keys(t) as (keyof typeof t)[]).map((k) => <F key={k} label={s.presentation_template.value[k]}><input value={t[k]} maxLength={60} onChange={(e) => d.set({ t: { ...t, [k]: e.target.value } })} /></F>)}
     <Err>{err}</Err><button className="btn main" disabled={busy || Object.values(t).some((x) => !x.trim())} onClick={() => save(t)}>שמור כותרות</button></div></details>
+}
+function Library() {
+  const { settings: s } = useMeta(), d = useDraft('set-library', () => ({ ...s.library.value, version: s.library.version })), { save, err, busy } = useSave('library', d.value.version, d.done), n = d.value.max_mb
+  return <details className="card pad"><summary>ספריית מסמכים</summary><div className="sec" style={{ gap: 16 }}><F label="גודל מרבי לקובץ, ב-MB" hint="אחרי ההקטנה האוטומטית. השרת החינמי מקבל עד 50MB לקובץ."><input type="number" min={1} max={50} value={n} onChange={(e) => d.set({ max_mb: +e.target.value })} /></F>
+    <Err>{err}</Err><button className="btn main" disabled={busy || !(n >= 1 && n <= 50) || !Number.isInteger(n)} onClick={() => save({ max_mb: n })}>שמור</button></div></details>
 }
 function Checks() {
   const { settings: s } = useMeta(), d = useDraft('set-inventory', () => ({ ...s.inventory.value, version: s.inventory.version })), { save, err, busy } = useSave('inventory', d.value.version, d.done)

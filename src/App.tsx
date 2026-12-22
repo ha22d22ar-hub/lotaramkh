@@ -1,10 +1,15 @@
-import { useEffect, type CSSProperties, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type CSSProperties, type ReactNode } from 'react'
 import { configured } from './lib/api'
 import { KINDS } from './lib/model'
-import { signOut, start, useStore } from './lib/store'
+import { noticeTo, signOut, start, useStore } from './lib/store'
 import type { Kind } from './lib/types'
 import { back, go, useRoute } from './nav'
-import { Toast } from './ui'
+import { toast, Toast } from './ui'
+import { FileForm, LibraryScreen } from './screens/Library'
+import { ExportLog, FilePrint, FileView, LinksScreen, SharePage, TrashScreen } from './screens/FileView'
+import { RoutineForm, RoutinesPrint, RoutinesScreen, RoutineView, RunView } from './screens/Routines'
+import { ExportScreen, RecPrint } from './screens/Export'
+import { Bell, Inbox } from './screens/Inbox'
 import { Login } from './screens/Login'
 import { Home } from './screens/Home'
 import { Add, KindList, More } from './screens/Lists'
@@ -28,6 +33,7 @@ import { SettingsScreen } from './screens/Settings'
 import { Audit } from './screens/Audit'
 import { SyncScreen } from './screens/Sync'
 
+const SafeScreen = lazy(() => import('./screens/Safe').then((x) => ({ default: x.SafeScreen })))
 const icon = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
 const NAV: [string, string, ReactNode][] = [
   ['', 'בית', icon('M4 11l8-7 8 7v9h-5v-6H9v6H4z')],
@@ -48,7 +54,10 @@ function SyncBadge() {
 export function App() {
   const s = useStore(), { parts, query } = useRoute(), path = parts.join('/')
   useEffect(() => { void scrollTo(0, 0) }, [path])
+  useEffect(() => noticeTo((t) => toast(t)), [])
   if (!configured) return <div className="gate"><h1>האפליקציה עוד לא חוברה לשרת</h1><p>חסרות כתובת השרת והמפתח. ההוראות נמצאות בקובץ README.</p></div>
+  // קישור חיצוני למסמך נפתח גם למי שאין לו חשבון
+  if (parts[0] === 's' && parts[1]) return <SharePage key={parts[1]} token={parts[1]} />
   if (parts[0] === 'login' || s.phase === 'login') return <Login token={query.get('t')} type={query.get('k')} />
   if (s.phase === 'locked') return <Locked />
   if (!s.meta) return (
@@ -60,22 +69,31 @@ export function App() {
   const [a, b, c] = parts
   const rec = b ? s.records.get(b) : undefined
   const missing: [string, ReactNode] = ['לא נמצא', <div className="card"><p className="empty">הפריט לא נמצא. ייתכן שנמחק או שאין לך הרשאה לראות אותו.</p></div>]
-  if (a === 'print' && b) return b === 'deck' ? <DeckPrint id={query.get('id') ?? ''} /> : b === 'plan' ? <PlanPrint query={query} /> : <StockPrint what={b} />
+  if (a === 'print' && b) return b === 'deck' ? <DeckPrint id={query.get('id') ?? ''} /> : b === 'file' ? <FilePrint id={query.get('id') ?? ''} /> : b === 'rec' ? <RecPrint id={query.get('id') ?? ''} /> : b === 'routines' ? <RoutinesPrint from={query.get('d') ?? ''} /> : b === 'plan' ? <PlanPrint query={query} /> : <StockPrint what={b} />
   if (a === 'print') return <PrintView query={query} />
   const [title, body]: [string, ReactNode] = (() => {
     switch (a) {
       case undefined: return ['ניהול המחלקה', <Home />]
       case 'list': if (b === 'textile') return [KINDS.textile.many, <TextileScreen key={s.uid} query={query} />]
         if (b === 'inventory') return ['מלאי', <InventoryScreen key={location.hash} query={query} />]
+        if (b === 'file') return [KINDS.file.many, <LibraryScreen key={location.hash} query={query} />]
+        if (b === 'routine') return ['פעולות יומיות', <RoutinesScreen query={new URLSearchParams('v=set')} />]
         if (b === 'move') return ['תנועות מלאי', <MovesScreen />]
         return b in KINDS ? [KINDS[b as Kind].many, <KindList key={location.hash} kind={b as Kind} initial={query.get('s')} />] : missing
       case 'add': return ['מה להוסיף?', <Add />]
       case 'new': if (b === 'textile') return ['תיעוד טקסטיל', <TextileForm key={location.hash} copy={s.records.get(query.get('copy') ?? '')} scan={query.has('scan')} />]
         if (b === 'inventory') return ['פריט חדש', <InventoryForm key="new" />]
+        if (b === 'file') return ['העלאה לספרייה', <FileForm key="new" folder={query.get('f')} />]
+        if (b === 'routine') return ['פעולה חוזרת חדשה', <RoutineForm key="new" />]
         if (b === 'task') return ['משימה חדשה', <TaskForm key={location.hash} who={query.get('who')} day={query.get('day')} />]
         return b in KINDS && b !== 'move' ? [b === 'report' ? (query.get('type') === 'weekly' ? 'סיכום שבועי' : 'דוח יומי') : KINDS[b as Kind].add,
         <RecordForm key={location.hash} kind={b as Kind} reportType={query.get('type') === 'weekly' ? 'weekly' : 'daily'} />] : missing
-      case 'r': return !rec ? missing : c === 'edit' ? ['עריכת ' + KINDS[rec.kind].one, rec.kind === 'textile' ? <TextileForm key={b} rec={rec} /> : rec.kind === 'inventory' ? <InventoryForm key={b} rec={rec} /> : rec.kind === 'task' ? <TaskForm key={b} rec={rec} /> : <RecordForm key={b} kind={rec.kind} rec={rec} />] : rec.kind === 'inventory' ? ['פריט מלאי', <ItemView key={b} r={rec} />] : rec.kind === 'report' && rec.data.dept ? ['סיכום שבועי', <WeekView key={b} r={rec} />] : rec.kind === 'task' ? ['משימה', <TaskView key={b + query.get('ack')} r={rec} ack={query.has('ack')} />] : [KINDS[rec.kind].one, <RecordView key={b} r={rec} />]
+      case 'r': return !rec ? missing : c === 'edit' ? ['עריכת ' + KINDS[rec.kind].one, rec.kind === 'textile' ? <TextileForm key={b} rec={rec} /> : rec.kind === 'inventory' ? <InventoryForm key={b} rec={rec} /> : rec.kind === 'file' ? <FileForm key={b} rec={rec} /> : rec.kind === 'routine' ? <RoutineForm key={b} rec={rec} /> : rec.kind === 'task' ? <TaskForm key={b} rec={rec} /> : <RecordForm key={b} kind={rec.kind} rec={rec} />] : rec.kind === 'file' ? ['מסמך', <FileView key={b} r={rec} />] : rec.kind === 'routine' ? ['פעולה חוזרת', <RoutineView key={b} r={rec} />] : rec.data.routine ? ['פעולה יומית', <RunView key={b} r={rec} />] : rec.kind === 'inventory' ? ['פריט מלאי', <ItemView key={b} r={rec} />] : rec.kind === 'report' && rec.data.dept ? ['סיכום שבועי', <WeekView key={b} r={rec} />] : rec.kind === 'task' ? ['משימה', <TaskView key={b + query.get('ack')} r={rec} ack={query.has('ack')} />] : [KINDS[rec.kind].one, <RecordView key={b} r={rec} />]
+      case 'library': return b === 'log' ? ['יומן ייצוא', <ExportLog />] : b === 'trash' ? ['סל מחזור', <TrashScreen />] : b === 'links' ? ['קישורים פעילים', <LinksScreen />] : missing
+      case 'routines': return ['פעולות יומיות', <RoutinesScreen key={query.get('v')} query={query} />]
+      case 'export': return ['ייצוא נתונים', <ExportScreen />]
+      case 'inbox': return ['התראות', <Inbox />]
+      case 'safe': return ['כספת סיסמאות', <Suspense fallback={<p className="empty">טוען…</p>}><SafeScreen /></Suspense>]
       case 'shortages': return ['חוסרים', <ShortScreen />]
       case 'checks': return ['בדיקות ציוד', <ChecksScreen />]
       case 'metrics': return ['מדדים', <MetricsScreen query={query} />]
@@ -97,7 +115,7 @@ export function App() {
     <div className="shell">
       <header className="top">
         {a && !NAV.some(([p]) => p === path) && <button className="back" aria-label="חזרה" onClick={back}>→</button>}
-        <h1>{title}</h1><SyncBadge />
+        <h1>{title}</h1><Bell /><SyncBadge />
       </header>
       <main key={path}>{body}</main>
       <nav aria-label="ראשי">{at >= 0 && <span className="blob" style={{ '--i': at } as CSSProperties} />}{NAV.map(([p, t, i]) => <button key={p} className={p === 'add' ? 'plus' : ''} aria-current={path === p ? 'page' : undefined} onClick={() => go(p)}>{i}{t}</button>)}</nav>

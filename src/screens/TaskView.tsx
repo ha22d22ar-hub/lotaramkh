@@ -11,6 +11,7 @@ import { PhotoPicker } from '../Photos'
 import { Err, F, Section, Status, toast, useDraft, useMeta, useName } from '../ui'
 import { Ask, PendingNote, RecHistory } from './RecordView'
 import { Photos, PhotoView } from './Textile'
+import { LinkedFiles } from './Library'
 
 export function TaskView({ r, ack }: { r: Rec; ack: boolean }) {
   const m = useMeta(), name = useName(), { records } = useStore(), me = m.me.id, d = r.data, mode = access(m, r), boss = canApprove(m, r), mine = r.assignees.includes(me), open = isOpen(r)
@@ -49,6 +50,7 @@ export function TaskView({ r, ack }: { r: Rec; ack: boolean }) {
     {boss && r.approved_by && asking !== 'return' && <button className="btn" onClick={() => setAsking('return')}>פתח מחדש עם הערה</button>}
     {asking === 'return' && <Ask label="מה צריך לתקן?" ok="החזר למבצע" onCancel={() => setAsking('')} onOk={(t) => { setAsking(''); void put({ status: 'in_progress', data: { review_note: t } }, 'המשימה הוחזרה') }} />}
 
+    <LinkedFiles id={r.id} />
     <Section title="יומן ביצוע"><div className="card tl">{[...(d.log ?? [])].reverse().map((e) => <Entry key={e.id} r={r} e={e} />)}{!d.log?.length && <p className="empty">היומן יתמלא אחרי השליחה לשרת.</p>}</div></Section>
 
     {(mode === 'full' || mode === 'own' || canDelete(m, r)) && <div className="btns">

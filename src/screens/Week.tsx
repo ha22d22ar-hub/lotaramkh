@@ -3,7 +3,10 @@ import { ApiError, call, message, sendWeek } from '../lib/api'
 import { addDays, fmtTime, today, weekStart } from '../lib/dates'
 import { has } from '../lib/model'
 import { loadPhoto, usePhoto } from '../lib/photos'
-import { save, sync, useStore } from '../lib/store'
+import { noteExport, save, sync, useStore } from '../lib/store'
+import { exportWeek } from '../lib/exportAll'
+import { LinkedFiles } from './Library'
+import { DAY, pct, STATE, type RoutineWeek } from '../lib/routines.ts'
 import { trend } from '../lib/metrics.ts'
 import { buildWeek, MAX_PHOTOS, range, slides, weekPhotos, type Line, type PhotoRef, type Slide, type SlideKey, type Snapshot } from '../lib/week.ts'
 import type { Rec } from '../lib/types'
@@ -37,6 +40,7 @@ export function WeekView({ r }: { r: Rec }) {
   const pptx = () => run('מכין מצגת…', async () => {
     const [{ buildDeck }, { default: Pptx }] = await Promise.all([import('../lib/deck.ts'), import('pptxgenjs')])
     const blob = await buildDeck(Pptx, slides(s), async (p) => new Uint8Array(await (await loadPhoto(p.rec, p.id)).arrayBuffer()), 'blob')
+    await noteExport('export', `סיכום שבוע ${s.from}.pptx`)
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `סיכום שבוע ${s.from}.pptx`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30_000)
   })
   return <>
@@ -44,7 +48,7 @@ export function WeekView({ r }: { r: Rec }) {
     {pending.get(r.id)?.state === 'conflict' && <div className="note bad"><span>מישהו אחר שינה את הסיכום במקביל.</span><button className="btn" onClick={() => go('sync')}>טפל עכשיו</button></div>}
     <Err>{err}</Err>
     {can && <button className="btn main big" disabled={!!busy || !online} onClick={send}>{busy || (sent ? 'שלח שוב במייל' : 'שלח עכשיו במייל')}</button>}
-    <div className="btns"><button className="btn" disabled={!!busy} onClick={pptx}>הורד מצגת</button><button className="btn" onClick={() => go('print/deck?id=' + r.id)}>מצגת כ-PDF</button>{can && !editing && !sent && <button className="btn" onClick={() => setEditing(true)}>ערוך</button>}</div>
+    <div className="btns"><button className="btn" disabled={!!busy} onClick={pptx}>הורד מצגת</button><button className="btn" onClick={() => go('print/deck?id=' + r.id)}>מצגת כ-PDF</button><button className="btn" disabled={!!busy} onClick={() => run('מכין קובץ…', () => exportWeek(s))}>Excel</button>{can && !editing && !sent && <button className="btn" onClick={() => setEditing(true)}>ערוך</button>}</div>
     {editing && !sent && <form className="card pad" onSubmit={(e) => { e.preventDefault(); void run('שומר…', async () => { await store(); setEditing(false); toast('נשמר') }) }}><h2>עריכה לפני שליחה</h2><DraftNote d={d} />
       <F label="ברכה אישית"><textarea value={v.greeting} onChange={(e) => d.set({ greeting: e.target.value })} /></F>
       {m.settings.weekly_template.value.map((k) => <F key={k} label={k}><textarea value={v.sections[k] ?? ''} onChange={(e) => d.set({ sections: { ...v.sections, [k]: e.target.value } })} /></F>)}
@@ -54,6 +58,8 @@ export function WeekView({ r }: { r: Rec }) {
     {!editing && s.greeting && <p className="card pad pre">{s.greeting}</p>}
     <Section title="מדדי השבוע"><div className="card pad"><table className="sum"><tbody>{s.metrics.map((x) => { const t = trend(x); return <tr key={x.key}><td>{x.label}{x.note && <small className="sub">{x.note}</small>}</td><td><b>{x.value === null ? 'אין נתון' : x.value + (x.unit ?? '')}</b></td><td className={'trend ' + t.tone}>{t.arrow} {t.text}</td></tr> })}</tbody></table></div></Section>
     {!editing && s.sections.map(([k, t]) => <Section key={k} title={k}><p className="card pad pre">{t}</p></Section>)}
+    {!!s.routines?.rows.length && <Section title={`פעולות יומיות${s.routines.total.pct !== null ? `: ${pct(s.routines.total)} בוצעו` : ''}`} action={<button className="link" onClick={() => go('routines?v=week&d=' + s.from)}>לדוח המלא</button>}><div className="card pad"><RoutineTable rows={s.routines.rows} from={s.from} people={s.routines.people} /></div></Section>}
+    <LinkedFiles id={r.id} week={s.from} />
     <Lines title="דוחות השבוע" lines={s.reports} none="לא הוגשו דוחות השבוע." /><Lines title="הושלמו השבוע" lines={s.done} none="לא נסגרו משימות השבוע." /><Lines title="עוברות לשבוע הבא" lines={s.open} none="אין משימות פתוחות." />
     <Lines title="חוסרים" lines={s.shortages} none="אין חוסרים פתוחים." /><Lines title="תנועות מלאי" lines={s.moves} none="לא היו תנועות מלאי השבוע." />
     <button className="btn" onClick={() => openWeek(addDays(weekStart(r.on_date!), -7))}>הסיכום של השבוע הקודם</button>
@@ -73,12 +79,19 @@ export function DeckPrint({ id }: { id: string }) {
 }
 function Deck({ r }: { r: Rec }) {
   const s = useWeek(r)
-  return <div className="deck"><div className="btns noprint"><button className="btn" onClick={() => history.back()}>חזרה</button><button className="btn main" onClick={() => print()}>שמור כ-PDF או הדפס</button></div>{slides(s).map((x) => <SlideView key={x.key} s={x} />)}</div>
+  return <div className="deck"><div className="btns noprint"><button className="btn" onClick={() => history.back()}>חזרה</button><button className="btn main" onClick={() => { void noteExport('print', `מצגת סיכום שבוע ${s.from}`); print() }}>שמור כ-PDF או הדפס</button></div>{slides(s).map((x, i) => <SlideView key={i} s={x} />)}</div>
 }
+function RoutineTable({ rows, from, people }: { rows: RoutineWeek['rows']; from: string; people: RoutineWeek['people'] }) {
+  const who = people.filter((p) => p.total)
+  return <><div className="rt-wrap"><table className="rt"><thead><tr><th>פעולה</th>{DAY.map((d, i) => <th key={d}>{d} {short(addDays(from, i))}</th>)}<th>ביצוע</th></tr></thead><tbody>{rows.map((r, i) => <tr key={i}><td>{r.name}</td>{r.cells.map((c, j) => <td key={j} className={c ? 'run-' + c.state : ''}>{c && <>{STATE[c.state]}{c.time && <><br />{c.time}</>}<br />{c.who}{!!c.faults && <><br />תקלות: {c.faults}</>}</>}</td>)}<td>{pct(r)}</td></tr>)}</tbody></table></div>
+    {who.length > 0 && <p><small>לפי אחראי: {who.map((p) => `${p.name} ${pct(p)}`).join(', ')}</small></p>}</>
+}
+const short = (d: string) => { const [, m, x] = d.split('-'); return `${+x}.${+m}` }
 function SlideView({ s }: { s: Slide }) {
   if (s.type === 'cover') return <section className="slide cover"><h1>{s.title}</h1><p>{s.sub}</p></section>
   return <section className="slide"><h1>{s.title}</h1>
     {s.type === 'metrics' && <div className="g">{s.metrics.map((x) => { const t = trend(x); return <div key={x.key}><b>{x.value === null ? 'אין נתון' : x.value.toLocaleString('he-IL') + (x.unit ?? '')}</b><span>{x.label}</span><small>{t.arrow} {t.text}</small></div> })}</div>}
+    {s.type === 'routines' && <RoutineTable rows={s.rows} from={s.from} people={s.people} />}
     {s.type === 'photos' && <div className={'ph-grid n' + Math.min(s.photos.length, 5)}>{s.photos.map((p) => <SlidePhoto key={p.id} p={p} />)}</div>}
     {s.type === 'list' && <><ul>{s.lines.map((l, i) => <li key={i}><b>{l.title}</b> <span>{l.note}</span></li>)}</ul>{s.more > 0 && <small>ועוד {s.more} באפליקציה</small>}</>}</section>
 }

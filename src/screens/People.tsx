@@ -4,6 +4,7 @@ import { addDays, fmtDate, parse, today, weekStart } from '../lib/dates'
 import { AVAIL, has, isLate, isOpen, KINDS, ROLES } from '../lib/model'
 import { save, sync, useStore } from '../lib/store'
 import { availOn, byDue, load, perf } from '../lib/tasks'
+import { isTask } from '../lib/metrics.ts'
 import type { Avail, Person } from '../lib/types'
 import { go } from '../nav'
 import { Chips, Err, F, Pick, RecList, Section, toast, useMeta } from '../ui'
@@ -29,7 +30,7 @@ export function People() {
 }
 
 export function PersonCard({ p }: { p: Person }) {
-  const m = useMeta(), { records } = useStore(), now = today(), all = [...records.values()].filter((r) => r.kind === 'task' && r.assignees.includes(p.id)), max = m.settings.tasks.value.max_per_day
+  const m = useMeta(), { records } = useStore(), now = today(), all = [...records.values()].filter((r) => isTask(r) && r.assignees.includes(p.id)), max = m.settings.tasks.value.max_per_day
   const open = all.filter(isOpen).sort(byDue), done = all.filter((r) => r.status === 'done').sort((a, b) => b.done_date!.localeCompare(a.done_date!)), days = Array.from({ length: 7 }, (_, i) => addDays(now, i)), loads = days.map((d) => load(all, p.id, d).length), top = Math.max(max + 1, ...loads)
   const months = Array.from({ length: 6 }, (_, i) => { const d = parse(now), a = new Date(d.getFullYear(), d.getMonth() - 5 + i, 1), b = new Date(a.getFullYear(), a.getMonth() + 1, 0), f = (x: Date) => x.toLocaleDateString('sv'); return { t: a.toLocaleDateString('he-IL', { month: 'long' }), ...perf(all, { from: f(a), to: f(b) }) } })
   const year = perf(all, { from: addDays(now, -365), to: now }), mine = p.id === m.me.id, lead = m.me.role === 'team_lead' && p.team_id === m.me.team_id, boss = has(m, 'task') || lead

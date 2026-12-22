@@ -1,6 +1,9 @@
 // בניית קובץ PowerPoint מהשקפים. הספרייה מועברת מבחוץ כי הדפדפן ו-Deno טוענים אותה אחרת.
 import type { PhotoRef, Slide } from './week.ts'
 import { trend } from './metrics.ts'
+import { addDays } from './dates.ts'
+import { DAY, pct, STATE } from './routines.ts'
+import { day } from './week.ts'
 
 const RED = 'C8102E', DEEP = '7A0616', INK = '1F1416', GRAY = '6B5A5D', SOFT = 'FBEFF0'
 /** רוחב וגובה מתוך כותרת ה-JPEG, כדי למקם בלי למתוח */
@@ -45,6 +48,16 @@ export async function buildDeck<T extends 'blob' | 'base64'>(Pptx: new () => any
         p.addImage({ data: 'image/jpeg;base64,' + toBase64(b), x: X + (W - w * k) / 2, y: Y + (H - 0.6 - h * k) / 2, w: w * k, h: h * k, altText: ph.title })
         p.addText(ph.title, { ...he, align: 'center', x: X, y: Y + H - 0.55, w: W, h: 0.35, fontSize: 13, color: GRAY, fit: 'shrink' })
       }
+    }
+    if (s.type === 'routines') {
+      // הטבלה נבנית משמאל לימין, ולכן העמודות הפוכות
+      const cell = (text: string, o = {}) => ({ text, options: { ...he, align: 'center', valign: 'middle', fontSize: 11, margin: 0.04, border: { type: 'solid', pt: 1, color: 'EADCDE' }, ...o } })
+      const H = 0.7, head = { bold: true, fontSize: 13, fill: { color: SOFT } }, paint = { done: { fill: { color: 'D9F2E4' } }, missed: { fill: { color: INK }, color: 'FFFFFF', bold: true }, late: { fill: { color: 'FFEEB8' } }, open: {} }
+      p.addTable([[cell('ביצוע', head), ...DAY.map((d, i) => cell(`${d} ${day(addDays(s.from, i))}`, head)).reverse(), cell('פעולה', { ...head, align: 'right' })],
+        ...s.rows.map((r) => [cell(pct(r), { bold: true, fontSize: 16, color: RED }), ...r.cells.map((c) => c ? cell([STATE[c.state], c.time, c.faults ? `תקלות: ${c.faults}` : '', clip(c.who, 16)].filter(Boolean).join('\n'), { fontSize: 9, ...paint[c.state] }) : cell('')).reverse(), cell(clip(r.name, 40), { bold: true, align: 'right', fontSize: 13 })])],
+      { x: 0.7, y: 1.5, w: 11.9, colW: [0.95, ...Array(7).fill(1.2), 2.55], rowH: [0.45, ...s.rows.map(() => H)] })
+      const who = s.people.filter((q) => q.total).map((q) => `${q.name} ${pct(q)}`).join(', ')
+      if (who) p.addText('לפי אחראי: ' + clip(who, 150), { ...he, x: 0.7, y: 6.75, w: 11.9, h: 0.4, fontSize: 14, color: GRAY, fit: 'shrink' })
     }
     if (s.type === 'list') {
       s.lines.forEach((l, i) => {

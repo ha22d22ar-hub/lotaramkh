@@ -10,7 +10,9 @@ export default defineConfig({
     { name: 'to-docs', transformIndexHtml: (html) => html.replace(/\s*<script id="to-docs">.*?<\/script>/, '') },
     VitePWA({
       registerType: 'autoUpdate',
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png}', '**/heebo-{hebrew,latin}-*.woff2'], globIgnores: ['push.js'], importScripts: ['push.js'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png}', '**/heebo-{hebrew,latin}-*.woff2'], // קוראי המסמכים וההקטנה כבדים, ולכן יורדים רק בשימוש הראשון ונשמרים מאז
+        globIgnores: ['push.js', '**/{pdf,aiden0z*,docx-preview,jszip*,src,es}-*.js'], maximumFileSizeToCacheInBytes: 3_000_000,
+        runtimeCaching: [{ urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/assets\/.+\.m?js$/.test(url.pathname), handler: 'CacheFirst', options: { cacheName: 'viewers', expiration: { maxEntries: 60 } } }], importScripts: ['push.js'] },
       manifest: {
         name: 'ניהול המחלקה', short_name: 'המחלקה', lang: 'he', dir: 'rtl', display: 'standalone',
         start_url: './', theme_color: '#c8102e', background_color: '#ffffff',

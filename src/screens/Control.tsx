@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isTask } from '../lib/metrics.ts'
 import { fmtDate, PRESETS, preset, today, type Preset } from '../lib/dates'
 import { has, isLate, isOpen, matches, toApprove, unacked } from '../lib/model'
 import { useStore } from '../lib/store'
@@ -14,7 +15,7 @@ const VIEWS: Record<string, [string, (r: Rec) => boolean]> = {
 export function ControlScreen({ query }: { query: URLSearchParams }) {
   const [s, setS] = useState({ tab: query.get('tab') ?? 'now', v: query.get('v') ?? 'open', by: query.get('by') ?? 'team', id: query.get('id') ?? '' })
   const upd = (p: Partial<typeof s>) => { const x = { ...s, ...p }; setS(x); history.replaceState(null, '', '#/control?' + new URLSearchParams(x)) }
-  const m = useMeta(), { records } = useStore(), all = [...records.values()].filter((r) => r.kind === 'task')
+  const m = useMeta(), { records } = useStore(), all = [...records.values()].filter((r) => isTask(r))
   if (!canControl(m)) return <p className="empty">המסך פתוח למנהלים ולמפקדי צוותים.</p>
   // כל משימה נספרת אצל כל מבצע, ובצוות שאחראי עליה
   const groups = s.by === 'team' ? [...m.teams.map((t) => ({ id: t.id, name: t.name })), { id: '-', name: 'ללא צוות' }].map((g) => ({ ...g, items: all.filter((r) => (r.team_id ?? '-') === g.id) }))

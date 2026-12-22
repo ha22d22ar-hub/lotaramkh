@@ -1,5 +1,5 @@
 // בדיקת קצה לקצה בדפדפן מול שרת הפיתוח. הרצה: npm run e2e
-// הבדיקה רצה בארבעה חלקים במקביל, כל אחד עם שרת ונתונים משלו. חלק יחיד: PART=1 npm run e2e
+// הבדיקה רצה בשישה חלקים במקביל, כל אחד עם שרת ונתונים משלו. חלק יחיד: PART=1 npm run e2e
 import { createRequire } from 'node:module'
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -11,7 +11,7 @@ const build = () => assert.equal(spawnSync('npx', ['vite', 'build', '--mode', 'd
 const PART = Number(process.env.PART ?? 0)
 if (!PART) {
   build()
-  const codes = await Promise.all([1, 2, 3, 4].map((n) => new Promise((ok) => spawn(process.execPath, [process.argv[1]], { env: { ...process.env, PART: String(n), BUILT: '1' }, stdio: 'inherit' }).on('exit', ok))))
+  const codes = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => new Promise((ok) => spawn(process.execPath, [process.argv[1]], { env: { ...process.env, PART: String(n), BUILT: '1' }, stdio: 'inherit' }).on('exit', ok))))
   console.log(codes.every((c) => c === 0) ? 'כל החלקים עברו' : 'יש כישלון')
   process.exit(codes.every((c) => c === 0) ? 0 : 1)
 }
@@ -23,7 +23,7 @@ rmSync(OUT, { recursive: true, force: true }); cpSync('dist-e2e/base', OUT, { re
 for (const f of readdirSync(OUT + '/assets')) if (f.endsWith('.js')) { const t = readFileSync(`${OUT}/assets/${f}`, 'utf8'); if (t.includes('localhost:54321')) writeFileSync(`${OUT}/assets/${f}`, t.replaceAll('localhost:54321', 'localhost:' + BACK)) }
 const procs = [spawn('node', ['dev/server.mjs'], { env: { ...process.env, PORT: String(BACK) } })]
 process.on('exit', () => procs.forEach((p) => p.kill()))
-const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json', woff2: 'font/woff2' }
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', mjs: 'text/javascript', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json', woff2: 'font/woff2' }
 const web = createServer((q, r) => {
   const f = OUT + (q.url.split('?')[0] === '/' ? '/index.html' : q.url.split('?')[0])
   try { const b = readFileSync(f); r.writeHead(200, { 'content-type': TYPES[f.split('.').pop()] ?? 'application/octet-stream' }); r.end(b) } catch { r.writeHead(404); r.end() }
@@ -419,11 +419,111 @@ try {
   })
   }
 
+  if (PART === 5) {
+  // תמונה מלאת רעש, כדי שהקובץ יהיה באמת כבד
+  const noise = Buffer.from(await boss.evaluate(async () => { const c = Object.assign(document.createElement('canvas'), { width: 3000, height: 2000 }), x = c.getContext('2d'), d = x.createImageData(3000, 2000); for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = v; d.data[i + 1] = v * .6; d.data[i + 2] = 90; d.data[i + 3] = 255 } x.putImageData(d, 0, 0); return c.toDataURL('image/jpeg', .95).split(',')[1] }), 'base64')
+  const { default: Pptx } = await import('pptxgenjs'), deck = new Pptx(); deck.layout = 'LAYOUT_WIDE'
+  for (const t of ['נוהל בטיחות בירי', 'דגשים למפקדים']) { const s = deck.addSlide(); s.addText(t, { x: 1, y: .5, w: 11, h: 1, fontSize: 32, rtlMode: true, align: 'right' }); s.addImage({ data: 'image/jpeg;base64,' + noise.toString('base64'), x: 2, y: 2, w: 7, h: 4.6 }) }
+  const pptxFile = { name: 'מצגת בטיחות.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: await deck.write({ outputType: 'nodebuffer' }) }
+  const paper = await (await browser.newContext()).newPage(); await paper.setContent(`<html dir="rtl"><h1>נוהל שמירה</h1><p>המילה פלמינגו מופיעה רק כאן</p><img style="width:500px" src="data:image/jpeg;base64,${noise.toString('base64')}">`); await paper.waitForTimeout(500)
+  const pdfFile = { name: 'נוהל.pdf', mimeType: 'application/pdf', buffer: await paper.pdf() }; await paper.context().close()
+  const saved = async (p, click) => { const [x] = await Promise.all([p.waitForEvent('download'), click()]); return readFileSync(await x.path()) }
+  let link = ''
+  await step('ספרייה: תיקייה עם הרשאות והעלאת מצגת מהטלפון', async () => {
+    await go(boss, 'list/file'); await boss.getByRole('button', { name: 'תיקייה חדשה' }).click(); await boss.getByLabel('שם התיקייה').fill('בטיחות'); await boss.getByRole('button', { name: 'שמור תיקייה' }).click()
+    await boss.locator('.folder', { hasText: 'בטיחות' }).click()
+    await boss.locator('.drop input').setInputFiles(pptxFile)
+    await boss.getByText(/הוקטן מ-.*MB/).waitFor({ timeout: 30000 }); console.log('   ', await boss.getByText(/הוקטן מ-/).innerText())
+    await boss.getByLabel('תגיות').fill('בטיחות, ירי'); await shot(boss, 'file-form')
+    await boss.getByRole('button', { name: 'העלה', exact: true }).click()
+    await boss.locator('.doc-in.pptx').getByText('נוהל בטיחות בירי').waitFor({ timeout: 20000 }); await synced(boss); await shot(boss, 'file-pptx')
+  })
+  await step('PDF: הקטנה, תצוגה וחיפוש בתוכן', async () => {
+    await go(boss, 'new/file'); await boss.locator('.drop input').setInputFiles(pdfFile); await boss.getByText(/הוקטן מ-/).waitFor({ timeout: 30000 }); console.log('   ', await boss.getByText(/הוקטן מ-/).innerText())
+    await boss.getByRole('button', { name: 'העלה', exact: true }).click(); await boss.locator('.doc-in canvas').first().waitFor({ timeout: 20000 }); await synced(boss); await boss.waitForTimeout(800); await shot(boss, 'file-pdf')
+    for (const at of ['list/file', 'search']) { await go(boss, at); await boss.getByRole('searchbox').fill('פלמינגו'); await boss.locator('.row', { hasText: 'נוהל' }).waitFor() }
+    await go(boss, 'list/file'); await boss.getByRole('searchbox').fill('ירי'); await boss.locator('.row', { hasText: 'מצגת בטיחות' }).waitFor(); await shot(boss, 'library')
+  })
+  await step('הורדה, גרסה חדשה וחזרה לקודמת', async () => {
+    await boss.locator('.row', { hasText: 'מצגת בטיחות' }).click(); assert.equal((await saved(boss, () => boss.getByRole('button', { name: 'הורדה', exact: true }).click())).subarray(0, 2).toString(), 'PK')
+    await boss.getByRole('button', { name: 'גרסה חדשה' }).click(); await boss.locator('.drop input').setInputFiles(pic); await boss.getByLabel('מה השתנה').fill('הוחלפה בתמונה'); await boss.getByRole('button', { name: 'העלה גרסה' }).click()
+    await boss.locator('.viewer > img').waitFor({ timeout: 15000 }); await synced(boss); await boss.getByText('גרסה 2 (נוכחית)').waitFor()
+    await boss.getByRole('button', { name: 'חזור אליה' }).click(); await boss.getByText('גרסה 1 (נוכחית)').waitFor(); await synced(boss); await boss.locator('.doc-in.pptx').waitFor()
+  })
+  await step('קישור מוגבל בזמן עם סיסמה למי שאין לו חשבון, וביטול', async () => {
+    await boss.getByRole('button', { name: 'קישור או וואטסאפ' }).click(); await boss.getByLabel(/סיסמה, לא חובה/).fill('סוד12'); await boss.getByRole('button', { name: 'צור קישור' }).click()
+    link = await boss.getByLabel('הקישור', { exact: true }).inputValue(); await shot(boss, 'share-panel')
+    const guest = await login(null); await guest.goto('about:blank'); await guest.goto(link)
+    await guest.getByLabel(/מה הסיסמה/).fill('1234'); await guest.getByRole('button', { name: 'פתח' }).click(); await guest.getByText('הסיסמה לא נכונה').waitFor()
+    await guest.getByLabel(/מה הסיסמה/).fill('סוד12'); await guest.getByRole('button', { name: 'פתח' }).click(); await guest.locator('.doc-in.pptx').getByText('נוהל בטיחות בירי').waitFor({ timeout: 15000 }); await shot(guest, 'share-guest')
+    assert.equal((await saved(guest, () => guest.getByRole('button', { name: /הורדה/ }).click())).subarray(0, 2).toString(), 'PK')
+    await boss.getByRole('button', { name: 'בטל קישור' }).click(); await boss.getByLabel('הקישור', { exact: true }).waitFor({ state: 'detached' })
+    await guest.reload(); await guest.getByText('הקישור בוטל').waitFor(); await guest.context().close()
+  })
+  await step('שליחה במייל, ZIP, הדפסה ויומן ייצוא', async () => {
+    await boss.getByRole('button', { name: 'שליחה במייל' }).click(); await boss.getByLabel('כתובת מייל').fill('dana@example.com'); await boss.getByRole('button', { name: 'שלח עם הקובץ' }).click(); await boss.getByText('המייל נשלח').waitFor()
+    const { mails } = await (await fetch(`http://localhost:${BACK}/dev/outbox`)).json(); assert.equal(mails.at(-1).to, 'dana@example.com'); assert.ok(mails.at(-1).attachment.base64.startsWith('UEs'))
+    await boss.getByRole('button', { name: 'הדפסה', exact: true }).click(); await boss.getByRole('button', { name: 'הדפס', exact: true }).click({ timeout: 20000 }); if (shots) await boss.pdf({ path: shots + '/file-print.pdf', preferCSSPageSize: true })
+    await go(boss, 'list/file'); await boss.getByRole('searchbox').fill('נוהל'); await boss.getByRole('button', { name: 'בחר כמה' }).click(); for (const c of await boss.locator('.card input[type=checkbox]').all()) await c.click()
+    assert.equal((await saved(boss, () => boss.getByRole('button', { name: /כ-ZIP/ }).click())).subarray(0, 2).toString(), 'PK')
+    await go(boss, 'export'); assert.equal((await saved(boss, () => boss.locator('.row', { hasText: 'מלאי' }).click())).subarray(0, 2).toString(), 'PK'); assert.equal((await saved(boss, () => boss.getByRole('button', { name: 'כל הנתונים' }).click())).subarray(0, 2).toString(), 'PK'); await synced(boss)
+    await go(boss, 'library/log'); for (const t of ['הורדה:', 'שליחה במייל:', 'הדפסה:', 'הורדה ב-ZIP:', 'קישור נפתח:', 'הורדה דרך קישור:', 'ביטול קישור:', 'ייצוא נתונים: מלאי']) await boss.locator('.row', { hasText: t }).first().waitFor(); await shot(boss, 'export-log')
+    await go(soldier, 'library/log'); await soldier.getByText('פתוח למנהל המחלקה בלבד').waitFor()
+  })
+  await step('סל מחזור, שחזור ומחיקה סופית', async () => {
+    await go(boss, 'list/file'); await boss.getByRole('searchbox').fill('פלמינגו'); await boss.locator('.row', { hasText: 'נוהל' }).click(); await boss.getByRole('button', { name: 'מחיקה' }).click(); await boss.getByRole('button', { name: 'העבר לסל' }).click(); await synced(boss)
+    await go(boss, 'library/trash'); await boss.getByRole('button', { name: 'שחזר' }).click(); await boss.getByText('סל המחזור ריק').waitFor()
+    await go(boss, 'list/file'); await boss.locator('.row', { hasText: 'נוהל' }).first().click(); await boss.getByRole('button', { name: 'מחיקה' }).click(); await boss.getByRole('button', { name: 'העבר לסל' }).click(); await synced(boss)
+    await go(boss, 'library/trash'); await shot(boss, 'trash'); await boss.getByRole('button', { name: 'מחק סופית' }).click(); await boss.getByText('סל המחזור ריק').waitFor()
+  })
+  }
+
+  if (PART === 6) {
+  await step('הגדרת פעולה חוזרת עם רשימת בדיקה', async () => {
+    await go(boss, 'new/routine'); await boss.getByLabel('שם הפעולה').fill('בדיקת מצלמות המתחם'); for (const d of ['שישי', 'שבת']) await boss.getByRole('button', { name: d, exact: true }).click()
+    await boss.getByLabel(/שעת ביצוע/).fill('00:01'); await boss.getByLabel(/לא יאוחר מ/).fill('23:59'); await boss.locator('fieldset', { hasText: 'מי אחראי' }).getByRole('button', { name: 'חייל א' }).click()
+    await boss.getByLabel('סעיפים חדשים').fill('שער ראשי\nחניון\nגדר צפונית'); await boss.getByRole('button', { name: 'הוסף לרשימה' }).click(); await shot(boss, 'routine-form')
+    await boss.getByRole('button', { name: 'שמור', exact: true }).click(); await boss.getByText('תורנות לשבועיים הקרובים').waitFor(); await synced(boss); await shot(boss, 'routine')
+  })
+  await step('האחראי מאשר ביצוע עם תקלה, והמנהל מקבל התראה באפליקציה', async () => {
+    await go(soldier, ''); await soldier.reload(); await soldier.getByText('הפעולה שלך להיום').waitFor(); await shot(soldier, 'run-home'); await soldier.getByRole('button', { name: 'לביצוע ואישור' }).click()
+    await soldier.getByRole('button', { name: 'ביצעתי' }).click(); await soldier.getByText('נשארו 3 סעיפים').waitFor()
+    await soldier.getByRole('group', { name: 'חניון' }).getByRole('button', { name: 'תקול' }).click(); await soldier.getByLabel('מה התקלה?').fill('אין תמונה במסך'); await soldier.locator('.run-item input[type=file]').setInputFiles(pic); await soldier.locator('.run-item img').waitFor()
+    await soldier.getByRole('button', { name: 'כל השאר תקין' }).click(); await shot(soldier, 'run'); await soldier.getByRole('button', { name: 'ביצעתי' }).click(); await synced(soldier); await soldier.locator('.tag.run-done').waitFor(); await shot(soldier, 'run-done')
+    await go(boss, ''); await boss.reload(); await boss.getByRole('button', { name: /התראות, \d+ חדשות/ }).click(); await boss.locator('.row', { hasText: 'בוצע: בדיקת מצלמות המתחם' }).waitFor(); await shot(boss, 'inbox')
+    await boss.locator('.row', { hasText: 'בוצע: בדיקת מצלמות המתחם' }).click(); await boss.locator('.row', { hasText: 'תקלה: חניון' }).click(); await boss.getByText('אין תמונה במסך').first().waitFor(); await boss.locator('.photos img').first().waitFor(); await shot(boss, 'fault')
+  })
+  await step('דוח שבועי, היסטוריה וסיכום השבוע', async () => {
+    await go(boss, 'routines?v=week'); await boss.getByText('1 מתוך 1 פעולות בוצעו').waitFor(); await shot(boss, 'routines-week')
+    const [x] = await Promise.all([boss.waitForEvent('download'), boss.getByRole('button', { name: 'Excel' }).click()]); assert.equal(readFileSync(await x.path()).subarray(0, 2).toString(), 'PK')
+    await go(boss, 'routines?v=history'); await boss.getByText('1 מתוך 1 בוצעו').waitFor(); await shot(boss, 'routines-history')
+    await go(boss, 'list/report'); await boss.getByRole('button', { name: 'סיכום שבועי', exact: true }).click(); await boss.getByRole('heading', { name: 'פעולות יומיות: 100% בוצעו' }).waitFor(); const id = boss.url().split('/r/')[1]; await shot(boss, 'week-routines')
+    const [d] = await Promise.all([boss.waitForEvent('download'), boss.getByRole('button', { name: 'הורד מצגת' }).click()]); if (shots) await d.saveAs(shots + '/week.pptx')
+    await boss.getByRole('button', { name: 'שלח עכשיו במייל' }).click(); await boss.getByText('הסיכום נשלח במייל').waitFor({ timeout: 15000 }); const { mails } = await (await fetch(`http://localhost:${BACK}/dev/outbox`)).json(); assert.match(mails.at(-1).html, /בדיקת מצלמות המתחם/); if (shots) writeFileSync(shots + '/mail.html', mails.at(-1).html)
+    await go(boss, 'print/deck?id=' + id); await boss.locator('.slide .rt').waitFor(); await shot(boss, 'deck-routines')
+  })
+  await step('כספת: קוד, הצגה זמנית, העתקה, נעילה, יומן והתראה', async () => {
+    await boss.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await go(boss, 'safe'); await boss.getByLabel(/^קוד חדש/).fill('123456'); await boss.getByLabel('הקוד החדש שוב').fill('123456'); await boss.getByRole('button', { name: 'שמור קוד' }).click(); await boss.getByText('רצף כמו 123456 לא מתאים').waitFor()
+    await boss.getByLabel(/^קוד חדש/).fill('ארז4471'); await boss.getByLabel('הקוד החדש שוב').fill('ארז4471'); await boss.getByRole('button', { name: 'שמור קוד' }).click()
+    await boss.getByRole('button', { name: 'הוסף סיסמה או קוד' }).click(); await boss.getByLabel('שם', { exact: true }).fill('אזעקה מחסן'); await boss.getByLabel('הסיסמה או הקוד').fill('ZX-9087'); await boss.getByLabel('מיקום').fill('מחסן א'); await boss.getByLabel('קטגוריה').selectOption('אזעקות'); await boss.getByRole('button', { name: 'שמור', exact: true }).click()
+    await boss.getByText('אזעקה מחסן').waitFor(); assert.equal(await boss.getByText('ZX-9087').count(), 0); await boss.getByRole('button', { name: 'העתק' }).click(); await boss.getByText('הועתק, בלי להציג').waitFor(); assert.equal(await boss.evaluate(() => navigator.clipboard.readText()), 'ZX-9087'); assert.equal(await boss.getByText('ZX-9087').count(), 0)
+    await boss.getByRole('button', { name: 'הצג' }).click(); await boss.getByText('ZX-9087').waitFor(); await shot(boss, 'safe'); await boss.getByText('ZX-9087').waitFor({ state: 'detached', timeout: 13000 })
+    await boss.getByRole('button', { name: 'יומן גישה' }).click(); for (const t of ['צפייה: אזעקה מחסן', 'העתקה: אזעקה מחסן']) await boss.getByText(t).waitFor(); await shot(boss, 'safe-log')
+    await go(boss, 'search'); await boss.getByRole('searchbox').fill('אזעקה'); await boss.getByText('תוצאות (0)').waitFor()
+    await go(boss, 'safe'); await boss.getByLabel('קוד הכספת').fill('לא נכון'); await boss.getByRole('button', { name: 'פתח כספת' }).click(); await boss.getByText('הקוד שגוי').waitFor()
+    await go(soldier, 'more'); assert.equal(await soldier.getByText('כספת').count(), 0); await go(soldier, 'safe'); await soldier.getByText('אין לך הרשאה לכספת').waitFor(); await shot(soldier, 'safe-denied')
+    await go(boss, ''); await boss.reload(); await boss.getByRole('button', { name: /התראות/ }).click(); await boss.locator('.row', { hasText: 'ניסיון גישה לכספת' }).first().waitFor()
+    // שום סיסמה לא נשמרת במכשיר
+    assert.ok(!(await boss.evaluate(async () => { let t = JSON.stringify(localStorage); for (const { name } of await indexedDB.databases()) t += await new Promise((ok) => { const r = indexedDB.open(name); r.onsuccess = () => { const d = r.result, out = []; let n = d.objectStoreNames.length; if (!n) ok(''); for (const s of d.objectStoreNames) { const g = d.transaction(s).objectStore(s).getAll(); g.onsuccess = () => { out.push(JSON.stringify(g.result)); if (!--n) { d.close(); ok(out.join()) } } } } }); return t })).includes('ZX-9087'))
+  })
+  }
+
   if (PART === 2) await step('אין גלישה לרוחב, בטלפון ובמחשב', async () => {
     const wide = await login('0500000001', { viewport: { width: 1280, height: 800 } })
     await shot(wide, 'desktop')
     await boss.setViewportSize({ width: 340, height: 700 })
-    for (const p of [boss, wide]) for (const h of ['', 'add', 'more', 'list/inventory', 'list/textile', 'new/textile', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=daily', 'new/task', 'list/task', 'gantt', 'gantt?by=month&g=person', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync']) {
+    for (const p of [boss, wide]) for (const h of ['', 'add', 'more', 'list/inventory', 'list/textile', 'new/textile', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=daily', 'new/task', 'list/task', 'gantt', 'gantt?by=month&g=person', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
       await go(p, h); await p.waitForTimeout(120)
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'גלישה במסך ' + h)
     }

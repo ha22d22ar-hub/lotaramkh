@@ -48,7 +48,7 @@ export function RecRow({ r, showKind }: { r: Rec; showKind?: boolean }) {
   const date = r.kind === 'task' ? r.done_date ?? r.due_date : r.kind === 'textile' ? activityDate(r) : r.on_date
   const sub = [
     showKind && (r.kind === 'move' ? MOVES[r.data.type!] : r.kind === 'report' ? REPORT_TYPES[r.data.report_type!] : KINDS[r.kind].one),
-    r.kind === 'inventory' ? `${available(r)} ${r.data.unit ?? ''}` : r.kind === 'report' || r.kind === 'move' ? name(r.created_by) : r.assignees.map(name).join(', '),
+    r.kind === 'file' ? [r.data.category, r.data.ext?.toUpperCase()].filter(Boolean).join(' · ') : r.kind === 'routine' ? `${r.data.start} · ${r.assignees.map(name).join(', ')}` : r.kind === 'inventory' ? `${available(r)} ${r.data.unit ?? ''}` : r.kind === 'report' || r.kind === 'move' ? name(r.created_by) : r.assignees.map(name).join(', '),
     r.kind === 'task' && r.data.whole_team && 'כל הצוות', r.kind === 'textile' && r.data.qty != null && `${r.data.qty} פריטים`, r.data.partner, r.data.time, r.kind === 'inventory' && [r.data.sku, place(r.data) || teams.find((t) => t.id === r.team_id)?.name].filter(Boolean).join(' · '), r.kind === 'report' && r.data.dept && (r.data.sent_at ? 'נשלח' : 'עוד לא נשלח'),
   ].filter(Boolean).join(' · ')
   return (

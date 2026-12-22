@@ -4,6 +4,8 @@ import type { Rec } from './types.ts'
 export const PRODUCE = 'ייצור', REPAIR = 'תיקון'
 const zone = new Intl.DateTimeFormat('sv', { timeZone: 'Asia/Jerusalem' })
 export const dayOf = (ts: string) => zone.format(new Date(ts))
+/** משימה רגילה, בלי הפעולות היומיות שנמדדות בנפרד */
+export const isTask = (r: Rec) => r.kind === 'task' && !r.data.routine
 export interface Span { from: string; to: string }
 const within = (d: string | null | undefined, s: Span) => !!d && d >= s.from && d <= s.to
 
@@ -34,7 +36,7 @@ function stockAt(all: Rec[], to: string, today: string) {
 /** בזמן: עד תאריך היעד, ואם נקבעה שעה, עד השעה הזו */
 export const onTime = (r: Rec) => r.status === 'done' && (r.done_date! < r.due_date! || (r.done_date === r.due_date && !(r.data.due_time && r.data.done_time && r.data.done_time > r.data.due_time)))
 /** משימות שהגיע מועדן בתקופה, ולפיהן נמדדת עמידה בזמנים */
-export const dueIn = (all: Rec[], s: Span, today: string) => all.filter((r) => r.kind === 'task' && r.status !== 'cancelled' && within(r.due_date, s) && (r.status === 'done' || r.due_date! < today))
+export const dueIn = (all: Rec[], s: Span, today: string) => all.filter((r) => isTask(r) && r.status !== 'cancelled' && within(r.due_date, s) && (r.status === 'done' || r.due_date! < today))
 export interface Metric { key: string; label: string; value: number | null; prev: number | null; unit?: string; good?: 'up' | 'down'; items: Rec[]; note?: string }
 type Calc = { value: number | null; items: Rec[]; note?: string }
 const DEFS: { key: string; label: string; unit?: string; good?: 'up' | 'down'; calc: (all: Rec[], s: Span, today: string) => Calc }[] = [
@@ -42,11 +44,11 @@ const DEFS: { key: string; label: string; unit?: string; good?: 'up' | 'down'; c
     const items = all.filter((r) => r.kind === 'textile' && r.status === 'done' && r.data.work_type === type && within(r.done_date ?? r.on_date, s))
     return { value: items.reduce((n, r) => n + (r.data.qty ?? 0), 0), items }
   } })),
-  { key: 'opened', label: 'משימות שנפתחו', calc: (all, s) => count(all.filter((r) => r.kind === 'task' && within(dayOf(r.created_at), s))) },
-  { key: 'closed', label: 'משימות שנסגרו', good: 'up', calc: (all, s) => count(all.filter((r) => r.kind === 'task' && r.status === 'done' && within(r.done_date, s))) },
+  { key: 'opened', label: 'משימות שנפתחו', calc: (all, s) => count(all.filter((r) => isTask(r) && within(dayOf(r.created_at), s))) },
+  { key: 'closed', label: 'משימות שנסגרו', good: 'up', calc: (all, s) => count(all.filter((r) => isTask(r) && r.status === 'done' && within(r.done_date, s))) },
   { key: 'late', label: 'משימות באיחור', good: 'down', calc: (all, s, today) => {
     const at = s.to < today ? s.to : today
-    return count(all.filter((r) => r.kind === 'task' && r.status !== 'cancelled' && !!r.due_date && r.due_date < at && dayOf(r.created_at) <= at && (r.status !== 'done' || r.done_date! > at)))
+    return count(all.filter((r) => isTask(r) && r.status !== 'cancelled' && !!r.due_date && r.due_date < at && dayOf(r.created_at) <= at && (r.status !== 'done' || r.done_date! > at)))
   } },
   { key: 'ontime', label: 'עמידה בזמנים', unit: '%', good: 'up', calc: (all, s, today) => {
     const items = dueIn(all, s, today)

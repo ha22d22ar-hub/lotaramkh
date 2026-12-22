@@ -14,7 +14,7 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
   const m = useMeta(), name = useName(), { records } = useStore(), me = m.me
   const type = rec?.data.report_type ?? reportType
   const d = useDraft<V>(rec ? 'edit-' + rec.id : `new-${kind}${kind === 'report' ? '-' + type : ''}`, () => rec ? { ...rec, seen: rec } : {
-    id: crypto.randomUUID(), seen: null, title: '', body: '', status: { task: 'open', doc: 'recorded', textile: 'in_progress', report: 'submitted', meeting: 'planned', inventory: 'ok', move: 'applied', file: 'active' }[kind],
+    id: crypto.randomUUID(), seen: null, title: '', body: '', status: { task: 'open', doc: 'recorded', textile: 'in_progress', report: 'submitted', meeting: 'planned', inventory: 'ok', move: 'applied', file: 'active', routine: 'active' }[kind],
     team_id: me.team_id, on_date: ['doc', 'report', 'meeting'].includes(kind) ? today() : null, due_date: null, done_date: null,
     assignees: kind === 'doc' ? [me.id] : [], shared_with: [], sensitive: false,
     data: kind === 'report' ? { report_type: type } : {},
@@ -29,7 +29,7 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
   if (rec && (mode === 'read' || mode === 'progress')) return <Err>אין לך הרשאה לערוך את הפריט הזה.</Err>
 
   const people = m.people.filter((p) => p.active || v.assignees.includes(p.id))
-  const canAssign = kind !== 'report' && kind !== 'inventory' && kind !== 'file'
+  const canAssign = kind !== 'report' && kind !== 'inventory'
   const teams = m.teams.filter((t) => t.active || t.id === v.team_id).map((t): [string, string] => [t.id, t.name])
   const sections = [...new Set([...S[type === 'daily' ? 'daily_template' : 'weekly_template'].value, ...Object.keys(v.data.sections ?? {})])]
   const sameReport = kind === 'report' && [...records.values()].find((r) => r.id !== rec?.id && r.kind === 'report' && r.created_by === me.id && r.data.report_type === type && !r.data.dept && !!v.on_date
@@ -55,7 +55,7 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
   }
 
   const status = <Chips label="סטטוס" options={Object.entries(KINDS[kind].statuses).filter(([k]) => !['approved', 'returned'].includes(k))} value={v.status} onChange={(status) => d.set({ status })} />
-  const assignees = canAssign && <Chips label={{ task: 'מי מבצע', doc: 'מי ביצע', textile: '', meeting: 'משתתפים', report: '', inventory: '', move: '', file: '' }[kind]} options={people.map((p) => [p.id, p.full_name])} value={v.assignees} onChange={(x) => d.set({ assignees: toggle(v.assignees, x) })} />
+  const assignees = canAssign && <Chips label={{ task: 'מי מבצע', doc: 'מי ביצע', textile: '', meeting: 'משתתפים', report: '', inventory: '', move: '', file: '', routine: '' }[kind]} options={people.map((p) => [p.id, p.full_name])} value={v.assignees} onChange={(x) => d.set({ assignees: toggle(v.assignees, x) })} />
 
   return (
     <form onSubmit={submit} className="sec" style={{ gap: 16 }}>
@@ -88,11 +88,6 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
           </div>
           {status}{assignees}
           <F label="סיכום והחלטות"><textarea value={v.body} onChange={(e) => d.set({ body: e.target.value })} /></F>
-        </>}
-
-        {kind === 'file' && <>
-          <F label="קישור למסמך"><input className="ltr" type="url" value={v.data.url ?? ''} onChange={(e) => data({ url: e.target.value })} placeholder="https://" /></F>
-          <F label="תוכן או תקציר"><textarea value={v.body} onChange={(e) => d.set({ body: e.target.value })} /></F>
         </>}
 
         {admin && teams.length > 0 && <Pick label="צוות אחראי" value={v.team_id ?? ''} onChange={(x) => d.set({ team_id: x || null })} empty="ללא צוות" options={teams} />}

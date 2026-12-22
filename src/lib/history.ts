@@ -1,4 +1,5 @@
 import { activityDate } from './model'
+import { isTask } from './metrics.ts'
 import type { Rec } from './types'
 
 export const ACTIVITIES = {
@@ -11,8 +12,8 @@ const isActivity: Record<Activity, (r: Rec) => boolean> = {
   meetings: (r) => r.kind === 'meeting' && r.status === 'held',
   weekly: (r) => r.kind === 'report' && r.data.report_type === 'weekly',
   daily: (r) => r.kind === 'report' && r.data.report_type === 'daily',
-  tasks_done: (r) => r.kind === 'task' && r.status === 'done',
-  tasks_open: (r) => r.kind === 'task',
+  tasks_done: (r) => isTask(r) && r.status === 'done',
+  tasks_open: (r) => isTask(r),
   docs: (r) => r.kind === 'doc',
   textile: (r) => r.kind === 'textile' && r.status === 'done',
   moves: (r) => r.kind === 'move' && r.status === 'applied',

@@ -3,14 +3,15 @@
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { addPhoto, createDb, rpc, seed, seePhoto, claimsFor } from './db.mjs'
+import { addPhoto, createDb, dropFile, rpc, seed, seePhoto, claimsFor } from './db.mjs'
 
 import pptx from 'pptxgenjs'
 import { sendWeek, tick } from '../supabase/functions/jobs/core.ts'
+import { share, ShareError } from '../supabase/functions/share/core.ts'
 
 const db = await createDb()
 await seed(db)
-const files = new Map(), refresh = new Map(), links = new Map()
+const files = new Map(), signed = new Map(), sign = (path) => { const k = randomUUID(); signed.set(k, path); return k }, refresh = new Map(), links = new Map()
 // אותו קוד של הפונקציה jobs, עם מייל והתראות שנשמרים בזיכרון במקום להישלח
 const mails = [], pushes = []
 const jobs = {
@@ -43,10 +44,22 @@ createServer(async (req, res) => {
   try {
     const token = (req.headers.authorization ?? '').split('.')[1]
     const claims = token && token !== 'service' ? JSON.parse(Buffer.from(token, 'base64url')) : {}
-    const [, bucket, file] = /^\/storage\/v1\/object\/(?:authenticated\/)?(photos|files)\/(.+)$/.exec(path) ?? []
+    const s = /^\/storage\/v1\/object\/sign\/library\/(.+)$/.exec(path)
+    if (s && req.method === 'POST') return (await seePhoto(db, claims, s[1], 'library')).length ? send(200, { signedURL: `/object/sign/library/${s[1]}?token=${sign(s[1])}` }) : send(400, { statusCode: '404', error: 'not_found', message: 'Object not found' })
+    if (s) {
+      if (signed.get(url.searchParams.get('token')) !== s[1] || !files.has(s[1])) return send(400, { statusCode: '400', message: 'bad token' })
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'access-control-allow-origin': '*' }); return res.end(files.get(s[1]))
+    }
+    if (path === '/storage/v1/object/library' && req.method === 'DELETE') {
+      const gone = []
+      for (const n of JSON.parse(buf).prefixes) if ((await dropFile(db, claims, n)).length) { files.delete(n); gone.push({ name: n }) }
+      return send(200, gone)
+    }
+    const [, bucket, file] = /^\/storage\/v1\/object\/(?:authenticated\/)?(photos|files|library)\/(.+)$/.exec(path) ?? []
     if (file && req.method === 'POST') {
       if (files.has(file)) return send(400, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' })
-      await addPhoto(db, claims, file, bucket)
+      await addPhoto(db, claims, file, bucket, buf.length)
+      if (bucket === 'library') { files.set(file, buf); return send(200, { Key: bucket + '/' + file, Id: randomUUID() }) }
       // הבקשה מגיעה כ-multipart, והקובץ הוא החלק האחרון
       const edge = Buffer.from('\r\n--' + /boundary=(.+)$/.exec(req.headers['content-type'])[1]), b = buf.lastIndexOf(edge), a = buf.indexOf('\r\n\r\n', buf.lastIndexOf(edge, b - 1)) + 4
       files.set(file, buf.subarray(a, b))
@@ -63,6 +76,11 @@ createServer(async (req, res) => {
       const c = await rpc(db, claims, 'start_form_read')
       return send(200, { title: 'תיקון תיקי גב', description: 'הוחלפו רצועות ונתפרו קרעים', quantity: 15, performers: ['חייל א'], work_type: 'תיקון', team: null,
         start_date: c.today, end_date: c.today, materials: [{ name: 'חוט ניילון', quantity: 2, unit: 'גלילים' }], notes: 'דחוף', unsure: ['quantity'] })
+    }
+    if (path === '/functions/v1/share') {
+      try {
+        return send(200, await share({ admin: jobs.rpc, caller: (fn, a) => rpc(db, claims, fn, a), sign: async (p) => `http://${req.headers.host}/storage/v1/object/sign/library/${p}?token=${sign(p)}`, read: async (p) => files.get(p).toString('base64'), mailReady: () => true, mail: jobs.mail }, body))
+      } catch (e) { if (e instanceof ShareError) return send(400, { message: e.message, hint: e.hint }); throw e }
     }
     if (path === '/functions/v1/jobs') {
       const key = req.headers['x-cron-key']

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import pptx from 'pptxgenjs'
 import { metrics } from '../src/lib/metrics.ts'
 import { sendWeek } from '../supabase/functions/jobs/core.ts'
-import { addPhoto, claimsFor, createDb, rpc, seed, seePhoto } from '../dev/db.mjs'
+import { addPhoto, claimsFor, createDb, dropFile, rpc, seed, seePhoto } from '../dev/db.mjs'
 
 let db, s, U
 const pull = (u) => rpc(db, U[u].claims, 'sync_pull', { p_cursor: 0, p_meta: '' })
@@ -516,6 +516,234 @@ describe('כניסה עם שם פרטי', () => {
     await expect(rpc(db, U.soldier.claims, 'name_target', { p_name: 'x' })).rejects.toThrow(/permission denied/)
     for (let i = 0; i < 30; i++) await target('ניחוש')
     expect((await target('דוגמה')).error).toMatch('יותר מדי')
+  })
+})
+
+const as = (u, fn, args = {}) => rpc(db, U[u].claims, fn, args)
+const inbox = async (u) => (await pull(u)).meta.inbox
+describe('ספריית מסמכים', () => {
+  const none = { all: false, teams: [], people: [] }, aud = (x) => ({ ...none, ...x })
+  const folder = (u, name, acl = null, x = {}) => { const id = randomUUID(); return as(u, 'save_folder', { p_id: id, p_base: 0, p_name: name, p_parent: null, p_team: null, p_acl: acl, ...x }).then(() => id) }
+  const up = async (u, patch, x = {}, id = randomUUID()) => {
+    const v = randomUUID(); await addPhoto(db, U[u].claims, `${id}/${v}`, 'library', x.bytes ?? 1000)
+    return (await save(u, id, 0, { kind: 'file', title: 'מצגת', ...patch, data: { ...patch.data, upload: { id: v, name: 'a.pptx', ext: 'pptx', size: 1000, orig: 5000, ...x } } })).record
+  }
+  let open, view, guest
+  beforeAll(async () => {
+    // בדיקות קודמות סיימו את הגישה של המילואימניק
+    await saveUser('manager', U.reservist.id, (await as('manager', 'list_users')).find((x) => x.id === U.reservist.id).version, { access_until: s.day(14) })
+    open = await folder('manager', 'נהלים')
+    view = await folder('manager', 'צפייה בלבד', { see: aud({ all: true }), edit: none, get: none })
+    guest = await folder('manager', 'למילואים', { see: aud({ people: [U.reservist.id] }), edit: none, get: none })
+  })
+  test('ברירת מחדל: כולם רואים ומורידים, רק מנהל מעלה, ומילואימניק לא רואה כלום', async () => {
+    const f = await up('manager', { data: { folder: open } })
+    expect(f.data).toMatchObject({ ver: 1, ext: 'pptx', folder: open })
+    expect(f.data.versions[0]).toMatchObject({ n: 1, size: 1000, orig: 5000, who: 'מנהל לדוגמה' })
+    expect((await pull('soldier')).records.some((r) => r.id === f.id)).toBe(true)
+    expect((await pull('reservist')).records.some((r) => r.id === f.id)).toBe(false)
+    expect((await pull('reservist')).meta.folders.map((x) => x.name)).toEqual(['למילואים'])
+    expect(await code(up('soldier', { data: { folder: open } }))).toBe('DENIED')
+    expect(await code(save('soldier', f.id, f.version, { title: 'x' }))).toBe('DENIED')
+    expect(await code(as('soldier', 'log_export', { p_ids: [f.id], p_action: 'download', p_title: null, p_detail: null, p_at: null }))).toBe('OK')
+    const p = `${f.id}/${f.data.cur}`
+    expect((await seePhoto(db, U.soldier.claims, p, 'library')).length).toBe(1)
+    expect((await seePhoto(db, U.reservist.claims, p, 'library')).length).toBe(0)
+  })
+  test('צפייה בלי הורדה, והרשאת קובץ גוברת על התיקייה', async () => {
+    const f = await up('manager', { data: { folder: view } })
+    const out = (u, a = 'download') => code(as(u, 'log_export', { p_ids: [f.id], p_action: a, p_title: null, p_detail: null, p_at: null }))
+    expect((await pull('soldier')).records.some((r) => r.id === f.id)).toBe(true)
+    expect(await out('soldier')).toBe('DENIED')
+    expect(await code(as('soldier', 'create_share', { p_file: f.id, p_hours: 24, p_pass: '' }))).toBe('DENIED')
+    await save('manager', f.id, f.version, { data: { acl: { see: none, edit: aud({ people: [U.soldier2.id] }), get: none } } })
+    expect((await pull('soldier')).records.some((r) => r.id === f.id)).toBe(false)
+    expect(await out('soldier2')).toBe('OK')
+    expect(await code(save('soldier2', f.id, f.version + 1, { title: 'חדש' }))).toBe('OK')
+    expect(await code(save('soldier2', f.id, f.version + 2, { data: { acl: null } }))).toBe('DENIED')
+    expect(await code(save('soldier2', f.id, f.version + 2, { deleted: true }))).toBe('DENIED')
+  })
+  test('רק מנהל המחלקה פותח למילואימניק, ומידע רגיש לא עובר דרך תיקייה', async () => {
+    const f = await up('manager', { data: { folder: guest } })
+    expect((await pull('reservist')).records.some((r) => r.id === f.id)).toBe(true)
+    await save('manager', f.id, f.version, { sensitive: true })
+    expect((await pull('reservist')).records.some((r) => r.id === f.id)).toBe(false)
+    expect((await as('reservist', 'search_files', { p_q: 'סוד' })).length).toBe(0)
+    await saveUser('manager', U.deputy.id, (await as('manager', 'list_users')).find((x) => x.id === U.deputy.id).version, { perms: ['task', 'doc', 'report', 'meeting', 'approve', 'file'] })
+    expect(await code(folder('deputy', 'של הסגנית', { see: aud({ people: [U.reservist.id] }) }))).toBe('DENIED')
+    expect(await code(folder('deputy', 'של הסגנית', { see: aud({ all: true }) }))).toBe('OK')
+    expect(await code(folder('soldier', 'של חייל'))).toBe('DENIED')
+  })
+  test('גרסאות: הקודמות נשמרות ואפשר לחזור, וחיפוש בתוכן לפי הגרסה הנוכחית', async () => {
+    const f = await up('manager', { title: 'נוהל', data: { folder: open } }, { text: 'שומרים על הבטיחות' })
+    const v2 = randomUUID(); await addPhoto(db, U.manager.claims, `${f.id}/${v2}`, 'library')
+    const g = (await save('manager', f.id, f.version, { data: { upload: { id: v2, name: 'b.pdf', ext: 'pdf', size: 5, text: 'נוסח מעודכן' } } })).record
+    expect(g.data).toMatchObject({ ver: 2, cur: v2, ext: 'pdf' }); expect(g.data.versions.length).toBe(2); expect(g.data.upload).toBeUndefined()
+    expect(await as('soldier', 'search_files', { p_q: 'מעודכן נוסח' })).toEqual([f.id])
+    expect(await as('soldier', 'search_files', { p_q: 'הבטיחות' })).toEqual([])
+    const h = (await save('manager', f.id, g.version, { data: { revert: f.data.cur } })).record
+    expect(h.data).toMatchObject({ ver: 1, ext: 'pptx' }); expect(h.data.versions.length).toBe(2)
+    expect(await as('soldier', 'search_files', { p_q: 'הבטיחות' })).toEqual([f.id])
+  })
+  test('גודל, סוג וקובץ חסר נדחים', async () => {
+    expect(await code(up('manager', {}, { bytes: 46 * 1048576 }))).toBe('INVALID')
+    expect(await code(up('manager', {}, { ext: 'exe' }))).toBe('INVALID')
+    expect(await code(save('manager', randomUUID(), 0, { kind: 'file', title: 'x', data: { upload: { id: randomUUID(), ext: 'pdf' } } }))).toBe('INVALID')
+  })
+  test('סל מחזור: שחזור, ומחיקה סופית רק למנהל', async () => {
+    const f = await up('manager', { data: { folder: open } }), p = `${f.id}/${f.data.cur}`
+    const s = await as('manager', 'create_share', { p_file: f.id, p_hours: 1, p_pass: '' })
+    await save('manager', f.id, f.version, { deleted: true })
+    expect((await rpc(db, {}, 'open_share', { p_token: s.token, p_pass: null, p_get: false }, 'service_role')).error).toBeTruthy()
+    expect(await code(as('soldier', 'list_trash'))).toBe('DENIED')
+    expect((await as('manager', 'list_trash')).files.map((x) => x.id)).toContain(f.id)
+    expect((await dropFile(db, U.manager.claims, p)).length).toBe(0)
+    await as('manager', 'restore_record', { p_id: f.id })
+    await save('manager', f.id, f.version + 2, { deleted: true })
+    expect(await code(as('deputy', 'purge_file', { p_id: f.id }))).toBe('DENIED')
+    expect(await as('manager', 'purge_file', { p_id: f.id })).toEqual([p])
+    expect((await as('manager', 'list_trash')).left).toEqual([p])
+    expect((await dropFile(db, U.soldier.claims, p)).length).toBe(0)
+    expect((await dropFile(db, U.manager.claims, p)).length).toBe(1)
+    expect(await code(as('manager', 'restore_record', { p_id: f.id }))).toBe('GONE')
+  })
+  test('קישור חיצוני: סיסמה, חסימת ניסיונות, תוקף וביטול', async () => {
+    const f = await up('soldier', { title: 'של החייל' })
+    const get = (t, pass = null) => rpc(db, {}, 'open_share', { p_token: t, p_pass: pass, p_get: false }, 'service_role')
+    const s = await as('soldier', 'create_share', { p_file: f.id, p_hours: 24, p_pass: '4821' })
+    expect(await get(s.token)).toEqual({ password: true })
+    expect((await get(s.token, '4821')).path).toBe(`${f.id}/${f.data.cur}`)
+    for (let i = 0; i < 5; i++) expect((await get(s.token, 'x')).error).toMatch('לא נכונה')
+    expect((await get(s.token, '4821')).error).toMatch('יותר מדי')
+    await as('manager', 'revoke_share', { p_id: s.id })
+    expect((await get(s.token, '4821')).error).toMatch('בוטל')
+    const t = await as('soldier', 'create_share', { p_file: f.id, p_hours: 1, p_pass: '' })
+    await db.query(`update app.shares set expires_at = now() where id = $1`, [t.id])
+    expect((await get(t.token)).error).toMatch('הסתיים')
+    expect(await code(as('soldier', 'create_share', { p_file: f.id, p_hours: 9999, p_pass: '' }))).toBe('INVALID')
+    await expect(as('soldier', 'open_share', { p_token: 'x', p_pass: null, p_get: false })).rejects.toThrow(/permission denied/)
+  })
+  test('יומן הייצוא פתוח למנהל בלבד, חסין משינוי, ושיתוף רגיש מתריע', async () => {
+    await saveUser('manager', U.soldier2.id, (await as('manager', 'list_users')).find((x) => x.id === U.soldier2.id).version, {})
+    const f = await up('manager', { title: 'רגיש מאוד', sensitive: true, data: { acl: { see: none, edit: none, get: aud({ people: [U.soldier2.id] }) } } })
+    await as('soldier2', 'create_share', { p_file: f.id, p_hours: 1, p_pass: '' })
+    const n = (await inbox('manager'))[0]
+    expect(n.title).toBe('קובץ רגיש שותף החוצה'); expect(n.body).toMatch('חייל ב׳'); expect(n.title + n.body).not.toMatch('רגיש מאוד')
+    await as('manager', 'read_notices', { p_upto: n.id }); expect((await inbox('manager'))[0].read).toBe(true)
+    const log = await as('manager', 'export_log', { p_q: 'רגיש מאוד', p_actor: null, p_action: null, p_from: null, p_to: null, p_before: null })
+    expect(log[0]).toMatchObject({ action: 'link', actor_name: 'חייל ב׳', sensitive: true })
+    expect(await code(as('deputy', 'export_log', { p_q: null, p_actor: null, p_action: null, p_from: null, p_to: null, p_before: null }))).toBe('DENIED')
+    await expect(db.query('delete from app.exports')).rejects.toThrow()
+  })
+  test('תיקייה לא ריקה לא נמחקת, ואי אפשר ליצור מעגל', async () => {
+    expect(await code(as('manager', 'delete_folder', { p_id: open }))).toBe('INVALID')
+    const c = await folder('manager', 'בת', null, { p_parent: view })
+    expect((await pull('manager')).meta.folders.find((x) => x.id === c).eff.get).toMatchObject({ all: false })
+    expect(await code(as('manager', 'save_folder', { p_id: view, p_base: 1, p_name: 'צפייה', p_parent: c, p_team: null, p_acl: null }))).toBe('INVALID')
+  })
+})
+
+describe('פעולות יומיות', () => {
+  const at = (h, n = 0) => `${s.day(n)} ${h}`, tick = (h, n = 0) => db.query(`select app.tick($1::timestamp)`, [at(h, n)])
+  const ITEM = [randomUUID(), randomUUID()]
+  const def = (x = {}, d = {}) => ({ kind: 'routine', title: 'בדיקת מצלמות', body: 'לעבור על כל המצלמות', assignees: [U.soldier.id], ...x,
+    data: { days: [0, 1, 2, 3, 4, 5, 6], start: '00:00', due_time: '23:59', rota: 'fixed', checklist: ITEM.map((id, i) => ({ id, text: `מצלמה ${i + 1}` })), fix_to: U.soldier2.id, ...d } })
+  const today = async (id, n = 0) => (await db.query(`select * from app.records where id = md5('routine:' || $1::text || ':' || $2::text)::uuid`, [id, s.day(n)])).rows[0]
+  const run = (u, r, x) => save(u, r.id, r.version, { run: { id: randomUUID(), items: Object.fromEntries(ITEM.map((i) => [i, { ok: true }])), ...x } })
+  let R
+  test('רק מנהל מגדיר, והיום נפתחת משימה נפרדת לאחראי', async () => {
+    expect(await code(create('lead', def()))).toBe('DENIED')
+    expect(await code(create('soldier', def()))).toBe('DENIED')
+    expect(await code(create('manager', def({}, { due_time: '00:00' })))).toBe('INVALID')
+    R = await create('manager', def())
+    const t = await today(R.id)
+    expect(t).toMatchObject({ title: 'בדיקת מצלמות', status: 'open', assignees: [U.soldier.id] })
+    await tick('00:01'); await tick('00:02')
+    const go = (await inbox('soldier')).filter((x) => x.url === 'r/' + t.id)
+    expect(go.length).toBe(1); expect(go[0].title).toBe('הגיע הזמן: בדיקת מצלמות')
+  })
+  test('אישור ביצוע: מודיע למנהל מיד, ותקלה פותחת משימת טיפול נפרדת פעם אחת', async () => {
+    const t = await today(R.id)
+    expect(await code(save('soldier', t.id, t.version, { status: 'done' }))).toBe('INVALID')
+    expect(await code(run('soldier', t, { items: {} }))).toBe('INVALID')
+    expect(await code(run('soldier2', t))).toBe('GONE')
+    const pic = randomUUID(); await addPhoto(db, U.soldier.claims, `${t.id}/${pic}.jpg`)
+    const id = randomUUID(), r = (await run('soldier', t, { id, note: 'עברתי על הכול', items: { [ITEM[0]]: { ok: true }, [ITEM[1]]: { ok: false, note: 'אין תמונה', photos: [{ id: pic }] } } })).record
+    expect(r).toMatchObject({ status: 'done', done_date: s.today }); expect(r.data).toMatchObject({ faults: 1, done_by: U.soldier.id })
+    expect((await inbox('manager')).some((x) => /^בוצע: בדיקת מצלמות/.test(x.title) && /חייל א׳, בשעה \d\d:\d\d\. דווחה תקלה אחת/.test(x.body))).toBe(true)
+    const fix = (await pull('soldier2')).records.find((x) => x.title === 'תקלה: מצלמה 2')
+    expect(fix).toMatchObject({ status: 'open', assignees: [U.soldier2.id] }); expect(fix.body).toMatch('אין תמונה')
+    expect((await seePhoto(db, U.soldier2.claims, `${t.id}/${pic}.jpg`)).length).toBe(1)
+    expect(await code(run('soldier', r))).toBe('INVALID')
+    await tick('00:01', 1)
+    const n = await today(R.id, 1)
+    await db.query(`update app.records set due_date = $2 where id = $1`, [n.id, s.today])
+    await run('soldier', n, { items: { [ITEM[0]]: { ok: true }, [ITEM[1]]: { ok: false } } })
+    const again = (await pull('soldier2')).records.filter((x) => x.title === 'תקלה: מצלמה 2')
+    expect(again.length).toBe(1); expect(again[0].data.log.at(-1).text).toBe('דווח שוב')
+  })
+  test('לא בוצע בזמן: תזכורת לאחראי והתראה למנהל, ובסוף היום נסגר', async () => {
+    const r = await create('manager', def({ title: 'מסדר יומי' }, { start: '07:00', due_time: '08:00', checklist: [] }))
+    await tick('06:00', 2); const t = await today(r.id, 2)
+    const has = async (u, re) => (await inbox(u)).some((x) => x.url === 'r/' + t.id && re.test(x.title))
+    expect(await has('soldier', /הגיע/)).toBe(false)
+    await tick('07:01', 2); expect(await has('soldier', /הגיע/)).toBe(true); expect(await has('manager', /לא בוצע/)).toBe(false)
+    await tick('08:01', 2); expect(await has('soldier', /עוד לא אישרת/)).toBe(true); expect(await has('manager', /לא בוצע עד 08:00: מסדר יומי/)).toBe(true)
+    await tick('00:01', 3); expect(await today(r.id, 2)).toMatchObject({ status: 'cancelled', data: { missed: true } })
+  })
+  test('תורנות מתחלפת, החלפה ליום אחד, ודילוג על מי שלא זמין', async () => {
+    for (const x of ['soldier', 'soldier2', 'lead']) await as('manager', 'set_availability', { p_id: U[x].id, p_state: 'available', p_until: null, p_note: '' })
+    const [a, b, c] = [U.soldier.id, U.soldier2.id, U.lead.id], r = await create('manager', def({ title: 'תורנות', assignees: [a, b, c] }, { rota: 'day', checklist: [], roster: { [s.day(1)]: c } }))
+    const duty = async (n) => (await db.query(`select app.duty(r, $2::date) d from app.records r where id = $1`, [r.id, s.day(n)])).rows[0].d
+    expect([await duty(0), await duty(1), await duty(2), await duty(3)]).toEqual([a, c, c, a])
+    await as('manager', 'set_availability', { p_id: c, p_state: 'away', p_until: null, p_note: '' })
+    expect(await duty(2)).toBe(a)
+    await as('manager', 'set_availability', { p_id: c, p_state: 'available', p_until: null, p_note: '' })
+    await save('manager', r.id, r.version, { data: { roster: { [s.today]: b } } })
+    expect((await today(r.id)).assignees).toEqual([b])
+    await save('manager', r.id, r.version + 1, { status: 'paused' })
+    expect((await today(r.id)).status).toBe('cancelled')
+  })
+})
+
+describe('כספת', () => {
+  const CODE = 'kasefet-7', id = randomUUID(), item = (u, x = {}) => as(u, 'safe_save', { p_id: id, p_base: 0, p_name: 'אזעקה', p_descr: '', p_place: 'מחסן', p_category: 'אזעקות', p_secret: 'SECRET-4471', ...x })
+  test('רק מנהל, וכל ניסיון אחר מתריע ונרשם', async () => {
+    for (const u of ['deputy', 'lead', 'soldier', 'reservist']) for (const [f, a] of [['safe_state', {}], ['safe_list', {}], ['safe_unlock', { p_code: 'x' }], ['safe_get', { p_id: id, p_how: 'view' }]]) expect(await as(u, f, a)).toEqual({ denied: true })
+    expect((await inbox('manager')).filter((x) => x.title === 'ניסיון גישה לכספת בלי הרשאה').length).toBe(16)
+  })
+  test('בלי הקוד האישי גם המנהל לא רואה כלום', async () => {
+    expect(await as('manager', 'safe_state')).toEqual({ code: false })
+    expect((await as('manager', 'safe_code', { p_old: null, p_new: '123456' })).error).toBeTruthy()
+    expect(await as('manager', 'safe_code', { p_old: null, p_new: CODE })).toEqual({ ok: true })
+    expect(await item('manager')).toEqual({ ok: true })
+    await as('manager', 'safe_lock')
+    for (const [f, a] of [['safe_list', {}], ['safe_get', { p_id: id, p_how: 'view' }], ['safe_history', { p_item: null, p_before: null }], ['safe_delete', { p_id: id }]]) expect(await as('manager', f, a)).toEqual({ locked: true })
+    expect((await as('manager', 'safe_code', { p_old: 'x', p_new: 'other-99' })).error).toMatch('שגוי')
+    expect(await as('manager', 'safe_unlock', { p_code: CODE })).toEqual({ ok: true })
+  })
+  test('מוצפן במסד, לא מופיע ברשימה, וכל צפייה והעתקה נרשמות', async () => {
+    const raw = (await db.query(`select to_jsonb(i)::text t, encode(secret,'escape') e from app.safe_items i`)).rows[0]
+    expect(raw.t + raw.e).not.toMatch('4471')
+    expect(JSON.stringify(await as('manager', 'safe_list'))).not.toMatch('4471')
+    expect(await as('manager', 'safe_get', { p_id: id, p_how: 'view' })).toEqual({ secret: 'SECRET-4471' })
+    await as('manager', 'safe_get', { p_id: id, p_how: 'copy' })
+    const before = (await as('manager', 'safe_list')).items[0]
+    await item('manager', { p_base: 1, p_name: 'אזעקה ראשית', p_secret: null })
+    const mid = (await as('manager', 'safe_list')).items[0]; expect(mid.changed_at).toBe(before.changed_at)
+    await item('manager', { p_base: 2, p_name: 'אזעקה ראשית', p_secret: 'NEW-1' })
+    expect((await as('manager', 'safe_list')).items[0].changed_at).not.toBe(before.changed_at)
+    const rows = (await as('manager', 'safe_history', { p_item: id, p_before: null })).rows
+    expect(rows.map((x) => x.action)).toEqual(['change', 'edit', 'copy', 'view', 'add']); expect(rows[3].actor_name).toBe('מנהל לדוגמה')
+    await expect(db.query('delete from app.safe_log')).rejects.toThrow()
+    for (const t of ['audit_log', 'notices', 'exports', 'safe_log', 'records']) expect((await db.query(`select count(*)::int n from app.${t} x where to_jsonb(x)::text like '%4471%' or to_jsonb(x)::text like '%NEW-1%'`)).rows[0].n).toBe(0)
+  })
+  test('ננעלת אחרי חמישה ניסיונות ואחרי חמש דקות', async () => {
+    await db.query(`update app.safe_open set until = now()`); expect(await as('manager', 'safe_list')).toEqual({ locked: true })
+    await as('manager', 'safe_unlock', { p_code: CODE }); await as('manager', 'safe_delete', { p_id: id })
+    expect((await db.query('select secret from app.safe_items')).rows[0].secret).toBe(null)
+    for (let i = 0; i < 5; i++) await as('manager', 'safe_unlock', { p_code: 'no' })
+    expect((await as('manager', 'safe_unlock', { p_code: CODE })).error).toMatch('נעולה')
   })
 })
 

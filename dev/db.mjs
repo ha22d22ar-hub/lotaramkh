@@ -1,12 +1,13 @@
 // מסד נתונים מקומי לפיתוח ולבדיקות: Postgres אמיתי (PGlite) עם אותן מיגרציות של הייצור.
 import { PGlite } from '@electric-sql/pglite'
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 
 const dir = new URL('../supabase/migrations/', import.meta.url)
 
 export async function createDb() {
-  const db = new PGlite()
+  const db = new PGlite({ extensions: { pgcrypto } })
   // מה ש-Supabase מספק מוכן
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
@@ -15,12 +16,17 @@ export async function createDb() {
     create function auth.jwt() returns jsonb language sql stable as
       $$ select coalesce(nullif(current_setting('request.jwt.claims', true),''),'{}')::jsonb $$;
     create function auth.uid() returns uuid language sql stable as $$ select nullif(auth.jwt()->>'sub','')::uuid $$;
+    create schema extensions; create extension pgcrypto schema extensions;
+    create schema vault;
+    create table vault.decrypted_secrets (id uuid primary key default gen_random_uuid(), name text unique, decrypted_secret text);
+    create function vault.create_secret(new_secret text, new_name text, new_description text default '', new_key_id uuid default null) returns uuid language sql as
+      $$ insert into vault.decrypted_secrets (name, decrypted_secret) values (new_name, new_secret) returning id $$;
     create schema storage;
     grant usage on schema storage to authenticated;
     create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-    create table storage.objects (bucket_id text, name text, primary key (bucket_id, name));
+    create table storage.objects (bucket_id text, name text, metadata jsonb, primary key (bucket_id, name));
     alter table storage.objects enable row level security;
-    grant select, insert on storage.objects to authenticated;
+    grant select, insert, delete on storage.objects to authenticated;
     alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;`)
   for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'))
   return db
@@ -54,9 +60,11 @@ export const storage = (db, claims, sql, name) => db.transaction(async (tx) => {
   await tx.exec('set local role authenticated')
   return (await tx.query(sql, [name])).rows
 })
-const known = (b) => { if (!['photos', 'files'].includes(b)) throw new Error('bad bucket'); return b }
-export const addPhoto = (db, claims, name, bucket = 'photos') => storage(db, claims, `insert into storage.objects values ('${known(bucket)}', $1)`, name)
+const known = (b) => { if (!['photos', 'files', 'library'].includes(b)) throw new Error('bad bucket'); return b }
+export const addPhoto = (db, claims, name, bucket = 'photos', size = 1000) => storage(db, claims, `insert into storage.objects values ('${known(bucket)}', $1, '{"size":${Number(size)}}')`, name)
 export const seePhoto = (db, claims, name, bucket = 'photos') => storage(db, claims, `select name from storage.objects where bucket_id = '${known(bucket)}' and name = $1`, name)
+
+export const dropFile = (db, claims, name) => storage(db, claims, `delete from storage.objects where bucket_id = 'library' and name = $1 returning name`, name)
 
 /** צוותים, משתמשים ופריטים לדוגמה */
 export async function seed(db) {

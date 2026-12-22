@@ -1,6 +1,6 @@
 import { openDB, type IDBPDatabase } from 'idb'
 import { useSyncExternalStore } from 'react'
-import { ApiError, call, deviceName, isLockout, message, supabase } from './api'
+import { ApiError, call, deviceName, isLockout, message, supabase, uploadRaw } from './api'
 import { applyMove } from './inventory'
 import { applyPatch, conflictFields, extras, mergePatch, OPS, unflatten } from './merge'
 import type { Meta, Patch, Pending, Rec } from './types'
@@ -17,8 +17,10 @@ export interface State {
   syncing: boolean
   lastSync?: string
   syncError?: string
+  /** התקדמות העלאה של קבצים לספרייה, בין 0 ל-1 */
+  uploads: Record<string, number>
 }
-let state: State = { phase: 'loading', records: new Map(), pending: new Map(), online: navigator.onLine, syncing: false }
+let state: State = { phase: 'loading', records: new Map(), pending: new Map(), online: navigator.onLine, syncing: false, uploads: {} }
 let base = new Map<string, Rec>()
 let db: IDBPDatabase | undefined
 const subs = new Set<() => void>()
@@ -58,8 +60,8 @@ async function clearPhotos(all = false) {
 }
 /** התמונות עולות לפני הפריט, כי השרת בודק שהן קיימות */
 async function pushPhotos(p: Pending) {
-  const d = p.patch.data
-  for (const [bucket, { id }] of [...[...(d?.photos ?? []), ...(p.patch.log_add ?? []).flatMap((x) => x.photos)].map((x) => ['photos', x] as const), ...(d?.files ?? []).map((x) => ['files', x] as const)]) {
+  const d = p.patch.data, run = p.patch.run
+  for (const [bucket, { id }] of [...[...(d?.photos ?? []), ...(p.patch.log_add ?? []).flatMap((x) => x.photos), ...(run ? [...run.photos, ...Object.values(run.items).flatMap((x) => x.photos ?? [])] : [])].map((x) => ['photos', x] as const), ...(d?.files ?? []).map((x) => ['files', x] as const)]) {
     const l = await localPhoto(id)
     if (!l || l.sent) continue
     const { error } = await supabase.storage.from(bucket).upload(`${p.id}/${id}${bucket === 'photos' ? '.jpg' : ''}`, l.blob, { contentType: l.blob.type })
@@ -69,6 +71,45 @@ async function pushPhotos(p: Pending) {
       throw new ApiError(bucket === 'photos' ? 'התמונה לא התקבלה בשרת. פתח את התיעוד, הסר את התמונה וצלם שוב.' : 'הקובץ לא התקבל בשרת. פתח את המשימה, הסר אותו וצרף שוב.', 'REJECTED')
     }
     await putPhoto({ ...l, sent: true })
+  }
+}
+
+/** קובץ לספרייה יכול להיות גדול, ולכן הוא עולה מחוץ לסנכרון ולא מעכב שינויים אחרים. true כשהקובץ כבר בשרת. */
+let uploading = false
+async function uploaded(p: Pending): Promise<boolean> {
+  const id = p.patch.data?.upload?.id, l = id && await localPhoto(id)
+  if (!id || !l || l.sent) return true
+  if (uploading) return false
+  uploading = true
+  const uid = state.uid, show = (n?: number) => { const u = { ...state.uploads }; if (n === undefined) delete u[p.id]; else u[p.id] = n; set({ uploads: u }) }
+  show(0)
+  void navigator.locks.request('lotar-upload', async () => {
+    let next: Partial<Pending> | null = null
+    try { await uploadRaw(`${p.id}/${id}`, l.blob, show); if (state.uid === uid) await putPhoto({ ...l, sent: true }) } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'NETWORK') { console.error(e); next = { state: 'error', error: e instanceof ApiError ? e.message : 'הקובץ לא עלה. נסה שוב.' } }
+      else { uploading = false; show(); if (state.uid === uid) set({ online: navigator.onLine }); return }
+    }
+    uploading = false; show()
+    if (state.uid !== uid) return
+    if (next) { const cur = (await db!.get('pending', p.id)) as Pending | undefined; if (cur) await putPending(p.id, { ...cur, ...next }) }
+    void sync()
+  })
+  return false
+}
+/** רישום ביומן הייצוא של נתונים שיוצאו מהמכשיר. בלי רשת הרישום מחכה ונשלח אחר כך. */
+export async function noteExport(action: 'export' | 'print', title: string) {
+  if (!db) return
+  const tx = db.transaction('kv', 'readwrite'), q = ((await tx.store.get('exportLog')) ?? []) as unknown[]
+  await tx.store.put([...q, { p_ids: [], p_action: action, p_title: title, p_detail: null, p_at: new Date().toISOString() }], 'exportLog'); await tx.done
+  void sync()
+}
+async function pushExports() {
+  for (;;) {
+    const q = ((await db!.get('kv', 'exportLog')) ?? []) as Record<string, unknown>[]
+    if (!q.length) return
+    await call('log_export', q[0])
+    const tx = db!.transaction('kv', 'readwrite')
+    await tx.store.put((((await tx.store.get('exportLog')) ?? []) as unknown[]).slice(1), 'exportLog'); await tx.done
   }
 }
 
@@ -111,6 +152,7 @@ export async function start(uid: string) {
   if (state.meta) set({ phase: 'ready' })
   registered = false
   await sync()
+  listen(uid)
 }
 /** חסימה: הנתונים שהורדו נמחקים מהמכשיר, שינויים שלא נשלחו נשארים עד שהגישה תחזור */
 async function lock(reason: string, wipe = true) {
@@ -128,6 +170,7 @@ export async function signOut(discard = false) {
     if (discard) await db.clear('pending')
   }
   if (discard || !state.pending.size) clearDrafts()
+  void supabase.removeAllChannels()
   await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
   localStorage.removeItem(UID)
   db?.close(); db = undefined; base = new Map()
@@ -201,6 +244,7 @@ async function run() {
     }
     if (!registered) { await call('start_session', { p_device: deviceName() }); registered = true }
     await push()
+    await pushExports()
     await pull()
     if (state.uid !== uid) return
     const lastSync = new Date().toISOString()
@@ -220,13 +264,14 @@ async function push() {
   for (const p of queue) {
     let next: Partial<Pending> | null = null, saved: Rec | undefined
     try {
+      if (!(await uploaded(p))) continue
       await pushPhotos(p)
       const r = await call<{ record?: Rec; conflict?: Rec; by?: string }>('save_record',
         { p_id: p.id, p_base: p.base, p_patch: p.patch, p_op: p.op, p_ops: p.ops, p_client_at: p.at })
       if (r.conflict) {
         next = { state: 'conflict', server: r.conflict, by: r.by }
         // תנועת מלאי שלי קידמה את הגרסה, או שבמשימה כל אחד שינה שדה אחר: אין מה לבחור, אז ממשיכים לבד
-        if ((r.conflict.updated_by === state.meta?.me.id || p.kind === 'task') && !p.patch.deleted && !conflictFields({ ...p, server: r.conflict }).some((f) => f.clash)) { next = { base: r.conflict.version, orig: r.conflict, ops: [] }; again = true }
+        if ((r.conflict.updated_by === state.meta?.me.id || ['task', 'file'].includes(p.kind)) && !p.patch.deleted && !conflictFields({ ...p, server: r.conflict }).some((f) => f.clash)) { next = { base: r.conflict.version, orig: r.conflict, ops: [] }; again = true }
       }
       else saved = r.record
     } catch (e) {
@@ -254,7 +299,7 @@ async function pull() {
     const [cursor, hash] = await Promise.all([db!.get('kv', 'cursor'), db!.get('kv', 'metaHash')])
     r = await call<Pulled>('sync_pull', { p_cursor: cursor ?? 0, p_meta: hash ?? '' })
     if (r.records.length) { await store(r.records); changed = true }
-    if (r.meta) { await db!.put('kv', r.meta, 'meta'); await db!.put('kv', r.meta_hash, 'metaHash'); state = { ...state, meta: r.meta }; changed = true }
+    if (r.meta) { await db!.put('kv', r.meta, 'meta'); await db!.put('kv', r.meta_hash, 'metaHash'); state = { ...state, meta: r.meta }; announce(r.meta); changed = true }
     await db!.put('kv', r.cursor, 'cursor')
   } while (r.more)
   const mine = [...base.values()].reduce((s, x) => s + parseInt(x.id.slice(0, 8), 16) + x.version, 0)
@@ -264,9 +309,29 @@ async function pull() {
 /** משלים פריטים שנפתחו למשתמש ומסיר פריטים שנמחקו או שאין אליהם עוד הרשאה */
 async function reconcile() {
   const index = await call<Record<string, number>>('visible_index')
-  for (const id of [...base.keys()]) if (!(id in index)) { base.delete(id); await db!.delete('records', id) }
+  for (const id of [...base.keys()]) if (!(id in index)) { for (const v of base.get(id)?.data.versions ?? []) await db!.delete('photos', v.id); base.delete(id); await db!.delete('records', id) }
   const missing = Object.keys(index).filter((id) => base.get(id)?.version !== index[id])
   for (let i = 0; i < missing.length; i += 200) await store(await call<Rec[]>('fetch_records', { p_ids: missing.slice(i, i + 200) }))
+}
+
+// ───────────── התראות בתוך האפליקציה ─────────────
+
+let seenNotice: number | undefined, onNotice: (title: string) => void = () => {}
+export const noticeTo = (f: typeof onNotice) => { onNotice = f }
+function announce(m: Meta) {
+  const top = m.inbox[0]
+  if (top && seenNotice !== undefined && top.id > seenNotice && !top.read) onNotice(top.title)
+  seenNotice = top?.id ?? 0
+}
+export async function readNotices() {
+  const top = state.meta?.inbox.find((x) => !x.read)
+  if (top) try { await call('read_notices', { p_upto: state.meta!.inbox[0].id }); await sync() } catch { /* יסומן בפעם הבאה */ }
+}
+/** השרת מאותת כשיש התראה חדשה, והאפליקציה מושכת אותה מיד. האיתות עצמו ריק. */
+function listen(uid: string) {
+  const me = state.meta?.me.id
+  if (!me || state.uid !== uid || import.meta.env.MODE !== 'production') return
+  void supabase.removeAllChannels().then(() => supabase.channel('u-' + me).on('broadcast', { event: 'ping' }, () => void sync()).subscribe())
 }
 
 navigator.serviceWorker?.addEventListener('message', (e) => { if (typeof e.data?.go === 'string') location.hash = '/' + e.data.go })

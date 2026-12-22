@@ -4,7 +4,7 @@ import { applyMove, exportOrder, exportStock, movesFor, needsQty, orderFrom, ord
 import { available, isShort, MOVES, shortText } from '../lib/metrics.ts'
 import { access, canCreate, canDelete, has, isCheckDue, KINDS, matches, place } from '../lib/model'
 import { diffPatch } from '../lib/merge'
-import { save, useStore } from '../lib/store'
+import { noteExport, save, useStore } from '../lib/store'
 import type { Patch, Rec, RecordData } from '../lib/types'
 import { moved } from '../lib/week.ts'
 import { back, go } from '../nav'
@@ -218,7 +218,7 @@ export function StockPrint({ what }: { what: string }) {
 }
 export function PrintPage({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
   const m = useMeta()
-  return <div className="print"><div className="btns noprint"><button className="btn" onClick={() => history.back()}>חזרה</button><button className="btn main" onClick={() => print()}>שמור כ-PDF או הדפס</button></div>
+  return <div className="print"><div className="btns noprint"><button className="btn" onClick={() => history.back()}>חזרה</button><button className="btn main" onClick={() => { void noteExport('print', title); print() }}>שמור כ-PDF או הדפס</button></div>
     <p className="noprint sub">בחלון שייפתח בחר "שמירה כ-PDF" בתור המדפסת.</p><header><h1>{title}</h1><p>{sub}</p></header>{children}
     <footer>הופק על ידי {m.me.full_name}, {new Date().toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}</footer></div>
 }

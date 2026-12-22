@@ -1,6 +1,6 @@
 export type Role = 'manager' | 'deputy' | 'team_lead' | 'soldier' | 'reservist'
 export type Avail = 'available' | 'partial' | 'away'
-export type Kind = 'task' | 'doc' | 'textile' | 'report' | 'meeting' | 'inventory' | 'move' | 'file'
+export type Kind = 'task' | 'doc' | 'textile' | 'report' | 'meeting' | 'inventory' | 'move' | 'file' | 'routine'
 
 export interface Person {
   id: string; full_name: string; role: Role; team_id: string | null; active: boolean
@@ -16,7 +16,16 @@ export interface Team { id: string; name: string; active: boolean; version: numb
 /** rec: הפריט שבו הקובץ נשמר, כשהוא הועתק ממשימה חוזרת */
 export interface Photo { id: string; type: 'doc' | 'product'; rec?: string }
 export interface FileRef { id: string; name: string; size: number; rec?: string }
-export interface CheckItem { id: string; text: string; who?: string; done?: boolean; by?: string; at?: string }
+export interface CheckItem { id: string; text: string; who?: string; done?: boolean; by?: string; at?: string; ok?: boolean; note?: string; photos?: Photo[] }
+/** מי נכלל: כולם (חוץ ממילואימניקים), צוותים, או אנשים בשמם */
+export interface Aud { all: boolean; teams: string[]; people: string[] }
+export type Acl = Record<'see' | 'edit' | 'get', Aud>
+export interface Folder { id: string; name: string; parent_id: string | null; team_id: string | null; version: number; edit: boolean; get: boolean; acl?: Acl | null; eff?: Acl }
+export interface FileVersion { id: string; n: number; name: string; ext: string; size: number; orig?: number; note?: string; by: string; who: string; at: string }
+export interface Upload { id: string; name: string; ext: string; size: number; orig: number; note?: string; text?: string }
+export interface Notice { id: number; title: string; body: string; url: string; at: string; read: boolean }
+/** אישור ביצוע של פעולה יומית */
+export interface Run { id: string; items: Record<string, { ok?: boolean; note?: string; photos?: Photo[] }>; note: string; fault: string; photos: Photo[] }
 /** שורה ביומן המשימה. נכתבת בשרת, עם שם ומועד. */
 export interface LogEntry { id: string; by?: string; name: string; at: string; text?: string; photos?: Photo[]; status?: string; due?: string; approved?: boolean; returned?: boolean }
 export interface Material { name: string; qty: number | null; unit: string; item?: string }
@@ -32,6 +41,10 @@ export interface RecordData {
   sections?: Record<string, string>; partner?: string; time?: string
   category?: string; qty?: number | null; min_qty?: number | null; unit?: string
   url?: string; review_note?: string | null
+  // ספרייה
+  folder?: string | null; tags?: string[]; week?: string | null; acl?: Acl | null; versions?: FileVersion[]; cur?: string; ver?: number; ext?: string; upload?: Upload; revert?: string
+  // פעולה חוזרת, והמשימה היומית שנפתחת ממנה
+  days?: number[]; start?: string; rota?: string; roster?: Record<string, string>; fix_to?: string | null; routine?: string; missed?: boolean; faults?: number; done_by?: string; fault?: string; from?: string[]
   // משימה
   due_time?: string | null; done_time?: string; whole_team?: boolean; need_photo?: boolean; checklist?: CheckItem[]; links?: string[]; files?: FileRef[]
   repeat?: string | null; repeated?: boolean; series?: string; repeat_day?: number; log?: LogEntry[]; acks?: Record<string, string>
@@ -46,20 +59,21 @@ export interface Rec {
 export type Patch = Partial<Pick<Rec, 'kind' | 'title' | 'body' | 'status' | 'team_id' | 'on_date' | 'due_date' | 'done_date'
   | 'assignees' | 'shared_with' | 'sensitive' | 'data'>> & { deleted?: true; approve?: true } & Extras
 /** תוספות של מבצע משימה: לא דורסות דבר, ולכן לא מתנגשות */
-export interface Extras { ack?: true; log_add?: { id: string; text: string; photos: Photo[] }[]; checks?: Record<string, boolean> }
+export interface Extras { ack?: true; log_add?: { id: string; text: string; photos: Photo[] }[]; checks?: Record<string, boolean>; run?: Run }
 
 export interface SettingsMap {
   alerts: { daily_report_time: string; daily_report_deadline: string; daily_report_days: number[]; daily_report_people: string[]; due_soon_days: number; meetings_ahead_days: number }
   tasks: { morning: string; before_days: number; day_time: string; near_hours: number; day_end: string; ack_hours: number; max_per_day: number }
   textile: { stale_days: number }
+  library: { max_mb: number }
   inventory: { check_days: number }
   weekly: { day: number; prepare: string; time: string; send: boolean; deck: boolean; greeting: string; site: string }
   daily_template: string[]; weekly_template: string[]
-  presentation_template: Record<'open' | 'metrics' | 'photos' | 'done' | 'problems' | 'moves' | 'plan', string>
-  work_types: string[]; inventory_categories: string[]; meeting_partners: string[]
+  presentation_template: Record<'open' | 'metrics' | 'photos' | 'done' | 'problems' | 'moves' | 'routines' | 'plan', string>
+  work_types: string[]; inventory_categories: string[]; file_categories: string[]; meeting_partners: string[]
 }
 export type Settings = { [K in keyof SettingsMap]: { value: SettingsMap[K]; version: number } }
-export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings }
+export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[] }
 
 /** שינוי מקומי שטרם אושר על ידי השרת */
 export interface Pending {
