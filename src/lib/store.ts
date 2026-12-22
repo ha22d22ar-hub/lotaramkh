@@ -19,8 +19,10 @@ export interface State {
   syncError?: string
   /** התקדמות העלאה של קבצים לספרייה, בין 0 ל-1 */
   uploads: Record<string, number>
+  /** הודעות שאושרו במכשיר הזה, גם אם האישור עוד לא הגיע לשרת */
+  acked: Set<string>
 }
-let state: State = { phase: 'loading', records: new Map(), pending: new Map(), online: navigator.onLine, syncing: false, uploads: {} }
+let state: State = { phase: 'loading', records: new Map(), pending: new Map(), online: navigator.onLine, syncing: false, uploads: {}, acked: new Set() }
 let base = new Map<string, Rec>()
 let db: IDBPDatabase | undefined
 const subs = new Set<() => void>()
@@ -113,6 +115,23 @@ async function pushExports() {
   }
 }
 
+/** אישור של הודעת מנהל. נשמר במכשיר קודם, ונשלח גם אם אין עכשיו קליטה. */
+export async function ackPopup(id: string) {
+  const tx = db!.transaction('kv', 'readwrite'), q = ((await tx.store.get('acks')) ?? []) as { p_id: string; p_at: string }[]
+  await tx.store.put([...q, { p_id: id, p_at: new Date().toISOString() }], 'acks'); await tx.done
+  set({ acked: new Set([...state.acked, id]) })
+  void sync()
+}
+async function pushAcks() {
+  for (;;) {
+    const q = ((await db!.get('kv', 'acks')) ?? []) as { p_id: string; p_at: string }[]
+    if (!q.length) return
+    await call('ack_message', q[0])
+    const tx = db!.transaction('kv', 'readwrite')
+    await tx.store.put((((await tx.store.get('acks')) ?? []) as unknown[]).slice(1), 'acks'); await tx.done
+  }
+}
+
 const dbName = (uid: string) => `lotar-${uid}`
 async function open(uid: string) {
   db?.close()
@@ -127,6 +146,8 @@ async function loadLocal() {
   if (!db) return
   const [recs, pend, meta, lastSync] = await Promise.all([db.getAll('records'), db.getAll('pending'), db.get('kv', 'meta'), db.get('kv', 'lastSync')])
   base = new Map(recs.map((r: Rec) => [r.id, r]))
+  const acks = ((await db.get('kv', 'acks')) ?? []) as { p_id: string }[]
+  if (acks.length) state = { ...state, acked: new Set([...state.acked, ...acks.map((x) => x.p_id)]) }
   if (meta) state = { ...state, meta }
   rebuild({ pending: new Map(pend.map((p: Pending) => [p.id, p])), lastSync })
 }
@@ -144,7 +165,7 @@ export async function start(uid: string) {
   // אחסון קבוע מונע מהדפדפן לפנות שינויים שטרם נשלחו
   void navigator.storage?.persist?.()
   base = new Map()
-  set({ uid, phase: 'loading', meta: undefined, records: new Map(), pending: new Map(), lockReason: undefined, syncError: undefined })
+  set({ uid, phase: 'loading', meta: undefined, records: new Map(), pending: new Map(), lockReason: undefined, syncError: undefined, acked: new Set() })
   await open(uid)
   await loadLocal()
   const until = state.meta?.me.access_until
@@ -243,6 +264,7 @@ async function run() {
       throw new ApiError('', 'NETWORK')
     }
     if (!registered) { await call('start_session', { p_device: deviceName() }); registered = true }
+    await pushAcks()
     await push()
     await pushExports()
     await pull()

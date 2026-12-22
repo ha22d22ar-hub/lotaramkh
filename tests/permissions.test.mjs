@@ -763,6 +763,38 @@ describe('כספת', () => {
   })
 })
 
+describe('הודעות מנהלים', () => {
+  const send = (u, x, id = randomUUID()) => rpc(db, U[u].claims, 'send_message', { p_id: id, p_body: 'מסדר בשמונה', p_all: false, p_teams: [], p_people: [], ...x }).then(() => id)
+  const act = (u, fn, id, x = {}) => rpc(db, U[u].claims, fn, { p_id: id, ...x }), list = (u) => rpc(db, U[u].claims, 'list_messages', { p_before: null }), pop = async (u) => (await pull(u)).meta.popups
+  test('קופצת עד אישור, והשולח רואה מי אישר', async () => {
+    const id = await send('manager', { p_all: true })
+    await send('manager', { p_all: true }, id) // שליחה חוזרת לא מכפילה
+    expect((await pop('soldier')).filter((x) => x.id === id)).toMatchObject([{ body: 'מסדר בשמונה', from: 'מנהל לדוגמה' }])
+    expect(await pop('reservist')).toEqual([]); expect(await pop('manager')).toEqual([])
+    expect((await inbox('soldier')).some((x) => x.url === 'messages' && !x.body.includes('מסדר'))).toBe(true)
+    await act('soldier', 'ack_message', id, { p_at: '2020-01-01T00:00:00Z' }) // שעון שגוי במכשיר
+    expect(await pop('soldier')).toEqual([])
+    const m = (await list('manager')).find((x) => x.id === id), who = m.people.find((x) => x.name === 'חייל א׳')
+    expect(who.acked_at >= m.at).toBe(true); expect(m.people.find((x) => x.name === 'חייל ב׳').acked_at).toBe(null)
+    const own = (await list('soldier')).find((x) => x.id === id); expect([own.people, own.audience]).toEqual([null, null])
+    expect(await code(act('manager', 'remind_message', id))).toBe('INVALID')
+    for (const u of ['soldier', 'lead']) expect(await code(act(u, 'end_message', id))).toBe('DENIED')
+    await act('manager', 'end_message', id); expect(await pop('soldier2')).toEqual([])
+  })
+  test('חייל לא שולח, ומפקד שולח רק לצוות שלו', async () => {
+    const teams = (await pull('manager')).meta.teams, id = (n) => teams.find((t) => t.name === n).id
+    for (const u of ['soldier', 'deputy', 'reservist']) expect(await code(send(u, { p_people: [U.lead.id] }))).toBe('DENIED')
+    for (const x of [{ p_all: true }, { p_teams: [id('צוות סדנה')] }, { p_people: [U.soldier2.id] }, { p_people: [U.manager.id] }]) expect(await code(send('lead', x))).toBe('DENIED')
+    expect(await code(send('lead', {}))).toBe('INVALID'); expect(await code(send('lead', { p_teams: [id('צוות טקסטיל')], p_body: '  ' }))).toBe('INVALID')
+    const a = await send('lead', { p_teams: [id('צוות טקסטיל')] })
+    expect((await pop('soldier')).map((x) => x.id)).toEqual([a]); expect(await pop('soldier2')).toEqual([])
+    expect((await list('soldier2')).some((x) => x.id === a)).toBe(false); expect(await code(act('soldier2', 'ack_message', a, { p_at: null }))).toBe('OK')
+    expect((await pop('soldier')).length).toBe(1); await act('soldier', 'ack_message', a, { p_at: null })
+    await db.query(`update app.messages set created_at = now() - interval '1 hour' where id = $1`, [a]); expect(await code(act('lead', 'remind_message', a))).toBe('OK')
+    await expect(db.query('delete from app.messages')).rejects.toThrow()
+  })
+})
+
 describe('ביקורת', () => {
   test('כל שינוי נרשם עם ערך קודם וחדש, וניתן לשחזור', async () => {
     const t = await create('manager', { kind: 'task', title: 'ביקורת', data: { priority: 'normal' } })

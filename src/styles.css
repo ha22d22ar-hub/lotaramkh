@@ -291,3 +291,7 @@ a.btn { text-decoration: none; display: grid; place-content: center; text-align:
 .slide .rt thead th, .slide .rt + p, .slide .rt-wrap + p small { font-size: 1.4cqw; } .slide .rt-wrap { overflow: hidden; }
 .filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } .filters.two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filters select, .filters input { padding-inline: 8px; }
 @media screen { .doc-print { overflow-x: auto; } }
+
+.popup { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: #2a0108d9; backdrop-filter: blur(8px); overflow-y: auto; overscroll-behavior: contain; }
+.popup > div { width: min(440px, 100%); display: grid; gap: 14px; padding: 26px 22px 22px; border-radius: 28px; background: #fff; border-top: 10px solid var(--brand); box-shadow: 0 30px 80px #000a; animation: rise .45s var(--ease); }
+.popup h2 { font-size: 1.5rem; font-weight: 900; color: var(--brand); } .popup .pre { font-size: 1.25rem; line-height: 1.5; overflow-wrap: anywhere; }

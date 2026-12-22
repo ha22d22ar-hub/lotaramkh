@@ -9,6 +9,7 @@ import { toast, Toast } from './ui'
 import { FileForm, LibraryScreen } from './screens/Library'
 import { ExportLog, FilePrint, FileView, LinksScreen, SharePage, TrashScreen } from './screens/FileView'
 import { RoutineForm, RoutinesPrint, RoutinesScreen, RoutineView, RunView } from './screens/Routines'
+import { MessageForm, Messages, Popup, usePopups } from './screens/Messages'
 import { ExportScreen, RecPrint } from './screens/Export'
 import { Bell, Inbox } from './screens/Inbox'
 import { Login } from './screens/Login'
@@ -53,7 +54,7 @@ function SyncBadge() {
 }
 
 export function App() {
-  const s = useStore(), { parts, query } = useRoute(), path = parts.join('/'), [, asked] = useState(0)
+  const s = useStore(), { parts, query } = useRoute(), path = parts.join('/'), [, asked] = useState(0), popup = usePopups().length > 0
   useEffect(() => { void scrollTo(0, 0) }, [path])
   useEffect(() => noticeTo((t) => toast(t)), [])
   if (!configured) return <div className="gate"><h1>האפליקציה עוד לא חוברה לשרת</h1><p>חסרות כתובת השרת והמפתח. ההוראות נמצאות בקובץ README.</p></div>
@@ -95,6 +96,7 @@ export function App() {
       case 'library': return b === 'log' ? ['יומן ייצוא', <ExportLog />] : b === 'trash' ? ['סל מחזור', <TrashScreen />] : b === 'links' ? ['קישורים פעילים', <LinksScreen />] : missing
       case 'routines': return ['פעולות יומיות', <RoutinesScreen key={query.get('v')} query={query} />]
       case 'export': return ['ייצוא נתונים', <ExportScreen />]
+      case 'messages': return b === 'new' ? ['הודעה חדשה', <MessageForm />] : ['הודעות', <Messages />]
       case 'inbox': return ['התראות', <Inbox />]
       case 'safe': return ['כספת סיסמאות', <Suspense fallback={<p className="empty">טוען…</p>}><SafeScreen /></Suspense>]
       case 'shortages': return ['חוסרים', <ShortScreen />]
@@ -114,8 +116,8 @@ export function App() {
     }
   })()
   const at = NAV.findIndex(([p]) => p === path)
-  return (
-    <div className="shell">
+  return <><Popup />
+    <div className="shell" inert={popup}>
       <header className="top">
         {a && !NAV.some(([p]) => p === path) && <button className="back" aria-label="חזרה" onClick={back}>→</button>}
         <h1>{title}</h1><Bell /><SyncBadge />
@@ -124,7 +126,7 @@ export function App() {
       <nav aria-label="ראשי">{at >= 0 && <span className="blob" style={{ '--i': at } as CSSProperties} />}{NAV.map(([p, t, i]) => <button key={p} className={p === 'add' ? 'plus' : ''} aria-current={path === p ? 'page' : undefined} onClick={() => go(p)}>{i}{t}</button>)}</nav>
       <Toast />
     </div>
-  )
+  </>
 }
 
 function Locked() {

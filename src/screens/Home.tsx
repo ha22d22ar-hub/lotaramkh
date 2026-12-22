@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { addDays, fmtDate, today, weekStart } from '../lib/dates'
-import { awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck, leads, teamNames } from '../lib/model'
+import { awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck, leads, teamNames, canMessage } from '../lib/model'
 import { byDue, dueText } from '../lib/tasks'
 import { canControl } from './Control'
 import { call } from '../lib/api'
@@ -81,6 +81,7 @@ export function Home() {
       <div className="btns"><button className="btn main" onClick={() => save(r.id, { ack: true }, r).then(() => toast('הקבלה אושרה'), () => toast('לא הצלחנו לשמור במכשיר. נסה שוב.'))}>אישור קבלה</button><button className="btn" onClick={() => go('r/' + r.id)}>פתח</button></div></div>)}
     <PushCard quiet />
     {canControl(m) && <div className="quick"><button className="btn" onClick={() => go('control')}>שליטה</button><button className="btn" onClick={() => go('gantt')}>גאנט</button><button className="btn" onClick={() => go('people')}>אנשים</button></div>}
+    {canMessage(m) && <button className="btn" onClick={() => go('messages/new')}>הודעה לחיילים</button>}
     {checkDone.length > 0 && <Section title={`ביצועים שממתינים לאישורך (${checkDone.length})`}><RecList items={checkDone} empty="" max={5} /></Section>}
     {m.me.role === 'manager' && !alerts.daily_report_people.length && <div className="note"><span>עוד לא נבחר מי אחראי על הדוח היומי.</span><button className="btn" onClick={() => go('settings')}>בחר אחראי</button></div>}
     {notSent.length > 0 && <div className="note bad"><span><b>הדוח היומי לא הוגש:</b> {notSent.map((p) => m.people.find((x) => x.id === p)?.full_name).join(', ')}</span></div>}
