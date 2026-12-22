@@ -45,7 +45,7 @@ npm run dev
    ```sql
    select app.bootstrap_manager('<auth user id>', '<שם מלא>', '<טלפון>', '<מייל>');
    ```
-4. בונים עם `VITE_SUPABASE_URL` ו-`VITE_SUPABASE_KEY` (ראו `.env.example`) ומארחים את `dist` כאתר סטטי.
+4. האתר מתפרסם ב-GitHub Pages מהתיקייה `docs`. לפרסום גרסה חדשה מריצים `npm run pages`, שומרים ודוחפים. כתובת השרת נמצאת ב-`.env.production`.
 5. למייל השבועי: יוצרים בחשבון Gmail סיסמת אפליקציה, ושומרים ב-Edge Function Secrets את `SMTP_USER` ואת `SMTP_PASS`. מפתחות ההתראות לטלפון נוצרים לבד.
 
 לא לשמור במאגר מפתחות סודיים או נתונים אמיתיים.
