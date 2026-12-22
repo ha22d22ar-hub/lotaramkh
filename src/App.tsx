@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, type CSSProperties, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { configured } from './lib/api'
 import { KINDS } from './lib/model'
 import { noticeTo, signOut, start, useStore } from './lib/store'
 import type { Kind } from './lib/types'
 import { back, go, useRoute } from './nav'
+import { PushGate, pushAsked } from './Push'
 import { toast, Toast } from './ui'
 import { FileForm, LibraryScreen } from './screens/Library'
 import { ExportLog, FilePrint, FileView, LinksScreen, SharePage, TrashScreen } from './screens/FileView'
@@ -52,7 +53,7 @@ function SyncBadge() {
 }
 
 export function App() {
-  const s = useStore(), { parts, query } = useRoute(), path = parts.join('/')
+  const s = useStore(), { parts, query } = useRoute(), path = parts.join('/'), [, asked] = useState(0)
   useEffect(() => { void scrollTo(0, 0) }, [path])
   useEffect(() => noticeTo((t) => toast(t)), [])
   if (!configured) return <div className="gate"><h1>האפליקציה עוד לא חוברה לשרת</h1><p>חסרות כתובת השרת והמפתח. ההוראות נמצאות בקובץ README.</p></div>
@@ -65,6 +66,8 @@ export function App() {
       {!s.syncing && <><p>{s.syncError ?? 'בפעם הראשונה צריך חיבור לאינטרנט. נסה שוב כשתהיה קליטה.'}</p><button className="btn main" onClick={() => start(s.uid!)}>נסה שוב</button></>}
     </div>
   )
+
+  if (parts[0] !== 'print' && !pushAsked(s.uid!)) return <PushGate uid={s.uid!} done={() => asked((n) => n + 1)} />
 
   const [a, b, c] = parts
   const rec = b ? s.records.get(b) : undefined

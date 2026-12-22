@@ -33,10 +33,11 @@ for (const u of [URL_, `http://localhost:${BACK}/x`]) for (let i = 0; ; i++) { t
 
 const browser = await pw.chromium.launch()
 const errors = []
-async function login(phone, opts = {}) {
+async function login(phone, opts = {}, ask) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', ...opts })
   const p = await ctx.newPage()
   p.setDefaultTimeout(8000)
+  if (ask) await ask(p)
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('dialog', (d) => d.accept())
   await p.goto(URL_)
@@ -45,7 +46,7 @@ async function login(phone, opts = {}) {
     await p.getByRole('button', { name: 'שלח לי קוד' }).click()
     await p.getByLabel(/הקוד שנשלח/).fill('123456')
     await p.getByRole('button', { name: 'כניסה' }).click()
-    await p.getByText('שלום').waitFor()
+    if (!ask) { await p.getByRole('button', { name: 'המשך בלי עדכונים הפעם' }).click(); await p.getByText('שלום').waitFor() }
   }
   return p
 }
@@ -62,6 +63,18 @@ try {
   const pic = { name: 'a.jpg', mimeType: 'image/jpeg', buffer: jpg }
 
   if (PART === 1) {
+  await step('בכניסה כל משתמש מאשר קבלת עדכונים', async () => {
+    const q = await login('0500000005', {}, async (p) => {
+      await p.route('**/rpc/push_key', (r) => r.fulfill({ json: 'AAAA', headers: { 'access-control-allow-origin': '*' } }))
+      await p.addInitScript(() => {
+        let state = 'default'; Object.defineProperty(Notification, 'permission', { get: () => state }); Notification.requestPermission = async () => (state = 'granted')
+        Object.defineProperty(navigator, 'serviceWorker', { value: { ready: Promise.resolve({ pushManager: { getSubscription: async () => null, subscribe: async () => ({ toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/e2e', keys: { p256dh: 'a', auth: 'b' } }) }) } }), addEventListener() {}, register: async () => ({}) } })
+      })
+    })
+    await q.getByRole('heading', { name: 'אישור קבלת עדכונים' }).waitFor(); assert.equal(await q.getByRole('button').count(), 1); await shot(q, 'push-gate')
+    const saved = q.waitForResponse((r) => r.url().includes('save_push')); await q.getByRole('button', { name: 'אישור ומעבר לאפליקציה' }).click(); assert.ok((await saved).ok()); await q.getByText('שלום').waitFor(); await q.context().close()
+    const no = await login('0500000005', {}, async () => {}); await no.getByText('העדכונים חסומים במכשיר הזה').waitFor(); await shot(no, 'push-blocked'); await no.context().close()
+  })
   await step('חייל רואה רק את שלו, גם בחיפוש ובקישור ישיר', async () => {
     await shot(soldier, 'soldier-home')
     await go(soldier, 'search')
@@ -100,7 +113,7 @@ try {
     fresh = await login(null)
     await fresh.goto(link)
     await fresh.getByRole('button', { name: 'כניסה', exact: true }).click()
-    await fresh.getByText('שלום חייל').waitFor()
+    await fresh.getByRole('button', { name: 'המשך בלי עדכונים הפעם' }).click(); await fresh.getByText('שלום חייל').waitFor()
     const other = await login(null)
     await other.goto(link)
     await other.getByRole('button', { name: 'כניסה', exact: true }).click()
@@ -352,7 +365,7 @@ try {
     await p.getByLabel('שם פרטי').fill('אלמוני'); await p.getByRole('button', { name: 'כניסה' }).click()
     await p.getByText('השם לא מוכר').waitFor()
     await p.getByLabel('שם פרטי').fill('דוגמה'); await p.getByRole('button', { name: 'כניסה' }).click()
-    await p.getByText('שלום דוגמה').waitFor(); await p.context().close()
+    await p.getByRole('button', { name: 'המשך בלי עדכונים הפעם' }).click(); await p.getByText('שלום דוגמה').waitFor(); await p.context().close()
   })
   const other = await login('0500000005'), refresh = async (p) => { await go(p, 'sync'); await p.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(p) }
   await step('משימה לצוות: פתיחה מהירה, הודעה לאנשי הצוות בלבד', async () => {
