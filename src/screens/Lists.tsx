@@ -5,9 +5,9 @@ import type { Kind } from '../lib/types'
 import { go } from '../nav'
 import { Pick, RecList, useMeta, useName } from '../ui'
 
-export function KindList({ kind }: { kind: Kind }) {
+export function KindList({ kind, initial }: { kind: Kind; initial?: string | null }) {
   const { records } = useStore(), m = useMeta(), name = useName()
-  const [q, setQ] = useState(''), [status, setStatus] = useState(kind === 'task' ? 'active' : ''), [team, setTeam] = useState('')
+  const [q, setQ] = useState(''), [status, setStatus] = useState(initial ?? (kind === 'task' ? 'active' : '')), [team, setTeam] = useState('')
   const st = Object.entries(KINDS[kind].statuses)
   const items = [...records.values()].filter((r) => r.kind === kind && (!team || r.team_id === team) && matches(r, q, name)
     && (!status || (status === 'active' ? isOpen(r) : status === 'late' ? isLate(r) : r.status === status)))

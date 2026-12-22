@@ -1,4 +1,5 @@
-import { addDays, fmtDate, today } from '../lib/dates'
+import { useEffect, useState } from 'react'
+import { addDays, fmtDate, today, weekStart } from '../lib/dates'
 import { awaitingAccess, canCreate, has, isLate, isLow, isOpen } from '../lib/model'
 import { useStore } from '../lib/store'
 import { go } from '../nav'
@@ -25,8 +26,23 @@ export function Home() {
     && !all.some((r) => r.kind === 'report' && r.data.report_type === 'daily' && r.created_by === me && r.on_date === now)
   const dailyDue = new Date().toTimeString().slice(0, 5) >= alerts.daily_report_time
 
+  const open = all.filter(isOpen), late = open.filter(isLate).length
+  const doneWeek = all.filter((r) => r.kind === 'task' && r.status === 'done' && r.done_date! >= weekStart(now)).length
+  const pct = doneWeek + open.length ? Math.round((doneWeek / (doneWeek + open.length)) * 100) : 0
+
   return <>
-    <p><b>שלום {m.me.full_name.split(' ')[0]}</b> <span className="sub">{new Date().toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' })}</span></p>
+    <div className="hero">
+      <div className="hero-top">
+        <div><h2>שלום {m.me.full_name.split(' ')[0]}</h2><p>{new Date().toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
+        <div className="ring" role="img" aria-label={`הושלמו ${pct} אחוז מהמשימות השבוע`}>
+          <svg viewBox="0 0 104 104"><circle cx="52" cy="52" r="46" /><circle className="val" cx="52" cy="52" r="46" pathLength={100} strokeDasharray="100 100" strokeDashoffset={100 - pct} opacity={pct ? 1 : 0} /></svg>{pct}%</div>
+      </div>
+      <div className="tiles">
+        <button className="tile" onClick={() => go('list/task?s=done')}><b><Count n={doneWeek} /></b>הושלמו השבוע</button>
+        <button className="tile" onClick={() => go('list/task')}><b><Count n={open.length} /></b>פתוחות</button>
+        <button className={'tile' + (late ? ' hot' : '')} onClick={() => go('list/task?s=late')}><b><Count n={late} /></b>באיחור</button>
+      </div>
+    </div>
     <div className="quick">
       {canCreate(m, 'task') && <button className="btn main" onClick={() => go('new/task')}>משימה חדשה</button>}
       <button className="btn main" onClick={() => go('new/doc')}>תיעוד חדש</button>
@@ -47,4 +63,16 @@ export function Home() {
     {pastMeetings.length > 0 && <Section title="פגישות שעברו: האם התקיימו?"><RecList items={pastMeetings} empty="" max={5} /></Section>}
     <Section title={`פגישות עד ${fmtDate(addDays(now, alerts.meetings_ahead_days))}`}><RecList items={meetings} empty="אין פגישות קרובות." max={5} /></Section>
   </>
+}
+
+/** מספר שרץ עד הערך */
+function Count({ n }: { n: number }) {
+  const [v, set] = useState(0)
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return set(n)
+    const t0 = performance.now()
+    let id = requestAnimationFrame(function f(t) { const k = Math.min(1, Math.max(0, t - t0) / 700); set(Math.round(n * (1 - (1 - k) ** 3))); if (k < 1) id = requestAnimationFrame(f) })
+    return () => cancelAnimationFrame(id)
+  }, [n])
+  return <>{v}</>
 }

@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import '@fontsource-variable/heebo'
 import './styles.css'
+import './fx'
 import { App } from './App'
 import { boot } from './lib/store'
 

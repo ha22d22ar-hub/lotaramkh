@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { configured } from './lib/api'
 import { KINDS } from './lib/model'
 import { signOut, start, useStore } from './lib/store'
@@ -52,7 +52,7 @@ export function App() {
   const [title, body]: [string, ReactNode] = (() => {
     switch (a) {
       case undefined: return ['ניהול המחלקה', <Home />]
-      case 'list': return b in KINDS ? [KINDS[b as Kind].many, <KindList key={b} kind={b as Kind} />] : missing
+      case 'list': return b in KINDS ? [KINDS[b as Kind].many, <KindList key={location.hash} kind={b as Kind} initial={query.get('s')} />] : missing
       case 'add': return ['מה להוסיף?', <Add />]
       case 'new': return b in KINDS ? [b === 'report' ? (query.get('type') === 'weekly' ? 'סיכום שבועי' : 'דוח יומי') : KINDS[b as Kind].add,
         <RecordForm key={location.hash} kind={b as Kind} reportType={query.get('type') === 'weekly' ? 'weekly' : 'daily'} />] : missing
@@ -67,14 +67,15 @@ export function App() {
       default: return missing
     }
   })()
+  const at = NAV.findIndex(([p]) => p === path)
   return (
     <div className="shell">
       <header className="top">
         {a && !NAV.some(([p]) => p === path) && <button className="back" aria-label="חזרה" onClick={back}>→</button>}
         <h1>{title}</h1><SyncBadge />
       </header>
-      <main>{body}</main>
-      <nav aria-label="ראשי">{NAV.map(([p, t, i]) => <button key={p} className={p === 'add' ? 'plus' : ''} aria-current={path === p ? 'page' : undefined} onClick={() => go(p)}>{i}{t}</button>)}</nav>
+      <main key={path}>{body}</main>
+      <nav aria-label="ראשי">{at >= 0 && <span className="blob" style={{ '--i': at } as CSSProperties} />}{NAV.map(([p, t, i]) => <button key={p} className={p === 'add' ? 'plus' : ''} aria-current={path === p ? 'page' : undefined} onClick={() => go(p)}>{i}{t}</button>)}</nav>
       <Toast />
     </div>
   )

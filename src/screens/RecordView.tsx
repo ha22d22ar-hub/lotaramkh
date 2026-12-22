@@ -4,6 +4,7 @@ import { fmtDate, fmtTime, today } from '../lib/dates'
 import { access, awaitingAccess, canDelete, has, PRIORITIES, REPORT_TYPES } from '../lib/model'
 import { save, useStore } from '../lib/store'
 import type { AuditRow, Patch, Rec } from '../lib/types'
+import { celebrate } from '../fx'
 import { go } from '../nav'
 import { Err, F, Section, Status, toast, useDraft, useMeta, useName } from '../ui'
 import { AuditItem } from './Audit'
@@ -73,6 +74,7 @@ function Progress({ r, put }: { r: Rec; put: (p: Patch, m: string) => void }) {
   const d = useDraft('progress-' + r.id, () => ({ result: r.data.result ?? '' }))
   const send = (status: string, msg: string) => {
     d.done()
+    if (status === 'done') celebrate()
     put({ ...(status !== r.status && { status }), ...(status === 'done' && { done_date: today() }), ...(d.value.result !== (r.data.result ?? '') && { data: { result: d.value.result } }) }, msg)
   }
   return <div className="card pad">

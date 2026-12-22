@@ -32,11 +32,12 @@ async function login(phone, opts = {}) {
   return p
 }
 const go = (p, h) => p.evaluate((x) => { location.hash = '/' + x }, h)
-const shot = async (p, n) => { if (shots) { await p.waitForTimeout(250); await p.screenshot({ path: `${shots}/${n}.png`, fullPage: true }) } }
+const shot = async (p, n) => { if (shots) { await p.waitForTimeout(1500); await p.screenshot({ path: `${shots}/${n}.png`, fullPage: true }) } }
 const synced = (p) => p.locator('.sync', { hasText: 'מסונכרן' }).waitFor()
 const step = async (name, f) => { const t = Date.now(); await f(); console.log(`✓ ${name} (${Date.now() - t}ms)`) }
 
 try {
+  if (shots) { const p = await login(null); await shot(p, 'login'); await p.context().close() }
   const [boss, soldier, deputy] = await Promise.all([login('0500000001'), login('050-0000004'), login('0500000002')])
 
   await step('חייל רואה רק את שלו, גם בחיפוש ובקישור ישיר', async () => {
