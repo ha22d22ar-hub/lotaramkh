@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { addDays, daysBetween, fmtDate, iso, parse, today, weekStart } from '../lib/dates'
-import { access, isOpen, PRIORITIES } from '../lib/model'
+import { access, isOpen, PRIORITIES, inTeam } from '../lib/model'
 import { save, useStore } from '../lib/store'
 import { byDue, load, mark, overloads, short, span, tone, TONES, type Tone } from '../lib/tasks'
 import { isTask } from '../lib/metrics.ts'
@@ -20,7 +20,7 @@ export function GanttScreen({ query }: { query: URLSearchParams }) {
   const all = [...records.values()].filter((r) => isTask(r) && r.status !== 'cancelled'), max = m.settings.tasks.value.max_per_day
   const inView = all.filter((r) => { const x = span(r); return x && x.from <= to && (x.lateTo ?? x.to) >= from && (!s.team || r.team_id === s.team || r.assignees.some((a) => m.people.find((p) => p.id === a)?.team_id === s.team)) }).sort(byDue)
   const undated = all.filter((r) => isOpen(r) && !r.due_date && (!s.team || r.team_id === s.team))
-  const people = m.people.filter((p) => (!s.team || p.team_id === s.team) && inView.some((r) => r.assignees.includes(p.id)))
+  const people = m.people.filter((p) => (!s.team || inTeam(p, s.team)) && inView.some((r) => r.assignees.includes(p.id)))
   const groups: { key: string; title: string; items: Rec[]; who?: string }[] = s.g === 'person' ? people.map((p) => ({ key: p.id, title: p.full_name, who: p.id, items: inView.filter((r) => r.assignees.includes(p.id)) }))
     : [...m.teams.map((t) => ({ key: t.id, title: t.name, items: inView.filter((r) => r.team_id === t.id) })), { key: '', title: 'ללא צוות', items: inView.filter((r) => !r.team_id) }].filter((g) => g.items.length)
   const over = overloads(all, people.map((p) => p.id), days, max), target = (x: Move) => addDays(x.r.due_date!, x.days)

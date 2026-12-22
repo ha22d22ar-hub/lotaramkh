@@ -45,6 +45,7 @@ export function show(m: Meta, field: string, v: unknown, entity: string): string
   if (field === 'kind') return KINDS[v as Kind].one
   if (field === 'status') return KINDS[entity as Kind]?.statuses[String(v)] ?? String(v)
   if (field === 'role') return ROLES[v as keyof typeof ROLES]
+  if (field === 'extra_teams') return (v as string[]).map((x) => m.teams.find((t) => t.id === x)?.name ?? x).join(', ')
   if (field === 'perms') return (v as string[]).map((p) => PERMS[p] ?? p).join(', ')
   if (field === 'data.report_type') return REPORT_TYPES[String(v)]
   if (field === 'data.priority') return PRIORITIES[String(v)] ?? String(v)

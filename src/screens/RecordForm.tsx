@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { addDays, fmtDate, today, weekStart } from '../lib/dates'
 import { diffPatch } from '../lib/merge'
-import { access, has, KINDS } from '../lib/model'
+import { access, has, KINDS, teamChoice } from '../lib/model'
 import { save, useStore } from '../lib/store'
 import type { Kind, Patch, Rec, RecordData } from '../lib/types'
 import { back, go } from '../nav'
@@ -30,7 +30,7 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
 
   const people = m.people.filter((p) => p.active || v.assignees.includes(p.id))
   const canAssign = kind !== 'report' && kind !== 'inventory'
-  const teams = m.teams.filter((t) => t.active || t.id === v.team_id).map((t): [string, string] => [t.id, t.name])
+  const teams = teamChoice(m, admin, v.team_id)
   const sections = [...new Set([...S[type === 'daily' ? 'daily_template' : 'weekly_template'].value, ...Object.keys(v.data.sections ?? {})])]
   const sameReport = kind === 'report' && [...records.values()].find((r) => r.id !== rec?.id && r.kind === 'report' && r.created_by === me.id && r.data.report_type === type && !r.data.dept && !!v.on_date
     && (type === 'daily' ? r.on_date === v.on_date : weekStart(r.on_date!) === weekStart(v.on_date)))
@@ -90,7 +90,7 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
           <F label="סיכום והחלטות"><textarea value={v.body} onChange={(e) => d.set({ body: e.target.value })} /></F>
         </>}
 
-        {admin && teams.length > 0 && <Pick label="צוות אחראי" value={v.team_id ?? ''} onChange={(x) => d.set({ team_id: x || null })} empty="ללא צוות" options={teams} />}
+        {teams.length > 0 && <Pick label="צוות אחראי" value={v.team_id ?? ''} onChange={(x) => d.set({ team_id: x || null })} empty={admin ? 'ללא צוות' : undefined} options={teams} />}
         {(admin || has(m, 'sensitive')) && <details open={v.sensitive || v.shared_with.length > 0}><summary>מי רואה את זה</summary>
           <div className="sec" style={{ gap: 14 }}>
             {has(m, 'sensitive') && <Check label="מידע רגיש: מוסתר ממפקד הצוות ומסגנים ללא הרשאה" checked={v.sensitive} onChange={(sensitive) => d.set({ sensitive })} />}

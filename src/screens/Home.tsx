@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { addDays, fmtDate, today, weekStart } from '../lib/dates'
-import { awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck } from '../lib/model'
+import { awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck, leads, teamNames } from '../lib/model'
 import { byDue, dueText } from '../lib/tasks'
 import { canControl } from './Control'
 import { call } from '../lib/api'
@@ -25,13 +25,13 @@ export function Home() {
   const next = mine.filter((r) => !isLate(r) && !soon.includes(r) && r.due_date! <= addDays(now, alerts.due_soon_days))
   const lateOthers = all.filter((r) => isLate(r) && !r.assignees.includes(me)).sort(byDue)
   const low = has(m, 'inventory') || m.me.role === 'team_lead' ? all.filter(isShort) : all.filter((r) => isShort(r) && r.assignees.includes(me))
-  const asks = all.filter((r) => r.kind === 'move' && r.status === 'requested' && (has(m, 'move') || (m.me.role === 'team_lead' && r.team_id === m.me.team_id)))
+  const asks = all.filter((r) => r.kind === 'move' && r.status === 'requested' && (has(m, 'move') || leads(m, r.team_id)))
   const checks = all.filter((r) => isCheckDue(r, addDays(now, m.settings.inventory.value.check_days)) && (has(m, 'inventory') || r.assignees.includes(me)))
   const meetings = all.filter((r) => r.kind === 'meeting' && r.status === 'planned' && r.on_date! >= now && r.on_date! <= addDays(now, alerts.meetings_ahead_days))
     .sort((a, b) => (a.on_date! + (a.data.time ?? '')).localeCompare(b.on_date! + (b.data.time ?? '')))
   const pastMeetings = all.filter((r) => r.kind === 'meeting' && r.status === 'planned' && r.on_date! < now && (r.created_by === me || has(m, 'meeting')))
   const returned = all.filter((r) => r.kind === 'report' && r.status === 'returned' && r.created_by === me)
-  const team = m.teams.find((t) => t.id === m.me.team_id)?.name ?? '', textileTeam = team.includes('טקסטיל')
+  const team = teamNames(m, m.me), textileTeam = team.includes('טקסטיל')
   const stale = all.filter((r) => isStale(r, m.settings.textile.value.stale_days) && (r.assignees.includes(me) || r.created_by === me))
   const textileApprove = has(m, 'approve') && has(m, 'textile') ? all.filter((r) => r.kind === 'textile' && r.status === 'waiting_approval') : []
   const week = totals(select(all, emptyFilter(), () => ''))

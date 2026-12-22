@@ -1,6 +1,6 @@
 import { clock, today } from './dates'
 import { isTask, MOVES } from './metrics.ts'
-import type { Acl, Aud, Kind, Meta, Rec, Role } from './types'
+import type { Acl, Aud, Kind, Meta, Person, Rec, Role } from './types'
 
 export const ROLES: Record<Role, string> = {
   manager: 'מנהל מחלקה', deputy: 'סגן / עוזר מנהל', team_lead: 'מפקד צוות', soldier: 'חייל', reservist: 'מילואימניק',
@@ -33,7 +33,7 @@ export const FIELDS: Record<string, string> = {
   'data.item': 'פריט', 'data.before': 'לפני', 'data.after': 'אחרי', 'data.condition': 'מצב', 'data.opening': 'פתיחה', 'data.greeting': 'ברכה', 'data.titles': 'כותרות במצגת', 'data.deck_photos': 'תמונות במצגת', 'data.sent_at': 'נשלח', 'data.sent_to': 'נשלח אל', 'data.dept': 'סיכום מחלקתי', 'data.url': 'קישור', 'data.review_note': 'הערת מנהל',
   'data.due_time': 'שעת יעד', 'data.done_time': 'שעת סיום', 'data.whole_team': 'לכל הצוות', 'data.need_photo': 'חובה תמונת סיום', 'data.checklist': 'רשימת בדיקה', 'data.links': 'פריטים מקושרים', 'data.files': 'קבצים', 'data.repeat': 'חזרה', 'data.repeat_day': 'יום בחודש', 'data.repeated': 'נפתח המופע הבא', 'data.series': 'סדרה', 'data.folder': 'תיקייה', 'data.tags': 'תגיות', 'data.week': 'שבוע', 'data.acl': 'הרשאות', 'data.ver': 'גרסה', 'data.ext': 'סוג קובץ', 'data.upload': 'גרסה חדשה', 'data.revert': 'חזרה לגרסה', 'data.purged': 'נמחק סופית', parent_id: 'תיקיית אם', acl: 'הרשאות',
   'data.days': 'ימים', 'data.start': 'שעת ביצוע', 'data.rota': 'אחראי', 'data.roster': 'החלפות', 'data.fix_to': 'מטפל בתקלות', 'data.routine': 'פעולה חוזרת', 'data.missed': 'לא בוצע', 'data.faults': 'תקלות', 'data.done_by': 'ביצע', 'data.fault': 'תקלה', 'data.from': 'דווח מתוך', 'data.log': 'תיעוד', 'data.acks': 'אישרו קבלה',
-  job: 'תפקיד בפועל', name_login: 'כניסה עם שם פרטי', avail: 'זמינות', avail_until: 'עד תאריך', avail_note: 'הערת זמינות',
+  job: 'תפקיד בפועל', name_login: 'כניסה עם שם פרטי', extra_teams: 'צוותים נוספים', avail: 'זמינות', avail_until: 'עד תאריך', avail_note: 'הערת זמינות',
   'data.photos': 'תמונות', 'data.materials': 'חומרים', 'data.notes': 'הערות', 'data.exception': 'סגירה חריגה',
   full_name: 'שם מלא', role: 'תפקיד', phone: 'טלפון', email: 'מייל', active: 'פעיל', access_until: 'סיום גישה', perms: 'הרשאות',
   sessions_revoked_at: 'ניתוק מכשירים', auth_user_id: 'חשבון כניסה', name: 'שם', value: 'ערך', key: 'הגדרה', device: 'מכשיר',
@@ -43,17 +43,24 @@ export const PRIORITIES: Record<string, string> = { normal: 'רגילה', high: 
 export const REPEATS: Record<string, string> = { daily: 'כל יום', workdays: 'ימים א׳ עד ה׳', weekly: 'כל שבוע', monthly: 'כל חודש' }
 export const AVAIL: Record<string, string> = { available: 'זמין', partial: 'זמין חלקית', away: 'לא זמין' }
 
+/** שייך לצוות, גם כמפקד שזה צוות נוסף שלו. מראה של app.mine בשרת. */
+export const inTeam = (p: Person, t: string | null) => !!t && (p.team_id === t || !!p.extra_teams?.includes(t))
+export const leads = (m: Meta, t: string | null) => m.me.role === 'team_lead' && inTeam(m.me, t)
+/** הצוותים שמותר לבחור לפריט. ריק כשאין בחירה. */
+export const teamChoice = (m: Meta, admin: boolean, now: string | null) => admin || (m.me.role === 'team_lead' && !!m.me.extra_teams?.length) ? m.teams.filter((t) => (t.active && (admin || inTeam(m.me, t.id))) || t.id === now).map((t): [string, string] => [t.id, t.name]) : []
+export const teamNames = (m: Meta, p: Person) => m.teams.filter((t) => inTeam(p, t.id)).sort((a, b) => +(b.id === p.team_id) - +(a.id === p.team_id)).map((t) => t.name).join(', ')
+
 export const has = (m: Meta, perm: string) => m.me.role === 'manager' || (m.me.role === 'deputy' && m.me.perms.includes(perm === 'move' ? 'inventory' : perm === 'routine' ? 'task' : perm))
 export const canCreate = (m: Meta, k: Kind) => k === 'routine' ? has(m, 'task') : k === 'file' ? m.me.role !== 'reservist' || m.folders.some((f) => f.edit) : k !== 'move' &&
   (has(m, k) || m.me.role === 'team_lead' || k === 'doc' || k === 'textile' || k === 'report' || (k === 'task' && m.me.role !== 'reservist'))
 
-const inAud = (m: Meta, a?: Aud) => !!a && (a.people.includes(m.me.id) || (m.me.role !== 'reservist' && (a.all || (!!m.me.team_id && a.teams.includes(m.me.team_id)))))
+const inAud = (m: Meta, a?: Aud) => !!a && (a.people.includes(m.me.id) || (m.me.role !== 'reservist' && (a.all || a.teams.some((t) => inTeam(m.me, t)))))
 /** עריכה או הורדה של מסמך. מראה של app.file_can בשרת. */
 export function fileCan(m: Meta, r: Rec, what: 'edit' | 'get' | 'delete'): boolean {
   if (m.me.role === 'manager' || r.created_by === m.me.id) return true
   let acl: Acl | null | undefined = r.data.acl
   if (r.sensitive && !has(m, 'sensitive')) return what === 'get' ? !!acl && [...acl.get.people, ...acl.edit.people].includes(m.me.id) : what === 'edit' && !!acl?.edit.people.includes(m.me.id)
-  if (has(m, 'file') || (m.me.role === 'team_lead' && r.team_id === m.me.team_id)) return true
+  if (has(m, 'file') || (leads(m, r.team_id))) return true
   if (what === 'delete') return false
   const f = m.folders.find((x) => x.id === r.data.folder)
   return acl ? inAud(m, acl.edit) || (what === 'get' && inAud(m, acl.get)) : !!f && (what === 'edit' ? f.edit : f.get)
@@ -62,16 +69,16 @@ export function fileCan(m: Meta, r: Rec, what: 'edit' | 'get' | 'delete'): boole
 export function access(m: Meta, r: Rec): 'full' | 'own' | 'progress' | 'read' {
   if (r.kind === 'file') return fileCan(m, r, 'edit') ? 'full' : 'read'
   if (r.kind === 'task' ? r.approved_by && !canApprove(m, r) : (r.status === 'approved' || (r.kind === 'textile' && r.approved_by)) && !has(m, 'approve')) return 'read'
-  if (has(m, r.kind) || (m.me.role === 'team_lead' && r.team_id === m.me.team_id)) return 'full'
+  if (has(m, r.kind) || (leads(m, r.team_id))) return 'full'
   if (r.created_by === m.me.id && ['task', 'doc', 'report', 'textile'].includes(r.kind)) return 'own'
   if (r.kind === 'textile' && r.assignees.includes(m.me.id)) return 'own'
   if (r.kind === 'task' && r.assignees.includes(m.me.id)) return 'progress'
   return 'read'
 }
 /** אישור ביצוע של משימה: מנהל, סגן מורשה, או המפקד שפתח אותה */
-export const canApprove = (m: Meta, r: Rec) => has(m, 'task') || (m.me.role === 'team_lead' && r.created_by === m.me.id && r.team_id === m.me.team_id)
+export const canApprove = (m: Meta, r: Rec) => has(m, 'task') || (r.created_by === m.me.id && leads(m, r.team_id))
 export const canDelete = (m: Meta, r: Rec) => r.kind === 'file' ? fileCan(m, r, 'delete') :
-  has(m, r.kind) || (m.me.role === 'team_lead' && r.kind === 'task' && r.created_by === m.me.id && r.team_id === m.me.team_id)
+  has(m, r.kind) || (r.kind === 'task' && r.created_by === m.me.id && leads(m, r.team_id))
 
 export const unacked = (r: Rec) => (isOpen(r) ? r.assignees.filter((a) => !r.data.acks?.[a]) : [])
 /** הושלמה ומחכה לעין של מי שפתח אותה. משימה שאדם רשם לעצמו לא צריכה אישור. */

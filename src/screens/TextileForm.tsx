@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { message, readForm } from '../lib/api'
 import { today } from '../lib/dates'
 import { diffPatch } from '../lib/merge'
-import { access, has, KINDS } from '../lib/model'
+import { access, has, KINDS, leads, teamChoice } from '../lib/model'
 import { addPhoto, toBase64 } from '../lib/photos'
 import { save, useStore } from '../lib/store'
 import { isComplete } from '../lib/textile'
@@ -21,12 +21,12 @@ export function TextileForm({ rec, copy, scan }: { rec?: Rec; copy?: Rec; scan?:
     const { photos: _p, thumb: _t, qty: _q, exception: _e, ...kept } = src?.data ?? {}
     if (rec) return { ...rec, seen: rec, unsure: [], read: false }
     const base = { id: crypto.randomUUID(), seen: null, status: 'done', on_date: today(), done_date: null, shared_with: [], sensitive: false, unsure: [], read: false }
-    return copy ? { ...base, title: copy.title, body: copy.body, team_id: copy.team_id, assignees: copy.assignees, data: kept } : { ...base, title: '', body: '', team_id: me.team_id, assignees: [me.id], data: {} }
+    return copy ? { ...base, title: copy.title, body: copy.body, team_id: copy.team_id, assignees: copy.assignees, data: kept } : { ...base, title: '', body: '', team_id: m.teams.find((t) => leads(m, t.id) && t.name.includes('טקסטיל'))?.id ?? me.team_id, assignees: [me.id], data: {} }
   })
   const v = d.value, [err, setErr] = useState(''), [stuck, setStuck] = useState(false), [busy, setBusy] = useState('')
   const latest = useRef(v); latest.current = v
   const data = (p: RecordData) => { latest.current = { ...latest.current, data: { ...latest.current.data, ...p } }; d.set({ data: latest.current.data }) }
-  const admin = has(m, 'textile'), approver = has(m, 'approve')
+  const admin = has(m, 'textile'), approver = has(m, 'approve'), teams = teamChoice(m, admin, v.team_id)
   if (rec && access(m, rec) === 'read') return <Err>התיעוד אושר ונעול, או שאין לך הרשאה לערוך אותו.</Err>
   const people = m.people.filter((p) => p.active || v.assignees.includes(p.id)), photos = v.data.photos ?? [], materials = v.data.materials ?? []
   const stock = [...records.values()].filter((r) => r.kind === 'inventory')
@@ -95,7 +95,7 @@ export function TextileForm({ rec, copy, scan }: { rec?: Rec; copy?: Rec; scan?:
     <div className="btns">{shot({ label: 'תמונת המשימה', type: 'product' })}{shot({ label: 'תמונת מסמך', type: 'doc' })}</div></fieldset>
   const rest = <>
     <Chips label="מי ביצע" options={people.map((p) => [p.id, p.full_name])} value={v.assignees} onChange={(x) => d.set({ assignees: toggle(v.assignees, x) })} />
-    {admin ? <Pick label="צוות אחראי" value={v.team_id ?? ''} onChange={(x) => d.set({ team_id: x || null })} empty="ללא צוות" options={m.teams.filter((t) => t.active || t.id === v.team_id).map((t) => [t.id, t.name])} />
+    {teams.length ? <Pick label="צוות אחראי" value={v.team_id ?? ''} onChange={(x) => d.set({ team_id: x || null })} empty={admin ? 'ללא צוות' : undefined} options={teams} />
       : <p className="sub">צוות אחראי: {m.teams.find((t) => t.id === v.team_id)?.name ?? 'ללא צוות'}</p>}
     <div className="two">{!copy && date}<F label="תאריך סיום"><input type="date" min={v.on_date ?? undefined} value={v.done_date ?? (v.status === 'done' ? today() : '')} onChange={(e) => d.set({ done_date: e.target.value || null })} /></F></div>
     <fieldset className="f"><legend>חומרים שנצרכו</legend>

@@ -4,6 +4,8 @@ export type Kind = 'task' | 'doc' | 'textile' | 'report' | 'meeting' | 'inventor
 
 export interface Person {
   id: string; full_name: string; role: Role; team_id: string | null; active: boolean
+  /** צוותים נוספים שבאחריות מפקד */
+  extra_teams?: string[]
   phone?: string; email?: string | null
   job: string; avail: Avail; avail_until: string | null; avail_note?: string; access_until?: string | null
 }

@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { fmtDate, today } from '../lib/dates'
 import { diffPatch } from '../lib/merge'
-import { access, AVAIL, has, isOpen, KINDS, matches, PRIORITIES, REPEATS } from '../lib/model'
+import { access, AVAIL, has, isOpen, KINDS, matches, PRIORITIES, REPEATS, inTeam, leads } from '../lib/model'
 import { addFile } from '../lib/photos'
 import { save, useStore } from '../lib/store'
 import { availOn, load, quickDates, short, team } from '../lib/tasks'
@@ -23,8 +23,8 @@ export function TaskForm({ rec, who, day }: { rec?: Rec; who?: string | null; da
   if (rec && !['full', 'own'].includes(access(m, rec))) return <Err>אין לך הרשאה לערוך את המשימה הזו.</Err>
 
   const all = [...records.values()], whole = !!v.data.whole_team, max = m.settings.tasks.value.max_per_day, on = v.due_date ?? today()
-  const teams = m.teams.filter((t) => t.active && (admin || t.id === me.team_id)), members = whole && v.team_id ? team(m, v.team_id) : []
-  const people = m.people.filter((p) => (p.active && (admin || p.team_id === me.team_id)) || v.assignees.includes(p.id))
+  const teams = m.teams.filter((t) => t.active && (admin || leads(m, t.id))), members = whole && v.team_id ? team(m, v.team_id) : []
+  const people = m.people.filter((p) => (p.active && (admin || (lead ? m.teams.some((t) => leads(m, t.id) && inTeam(p, t.id)) : p.team_id === me.team_id))) || v.assignees.includes(p.id))
   const hint = (id: string) => { const p = m.people.find((x) => x.id === id)!, a = availOn(p, on), n = load(all, id, on).filter((r) => r.id !== v.id).length; return [a !== 'available' && AVAIL[a], n > 0 && `${n} באותו יום`].filter(Boolean).join(', ') }
   const chosen = whole ? members.map((p) => p.id) : v.assignees
   const warn = chosen.flatMap((id) => { const p = m.people.find((x) => x.id === id); if (!p) return []
@@ -49,7 +49,7 @@ export function TaskForm({ rec, who, day }: { rec?: Rec; who?: string | null; da
     if (!chosen.length) return setErr('בחר מי מבצע את המשימה.')
     const checklist = item.trim() ? [...list, { id: crypto.randomUUID(), text: item.trim() }] : list
     // משימה לאדם בצוות אחר שייכת לצוות שלו, כדי שהמפקד שלו יראה אותה
-    const own = [...new Set(chosen.map((id) => m.people.find((p) => p.id === id)?.team_id ?? null))], team_id = whole || !admin || v.seen ? v.team_id : own.length === 1 ? own[0] : null
+    const own = [...new Set(chosen.map((id) => m.people.find((p) => p.id === id)?.team_id ?? null))], one = own.length === 1 ? own[0] : null, team_id = whole || v.seen || !(admin || leads(m, one)) ? v.team_id : one
     const after: Patch = { title: v.title.trim(), body: v.body.trim(), team_id, on_date: v.on_date, due_date: v.due_date, assignees: chosen, shared_with: v.shared_with, sensitive: v.sensitive,
       data: { ...v.data, ...(checklist.length || v.seen?.data.checklist ? { checklist } : {}), whole_team: whole, due_time: v.due_date ? v.data.due_time || null : null } }
     const patch = v.seen ? diffPatch(v.seen, after) : { ...after, kind: 'task' as const, status: 'open', done_date: null }

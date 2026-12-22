@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { call, message, userAccess } from '../lib/api'
 import { fmtDate, fmtTime, today, addDays } from '../lib/dates'
-import { PERMS, ROLES } from '../lib/model'
+import { PERMS, ROLES, teamNames } from '../lib/model'
 import { sync } from '../lib/store'
 import type { Role, User } from '../lib/types'
 import { back, go } from '../nav'
@@ -25,7 +25,7 @@ export function Users() {
     {found && <div className="card">{found.map((u) => {
       const ended = !!u.access_until && u.access_until < today()
       return <button key={u.id} className="row" onClick={() => go('users/' + u.id)}>
-        <span className="grow"><b>{u.full_name}</b><span className="sub">{[ROLES[u.role], m.teams.find((t) => t.id === u.team_id)?.name, u.access_until && `גישה עד ${fmtDate(u.access_until)}`].filter(Boolean).join(' · ')}<br />
+        <span className="grow"><b>{u.full_name}</b><span className="sub">{[ROLES[u.role], teamNames(m, u), u.access_until && `גישה עד ${fmtDate(u.access_until)}`].filter(Boolean).join(' · ')}<br />
           {u.last_seen ? `נכנס לאחרונה ${fmtTime(u.last_seen)}, ${u.device}` : 'עוד לא נכנס'}</span></span>
         {(!u.active || ended) && <span className="tag bad">{u.active ? 'הגישה הסתיימה' : 'מושבת'}</span>}</button>
     })}{!found.length && <p className="empty">לא נמצאו משתמשים.</p>}</div>}
@@ -45,7 +45,7 @@ function Form({ user }: { user?: User }) {
   const m = useMeta(), boss = m.me.role === 'manager'
   const d = useDraft(user ? 'user-' + user.id : 'user-new', () => ({
     id: user?.id ?? crypto.randomUUID(), version: user?.version ?? 0, full_name: user?.full_name ?? '', role: user?.role ?? ('soldier' as Role), team_id: user?.team_id ?? '',
-    phone: user?.phone?.replace('+972', '0') ?? '', email: user?.email ?? '', access_until: user?.access_until ?? '', perms: user?.perms ?? ['task', 'report'], job: user?.job ?? '', name_login: user?.name_login ?? false,
+    phone: user?.phone?.replace('+972', '0') ?? '', email: user?.email ?? '', access_until: user?.access_until ?? '', perms: user?.perms ?? ['task', 'report'], job: user?.job ?? '', name_login: user?.name_login ?? false, extra_teams: user?.extra_teams ?? [],
   }))
   const v = d.value, [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const submit = async (e: FormEvent) => {
@@ -70,6 +70,7 @@ function Form({ user }: { user?: User }) {
         <Chips label="תפקיד" options={Object.entries(ROLES).filter(([r]) => boss || !['manager', 'deputy'].includes(r))} value={v.role}
           onChange={(r) => d.set({ role: r as Role, ...(r === 'reservist' && !v.access_until && { access_until: addDays(today(), 30) }) })} />
         <Pick label="צוות" value={v.team_id} onChange={(team_id) => d.set({ team_id })} empty="ללא צוות" options={m.teams.filter((t) => t.active || t.id === v.team_id).map((t) => [t.id, t.name])} />
+        {v.role === 'team_lead' && m.teams.length > 1 && <Chips label="מפקד גם על" options={m.teams.filter((t) => t.id !== v.team_id && (t.active || v.extra_teams.includes(t.id))).map((t) => [t.id, t.name])} value={v.extra_teams} onChange={(x) => d.set({ extra_teams: toggle(v.extra_teams, x) })} />}
         <F label="תפקיד בפועל"><input value={v.job} maxLength={60} placeholder="לדוגמה: תופר, מסגר" onChange={(e) => d.set({ job: e.target.value })} /></F>
         <F label="מייל"><input className="ltr" type="email" value={v.email} onChange={(e) => d.set({ email: e.target.value })} /></F>
         {v.role === 'reservist' && <F label="הגישה מסתיימת בתאריך" hint="אחרי התאריך הזה הכניסה נחסמת אוטומטית."><input required type="date" value={v.access_until} onChange={(e) => d.set({ access_until: e.target.value })} /></F>}

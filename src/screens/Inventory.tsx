@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { addDays, fmtDate, fmtTime, today } from '../lib/dates'
 import { applyMove, exportOrder, exportStock, movesFor, needsQty, orderFrom, orderText, type OrderLine } from '../lib/inventory'
 import { available, isShort, MOVES, shortText } from '../lib/metrics.ts'
-import { access, canCreate, canDelete, has, isCheckDue, KINDS, matches, place } from '../lib/model'
+import { access, canCreate, canDelete, has, isCheckDue, KINDS, matches, place, teamChoice } from '../lib/model'
 import { diffPatch } from '../lib/merge'
 import { noteExport, save, useStore } from '../lib/store'
 import type { Patch, Rec, RecordData } from '../lib/types'
@@ -199,7 +199,7 @@ export function InventoryForm({ rec }: { rec?: Rec }) {
       {!v.seen ? <Place v={{ store: v.data.store ?? '', shelf: v.data.shelf ?? '', cabinet: v.data.cabinet ?? '' }} set={data} /> : <p className="sub">כמות ומיקום מעדכנים במסך הפריט, דרך "תנועה חדשה".</p>}
       <Chips label="מצב" options={Object.entries(KINDS.inventory.statuses)} value={v.status} onChange={(status) => d.set({ status })} />
       <Pick label="אחראי" value={v.assignees[0] ?? ''} onChange={(x) => d.set({ assignees: x ? [x] : [] })} empty="ללא אחראי" options={people.map((p) => [p.id, p.full_name])} />
-      {admin && <Pick label="צוות" value={v.team_id ?? ''} onChange={(x) => d.set({ team_id: x || null })} empty="ללא צוות" options={m.teams.filter((t) => t.active || t.id === v.team_id).map((t) => [t.id, t.name])} />}
+      {teamChoice(m, admin, v.team_id).length > 0 && <Pick label="צוות" value={v.team_id ?? ''} onChange={(x) => d.set({ team_id: x || null })} empty={admin ? 'ללא צוות' : undefined} options={teamChoice(m, admin, v.team_id)} />}
       <F label="הערות"><textarea value={v.body} onChange={(e) => d.set({ body: e.target.value })} /></F>
       {admin && <details open={v.shared_with.length > 0}><summary>מי עוד רואה את הפריט</summary><Chips label="לפתוח לצפייה גם ל" options={people.filter((p) => p.role !== 'manager').map((p) => [p.id, p.full_name])} value={v.shared_with} onChange={(x) => d.set({ shared_with: toggle(v.shared_with, x) })} /></details>}
     </div><Err>{err}</Err><button className="btn main big">שמור</button></form>

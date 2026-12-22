@@ -31,6 +31,22 @@ describe('צפייה', () => {
     expect(t).not.toContain('מסמך רגיש לדוגמה')
     expect(t).not.toContain('ספירת ציוד בסדנה')
   })
+  test('מפקד של שני צוותים: רואה ומנהל את שניהם, ורק אותם', async () => {
+    const teams = (await pull('manager')).meta.teams, shop = teams.find((t) => t.name === 'צוות סדנה').id, row = async () => (await rpc(db, U.manager.claims, 'list_users', {})).find((x) => x.id === U.lead.id)
+    let l = await row()
+    expect(await code(create('lead', { kind: 'task', title: 'לסדנה', team_id: shop, assignees: [U.soldier2.id] }))).toBe('DENIED')
+    await saveUser('manager', U.lead.id, l.version, { extra_teams: [shop] })
+    expect(await titles('lead')).toContain('ספירת ציוד בסדנה')
+    expect((await create('lead', { kind: 'task', title: 'לסדנה', team_id: shop, assignees: [U.soldier2.id] })).team_id).toBe(shop)
+    expect(await code(create('lead', { kind: 'task', title: 'בלי צוות', team_id: null, assignees: [U.manager.id] }))).toBe('DENIED')
+    // החייל בצוות הנוסף רואה את המפקד, וצוות שלם כולל אותו
+    expect((await pull('soldier2')).meta.people.find((x) => x.id === U.lead.id).extra_teams).toEqual([shop])
+    expect((await create('manager', { kind: 'task', title: 'לכולם', team_id: shop, data: { whole_team: true } })).assignees).toContain(U.lead.id)
+    // שינוי תפקיד מוריד את הצוותים הנוספים
+    l = await row(); await saveUser('manager', U.lead.id, l.version, { role: 'soldier' }); expect((await row()).extra_teams).toEqual([])
+    expect(await titles('lead')).not.toContain('ספירת ציוד בסדנה')
+    l = await row(); await saveUser('manager', U.lead.id, l.version, { role: 'team_lead' }); expect(await titles('lead')).not.toContain('ספירת ציוד בסדנה')
+  })
   test('סגן רואה רק מודולים מאושרים', async () => {
     const kinds = new Set((await pull('deputy')).records.map((r) => r.kind))
     expect(kinds.has('task')).toBe(true)

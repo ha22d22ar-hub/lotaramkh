@@ -1,14 +1,14 @@
 import { addDays, clock, daysBetween, parse, today } from './dates'
 import { dueIn, isTask, onTime, type Span } from './metrics.ts'
 import { exportSheets } from './inventory'
-import { isLate, isOpen, KINDS, PRIORITIES } from './model'
+import { isLate, isOpen, KINDS, PRIORITIES, inTeam } from './model'
 import type { Meta, Person, Rec } from './types'
 
 export const dueText = (r: Rec) => (r.due_date ? [short(r.due_date), r.data.due_time].filter(Boolean).join(' ') : '')
 export const short = (d: string) => { const [, m, x] = d.split('-'); return `${+x}.${+m}` }
 export const byDue = (a: Rec, b: Rec) => ((a.due_date ?? '9') + (a.data.due_time ?? '~')).localeCompare((b.due_date ?? '9') + (b.data.due_time ?? '~')) || rank(b) - rank(a)
 const rank = (r: Rec) => ({ urgent: 2, high: 1 }[r.data.priority!] ?? 0)
-export const team = (m: Meta, id: string) => m.people.filter((p) => p.active && p.team_id === id)
+export const team = (m: Meta, id: string) => m.people.filter((p) => p.active && inTeam(p, id))
 
 /** הזמינות היום. אחרי תאריך הסיום האדם חוזר להיות זמין לבד. */
 export const availOn = (p: Person, day = today()) => (p.avail !== 'available' && (!p.avail_until || p.avail_until >= day) ? p.avail : 'available')

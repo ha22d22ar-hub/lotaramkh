@@ -519,6 +519,13 @@ try {
   })
   }
 
+  if (PART === 3) await step('מפקד של שני צוותים פותח משימה לצוות הנוסף', async () => {
+    await go(boss, 'users'); await boss.locator('.row', { hasText: 'מפקד צוות טקסטיל' }).click(); await boss.getByRole('group', { name: 'מפקד גם על' }).getByRole('button', { name: 'צוות סדנה' }).click(); await shot(boss, 'lead-user'); await boss.getByRole('button', { name: 'שמור', exact: true }).click(); await boss.getByText('המשתמש נשמר').waitFor()
+    const lead = await login('0500000003'); await go(lead, 'people'); await lead.getByText(/צוות סדנה \(/).waitFor(); await shot(lead, 'lead-people')
+    await go(lead, 'new/task'); await lead.getByLabel('מה המשימה?').fill('סידור הסדנה'); await lead.getByLabel('מה צריך לעשות?').fill('לסדר מדפים'); await lead.getByRole('button', { name: /חייל ב׳/ }).click(); await lead.getByRole('button', { name: 'שלח משימה' }).click()
+    await lead.getByText('נפתחה על ידי').waitFor(); await synced(lead); await lead.context().close()
+  })
+
   if (PART === 2) await step('אין גלישה לרוחב, בטלפון ובמחשב', async () => {
     const wide = await login('0500000001', { viewport: { width: 1280, height: 800 } })
     await shot(wide, 'desktop')
