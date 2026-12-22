@@ -36,7 +36,7 @@ function SyncBadge() {
 
 export function App() {
   const s = useStore(), { parts, query } = useRoute(), path = parts.join('/')
-  useEffect(() => scrollTo(0, 0), [path])
+  useEffect(() => { void scrollTo(0, 0) }, [path])
   if (!configured) return <div className="gate"><h1>האפליקציה עוד לא חוברה לשרת</h1><p>חסרות כתובת השרת והמפתח. ההוראות נמצאות בקובץ README.</p></div>
   if (parts[0] === 'login' || s.phase === 'login') return <Login token={query.get('t')} type={query.get('k')} />
   if (s.phase === 'locked') return <Locked />
