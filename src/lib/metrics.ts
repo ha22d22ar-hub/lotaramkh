@@ -31,6 +31,10 @@ function stockAt(all: Rec[], to: string, today: string) {
   })
 }
 
+/** בזמן: עד תאריך היעד, ואם נקבעה שעה, עד השעה הזו */
+export const onTime = (r: Rec) => r.status === 'done' && (r.done_date! < r.due_date! || (r.done_date === r.due_date && !(r.data.due_time && r.data.done_time && r.data.done_time > r.data.due_time)))
+/** משימות שהגיע מועדן בתקופה, ולפיהן נמדדת עמידה בזמנים */
+export const dueIn = (all: Rec[], s: Span, today: string) => all.filter((r) => r.kind === 'task' && r.status !== 'cancelled' && within(r.due_date, s) && (r.status === 'done' || r.due_date! < today))
 export interface Metric { key: string; label: string; value: number | null; prev: number | null; unit?: string; good?: 'up' | 'down'; items: Rec[]; note?: string }
 type Calc = { value: number | null; items: Rec[]; note?: string }
 const DEFS: { key: string; label: string; unit?: string; good?: 'up' | 'down'; calc: (all: Rec[], s: Span, today: string) => Calc }[] = [
@@ -45,8 +49,8 @@ const DEFS: { key: string; label: string; unit?: string; good?: 'up' | 'down'; c
     return count(all.filter((r) => r.kind === 'task' && r.status !== 'cancelled' && !!r.due_date && r.due_date < at && dayOf(r.created_at) <= at && (r.status !== 'done' || r.done_date! > at)))
   } },
   { key: 'ontime', label: 'עמידה בזמנים', unit: '%', good: 'up', calc: (all, s, today) => {
-    const items = all.filter((r) => r.kind === 'task' && r.status !== 'cancelled' && within(r.due_date, s) && (r.status === 'done' || r.due_date! < today))
-    return { value: items.length ? Math.round((items.filter((r) => r.status === 'done' && r.done_date! <= r.due_date!).length / items.length) * 100) : null, items }
+    const items = dueIn(all, s, today)
+    return { value: items.length ? Math.round((items.filter(onTime).length / items.length) * 100) : null, items }
   } },
   { key: 'meetings', label: 'פגישות', calc: (all, s) => {
     const items = all.filter((r) => r.kind === 'meeting' && r.status === 'held' && within(r.on_date, s)), by = new Map<string, number>()

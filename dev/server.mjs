@@ -43,18 +43,18 @@ createServer(async (req, res) => {
   try {
     const token = (req.headers.authorization ?? '').split('.')[1]
     const claims = token && token !== 'service' ? JSON.parse(Buffer.from(token, 'base64url')) : {}
-    const file = /^\/storage\/v1\/object\/(?:authenticated\/)?photos\/(.+)$/.exec(path)?.[1]
+    const [, bucket, file] = /^\/storage\/v1\/object\/(?:authenticated\/)?(photos|files)\/(.+)$/.exec(path) ?? []
     if (file && req.method === 'POST') {
       if (files.has(file)) return send(400, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' })
-      await addPhoto(db, claims, file)
-      // הבקשה מגיעה כ-multipart; שומרים את תוכן ה-JPEG בלבד
-      const a = buf.indexOf(Buffer.from([0xff, 0xd8, 0xff])), b = buf.lastIndexOf(Buffer.from([0xff, 0xd9]))
-      files.set(file, buf.subarray(a, b + 2))
-      return send(200, { Key: 'photos/' + file, Id: randomUUID() })
+      await addPhoto(db, claims, file, bucket)
+      // הבקשה מגיעה כ-multipart, והקובץ הוא החלק האחרון
+      const edge = Buffer.from('\r\n--' + /boundary=(.+)$/.exec(req.headers['content-type'])[1]), b = buf.lastIndexOf(edge), a = buf.indexOf('\r\n\r\n', buf.lastIndexOf(edge, b - 1)) + 4
+      files.set(file, buf.subarray(a, b))
+      return send(200, { Key: bucket + '/' + file, Id: randomUUID() })
     }
     if (file) {
-      if (!(await seePhoto(db, claims, file)).length) return send(400, { statusCode: '404', error: 'not_found', message: 'Object not found' })
-      res.writeHead(200, { 'content-type': 'image/jpeg', 'access-control-allow-origin': '*' })
+      if (!(await seePhoto(db, claims, file, bucket)).length) return send(400, { statusCode: '404', error: 'not_found', message: 'Object not found' })
+      res.writeHead(200, { 'content-type': bucket === 'photos' ? 'image/jpeg' : 'application/octet-stream', 'access-control-allow-origin': '*' })
       return res.end(files.get(file) ?? jpeg)
     }
     const body = buf.length ? JSON.parse(buf) : {}
@@ -73,6 +73,14 @@ createServer(async (req, res) => {
     if (path === '/dev/outbox') return send(200, { mails, pushes })
     if (path.startsWith('/rest/v1/rpc/') && token === 'service') return send(200, await rpc(db, {}, path.slice(13), body, 'service_role'))
     if (path.startsWith('/rest/v1/rpc/')) return send(200, await rpc(db, claims, path.slice(13), body))
+    if (path === '/functions/v1/name-login') {
+      const t = await rpc(db, {}, 'name_target', { p_name: body.name }, 'service_role')
+      if (t.error) return send(403, { message: t.error, hint: 'DENIED' })
+      const auth = t.auth_user_id ?? randomUUID(), token_hash = randomBytes(16).toString('hex')
+      if (!t.auth_user_id) await rpc(db, {}, 'link_auth_user', { p_id: t.id, p_auth: auth }, 'service_role')
+      links.set(token_hash, auth)
+      return send(200, { token_hash, type: 'magiclink' })
+    }
     if (path === '/functions/v1/user-access') {
       const t = await rpc(db, claims, 'access_target', { p_id: body.profile_id })
       const auth = t.auth_user_id ?? randomUUID()

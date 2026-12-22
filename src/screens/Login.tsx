@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ApiError, OFFLINE, message, supabase } from '../lib/api'
+import { ApiError, OFFLINE, message, nameLogin, supabase } from '../lib/api'
 import { start } from '../lib/store'
 import { go } from '../nav'
 import { Err, F } from '../ui'
@@ -27,7 +27,13 @@ export function Login({ token, type }: { token: string | null; type: string | nu
     check(error, 'הקישור כבר נוצל או שפג תוקפו. בקש מהמנהל קישור חדש, או היכנס עם קוד לטלפון.')
     await enter(data.user!.id)
   })
+  const byName = !!who.trim() && !/[\d@]/.test(who)
   const send = (e: FormEvent) => { e.preventDefault(); void run(async () => {
+    if (byName) {
+      const t = await nameLogin(who.trim()), { data, error } = await supabase.auth.verifyOtp(t)
+      check(error, 'הכניסה נכשלה. נסה שוב.')
+      return enter(data.user!.id)
+    }
     const { error } = await supabase.auth.signInWithOtp({ ...id, options: { shouldCreateUser: false } } as Parameters<typeof supabase.auth.signInWithOtp>[0])
     check(error, 'לא הצלחנו לשלוח קוד. בדוק שהמספר נכון ושהמנהל הוסיף אותך, או בקש ממנו קישור כניסה.')
     setSent(true)
@@ -48,9 +54,9 @@ export function Login({ token, type }: { token: string | null; type: string | nu
         <button className="link" onClick={() => go('login', true)}>כניסה עם קוד לטלפון</button>
       </> : !sent ? (
         <form className="sec" style={{ gap: 16 }} onSubmit={send}>
-          <F label="טלפון או מייל"><input className="ltr" value={who} onChange={(e) => setWho(e.target.value)} autoComplete="username" inputMode="text" required autoFocus /></F>
+          <F label="שם פרטי" hint="אפשר גם טלפון או מייל"><input value={who} onChange={(e) => setWho(e.target.value)} autoComplete="username" inputMode="text" required autoFocus /></F>
           <Err>{err}</Err>
-          <button className="btn main big" disabled={busy}>{busy ? 'שולח…' : 'שלח לי קוד'}</button>
+          <button className="btn main big" disabled={busy}>{busy ? 'רגע…' : who.trim() && !byName ? 'שלח לי קוד' : 'כניסה'}</button>
         </form>
       ) : (
         <form className="sec" style={{ gap: 16 }} onSubmit={verify}>

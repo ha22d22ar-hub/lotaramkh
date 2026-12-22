@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { canCreate, has, isLate, isOpen, KIND_LIST, KINDS, activityDate, matches, ROLES } from '../lib/model'
 import { signOut, useStore } from '../lib/store'
 import { PushCard } from '../Push'
-import { fmtDate, PRESETS, preset, type Preset } from '../lib/dates'
+import { fmtDate, PRESETS, preset, today, type Preset } from '../lib/dates'
 import { canWeek, openWeek } from './Week'
+import { canControl } from './Control'
 import type { Kind } from '../lib/types'
 import { go } from '../nav'
 import { F, Pick, RecList, useMeta, useName } from '../ui'
@@ -15,16 +16,17 @@ export function KindList({ kind, initial }: { kind: Kind; initial?: string | nul
   const st = Object.entries(KINDS[kind].statuses)
   const items = [...records.values()].filter((r) => r.kind === kind && (!team || r.team_id === team) && matches(r, q, name)
     && (!range || (r.on_date! >= range.from && r.on_date! <= range.to)) && (!type || (type === 'dept' ? !!r.data.dept : r.data.report_type === type))
-    && (!status || (status === 'active' ? isOpen(r) : status === 'late' ? isLate(r) : r.status === status)))
+    && (!status || (status === 'active' ? isOpen(r) : status === 'late' ? isLate(r) : status === 'today' ? isOpen(r) && r.due_date === today() : status === 'mine' ? isOpen(r) && r.assignees.includes(m.me.id) : r.status === status)))
     .sort((a, b) => kind === 'inventory' || kind === 'file' ? a.title.localeCompare(b.title, 'he')
-      : kind === 'task' && status === 'active' ? (a.due_date ?? '9').localeCompare(b.due_date ?? '9') : activityDate(b).localeCompare(activityDate(a)))
+      : kind === 'task' && ['active', 'mine', 'today', 'late'].includes(status) ? (a.due_date ?? '9').localeCompare(b.due_date ?? '9') : activityDate(b).localeCompare(activityDate(a)))
   return <>
     {kind === 'report'
       ? <div className="btns"><button className="btn main" onClick={() => go('new/report?type=daily')}>דוח יומי</button><button className="btn main" onClick={() => canWeek(m) ? openWeek() : go('new/report?type=weekly')}>סיכום שבועי</button></div>
       : canCreate(m, kind) && <button className="btn main big" onClick={() => go('new/' + kind)}>{KINDS[kind].add}</button>}
+    {kind === 'task' && <div className="btns">{canControl(m) && <button className="btn" onClick={() => go('control')}>שליטה</button>}<button className="btn" onClick={() => go('gantt')}>גאנט</button><button className="btn" onClick={() => go('print/plan')}>תוכנית שבועית</button></div>}
     <input type="search" aria-label="חיפוש ברשימה" placeholder="חיפוש ברשימה" value={q} onChange={(e) => setQ(e.target.value)} />
     <div className="two">
-      {st.length > 1 && <Pick label="סטטוס" value={status} onChange={setStatus} empty="הכול" options={[...(kind === 'task' ? [['active', 'פתוחות'], ['late', 'באיחור']] as [string, string][] : []), ...st.filter(([k]) => k !== 'open')]} />}
+      {st.length > 1 && <Pick label="סטטוס" value={status} onChange={setStatus} empty="הכול" options={[...(kind === 'task' ? [['active', 'כל הפתוחות'], ['mine', 'שלי'], ['today', 'להיום'], ['late', 'באיחור']] as [string, string][] : []), ...st]} />}
       {m.teams.length > 1 && m.me.role !== 'soldier' && <Pick label="צוות" value={team} onChange={setTeam} empty="כל הצוותים" options={m.teams.map((t) => [t.id, t.name])} />}
     </div>
     {report && <div className="two">
@@ -47,7 +49,7 @@ export function Add() {
 export function More() {
   const m = useMeta(), { pending } = useStore()
   const links: [string, string][] = [
-    ['metrics', 'מדדים'], ...KIND_LIST.filter((k) => k !== 'task' && k !== 'move').map((k): [string, string] => ['list/' + k, KINDS[k].many]),
+    ...(canControl(m) ? [['control', 'שליטה במשימות']] as [string, string][] : []), ['gantt', 'גאנט'], ['print/plan', 'תוכנית עבודה שבועית'], ['people', 'אנשים'], ['metrics', 'מדדים'], ...KIND_LIST.filter((k) => k !== 'task' && k !== 'move').map((k): [string, string] => ['list/' + k, KINDS[k].many]),
     ['shortages', 'חוסרים'], ['history', 'היסטוריה וחקירה לאחור'],
     ...(has(m, 'users') ? [['users', 'משתמשים']] as [string, string][] : []),
     ...(has(m, 'audit') ? [['audit', 'יומן ביקורת']] as [string, string][] : []),

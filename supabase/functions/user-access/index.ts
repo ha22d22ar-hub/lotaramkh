@@ -23,7 +23,7 @@ Deno.serve(async (req) => {
 
   // למי שאין מייל נוצרת כתובת פנימית שלא נשלח אליה דבר
   const email = t.email ?? `${t.id}@users.invalid`
-  const attrs = { email, phone: t.phone.slice(1), email_confirm: true, phone_confirm: true }
+  const attrs = { email, email_confirm: true, ...(t.phone && { phone: t.phone.slice(1), phone_confirm: true }) }
   const { data, error: e1 } = t.auth_user_id
     ? await admin.auth.admin.updateUserById(t.auth_user_id, attrs)
     : await admin.auth.admin.createUser(attrs)

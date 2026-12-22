@@ -2,7 +2,7 @@ import { openDB, type IDBPDatabase } from 'idb'
 import { useSyncExternalStore } from 'react'
 import { ApiError, call, deviceName, isLockout, message, supabase } from './api'
 import { applyMove } from './inventory'
-import { applyPatch, conflictFields, mergePatch, unflatten } from './merge'
+import { applyPatch, conflictFields, extras, mergePatch, OPS, unflatten } from './merge'
 import type { Meta, Patch, Pending, Rec } from './types'
 
 export interface State {
@@ -34,7 +34,7 @@ function rebuild(extra: Partial<State> = {}) {
     if (p.patch.deleted) { records.delete(p.id); continue }
     const now = p.at
     const b = base.get(p.id) ?? (p.base === 0 ? blank(p.id, me, now) : undefined)
-    if (b) records.set(p.id, applyPatch(b, p.patch))
+    if (b) records.set(p.id, applyPatch(b, p.patch, state.meta?.me, now))
   }
   // תנועות מלאי שעוד לא נשלחו כבר משפיעות על הכמות המוצגת
   for (const p of pending.values()) if (p.kind === 'move' && p.state === 'pending' && records.get(p.id)?.status === 'applied') {
@@ -48,6 +48,7 @@ const blank = (id: string, me: string, now: string): Rec => ({
   sensitive: false, data: {}, approved_by: null, approved_at: null, created_by: me, created_at: now, updated_by: me, updated_at: now, version: 0,
 })
 
+/** תמונה או קובץ מצורף */
 export interface LocalPhoto { id: string; blob: Blob; sent: boolean }
 export const putPhoto = (p: LocalPhoto) => db!.put('photos', p)
 export const localPhoto = (id: string): Promise<LocalPhoto | undefined> => db!.get('photos', id)
@@ -57,14 +58,15 @@ async function clearPhotos(all = false) {
 }
 /** התמונות עולות לפני הפריט, כי השרת בודק שהן קיימות */
 async function pushPhotos(p: Pending) {
-  for (const { id } of p.patch.data?.photos ?? []) {
+  const d = p.patch.data
+  for (const [bucket, { id }] of [...[...(d?.photos ?? []), ...(p.patch.log_add ?? []).flatMap((x) => x.photos)].map((x) => ['photos', x] as const), ...(d?.files ?? []).map((x) => ['files', x] as const)]) {
     const l = await localPhoto(id)
     if (!l || l.sent) continue
-    const { error } = await supabase.storage.from('photos').upload(`${p.id}/${id}.jpg`, l.blob, { contentType: 'image/jpeg' })
+    const { error } = await supabase.storage.from(bucket).upload(`${p.id}/${id}${bucket === 'photos' ? '.jpg' : ''}`, l.blob, { contentType: l.blob.type })
     const code = Number((error as { statusCode?: string } | null)?.statusCode ?? 0)
     if (error && code !== 409) {
       if (!code || code >= 500 || code === 429) throw new ApiError('', 'NETWORK')
-      throw new ApiError('התמונה לא התקבלה בשרת. פתח את התיעוד, הסר את התמונה וצלם שוב.', 'REJECTED')
+      throw new ApiError(bucket === 'photos' ? 'התמונה לא התקבלה בשרת. פתח את התיעוד, הסר את התמונה וצלם שוב.' : 'הקובץ לא התקבל בשרת. פתח את המשימה, הסר אותו וצרף שוב.', 'REJECTED')
     }
     await putPhoto({ ...l, sent: true })
   }
@@ -141,7 +143,7 @@ export async function save(id: string, patch: Patch, seen: Rec | null) {
   const op = crypto.randomUUID(), at = new Date().toISOString()
   const tx = db.transaction('pending', 'readwrite')
   const cur = (await tx.store.get(id)) as Pending | undefined
-  const orig: Partial<Rec> | null = seen && Object.fromEntries(Object.keys(patch).filter((k) => k !== 'deleted' && k !== 'approve').map((k) => [k, seen[k as keyof Rec]]))
+  const orig: Partial<Rec> | null = seen && Object.fromEntries(Object.keys(patch).filter((k) => !OPS.includes(k)).map((k) => [k, seen[k as keyof Rec]]))
   const next: Pending = cur
     ? { ...cur, patch: mergePatch(cur.patch, patch), orig: cur.orig && { ...orig, ...cur.orig, data: { ...orig?.data, ...cur.orig.data } as Rec['data'] },
         op, ops: [...cur.ops, cur.op].slice(-20), at, state: cur.state === 'conflict' ? 'conflict' : 'pending', error: undefined }
@@ -168,10 +170,11 @@ export async function retry(id: string) {
 /** פתרון התנגשות: נשלחים רק השדות שהמשתמש בחר להשאיר, על בסיס הגרסה העדכנית */
 export async function resolve(id: string, keep: Record<string, unknown>) {
   const p = state.pending.get(id)!
-  if (!Object.keys(keep).length) return discard(id)
+  const more = extras(p.patch)
+  if (!Object.keys(keep).length && !Object.keys(more).length) return discard(id)
   // התמונה הממוזערת הולכת עם הבחירה בתמונות
   if (keep['data.photos'] && p.patch.data?.thumb) keep = { ...keep, 'data.thumb': p.patch.data.thumb }
-  await putPending(id, { ...p, patch: unflatten(keep), orig: p.server!, base: p.server!.version, server: undefined, by: undefined, state: 'pending', op: crypto.randomUUID(), ops: [] })
+  await putPending(id, { ...p, patch: { ...unflatten(keep), ...more }, orig: p.server!, base: p.server!.version, server: undefined, by: undefined, state: 'pending', op: crypto.randomUUID(), ops: [] })
   void sync()
 }
 
@@ -222,8 +225,8 @@ async function push() {
         { p_id: p.id, p_base: p.base, p_patch: p.patch, p_op: p.op, p_ops: p.ops, p_client_at: p.at })
       if (r.conflict) {
         next = { state: 'conflict', server: r.conflict, by: r.by }
-        // תנועת מלאי שלי קידמה את הגרסה של הפריט: אין כאן אדם אחר ואין שדה משותף, אז ממשיכים לבד
-        if (r.conflict.updated_by === state.meta?.me.id && !p.patch.deleted && !conflictFields({ ...p, server: r.conflict }).some((f) => f.clash)) { next = { base: r.conflict.version, orig: r.conflict, ops: [] }; again = true }
+        // תנועת מלאי שלי קידמה את הגרסה, או שבמשימה כל אחד שינה שדה אחר: אין מה לבחור, אז ממשיכים לבד
+        if ((r.conflict.updated_by === state.meta?.me.id || p.kind === 'task') && !p.patch.deleted && !conflictFields({ ...p, server: r.conflict }).some((f) => f.clash)) { next = { base: r.conflict.version, orig: r.conflict, ops: [] }; again = true }
       }
       else saved = r.record
     } catch (e) {

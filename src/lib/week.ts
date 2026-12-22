@@ -15,10 +15,11 @@ export const day = (s: string) => { const [, m, d] = s.split('-'); return `${+d}
 export const range = (s: { from: string; to: string }) => `${day(s.from)} עד ${day(s.to)}.${s.to.slice(0, 4)}`
 
 /** כל התמונות של השבוע שאפשר לבחור מהן, חוץ מצילומי מסמכים */
-export const weekPhotos = (all: Rec[], from: string, to: string): PhotoRef[] => all.filter((r) => ['textile', 'report'].includes(r.kind) && !r.sensitive && r.status !== 'cancelled')
-  .filter((r) => { const d = r.kind === 'textile' ? r.done_date ?? r.on_date! : r.on_date!; return d >= from && d <= to })
+export const weekPhotos = (all: Rec[], from: string, to: string): PhotoRef[] => all.filter((r) => (['textile', 'report'].includes(r.kind) || (r.kind === 'task' && r.status === 'done')) && !r.sensitive && r.status !== 'cancelled')
+  .filter((r) => { const d = r.kind !== 'report' ? r.done_date ?? r.on_date! : r.on_date!; return d >= from && d <= to })
   .sort((a, b) => b.created_at.localeCompare(a.created_at))
-  .flatMap((r) => (r.data.photos ?? []).filter((p) => p.type !== 'doc').map((p) => ({ rec: r.id, id: p.id, title: r.title })))
+  // במשימה נכנסות רק תמונות הביצוע, לא מה שצורף כהסבר
+  .flatMap((r) => (r.kind === 'task' ? (r.data.log ?? []).flatMap((x) => x.photos ?? []) : r.data.photos ?? []).filter((p) => p.type !== 'doc').map((p) => ({ rec: r.id, id: p.id, title: r.title })))
 export const MAX_PHOTOS = 6
 
 export function buildWeek(rec: Rec, records: Rec[], name: (id: string) => string, titles: SettingsMap['presentation_template'], today: string): Snapshot {

@@ -39,6 +39,13 @@ export async function userAccess(profile_id: string, action: 'provision' | 'link
   throw new ApiError(body?.message ?? 'לא הצלחנו להכין את הכניסה למשתמש. בדוק שיש חיבור ונסה שוב.', body?.hint ?? 'NETWORK')
 }
 
+export async function nameLogin(name: string) {
+  const { data, error } = await supabase.functions.invoke('name-login', { body: { name } })
+  if (!error) return data as { token_hash: string; type: 'magiclink' }
+  const body = await (error.context as Response | undefined)?.json?.().catch(() => null)
+  throw new ApiError(body?.message ?? OFFLINE, body?.hint ?? 'NETWORK')
+}
+
 export interface FormRead {
   title: string | null; description: string | null; quantity: number | null; performers: string[]; work_type: string | null; team: string | null
   start_date: string | null; end_date: string | null; materials: { name: string; quantity: number | null; unit: string | null }[]; notes: string | null; unsure: string[]

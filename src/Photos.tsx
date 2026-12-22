@@ -16,7 +16,7 @@ export function PhotoPicker({ rec, data, onData, label, max = 8 }: { rec: string
     } catch (e) { console.error(e); setErr('לא הצלחנו לפתוח את התמונה. נסה לצלם שוב.') } finally { setBusy(false); if (list !== photos) onData({ photos: list, thumb }) }
   }
   return <fieldset className="f"><legend>{label}</legend>
-    {photos.length > 0 && <div className="photos">{photos.map((p) => <div key={p.id}><PhotoView rec={rec} id={p.id} label="" />
+    {photos.length > 0 && <div className="photos">{photos.map((p) => <div key={p.id}><PhotoView rec={p.rec ?? rec} id={p.id} label="" />
       <button type="button" className="link" onClick={() => { const rest = photos.filter((x) => x.id !== p.id); onData({ photos: rest, ...(!rest.length && { thumb: '' }) }) }}>הסר</button></div>)}</div>}
     {photos.length < max && <label className="btn file">{busy ? 'שומר תמונה…' : photos.length ? 'הוסף תמונה' : 'צלם תמונה'}<input type="file" accept="image/*" multiple disabled={busy} onChange={(e) => { void take(e.target.files); e.target.value = '' }} /></label>}
     <Err>{err}</Err></fieldset>

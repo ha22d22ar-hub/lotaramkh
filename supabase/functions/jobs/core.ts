@@ -33,8 +33,8 @@ export async function tick(e: Env, key: string) {
   const j = await e.rpc('claim_jobs', { p_key: key })
   if (!j.vapid_public) { const k = e.newKeys(); await e.rpc('set_vapid', { p_public: k.publicKey, p_private: k.privateKey }) }
   const gone: string[] = []
-  await Promise.all(j.push.map(async (n: { sub: { endpoint: string }; title: string; body: string; url: string }) => {
-    try { if (!(await e.push(n.sub, JSON.stringify({ title: n.title, body: n.body, url: n.url }), { publicKey: j.vapid_public, privateKey: j.vapid_private }))) gone.push(n.sub.endpoint) } catch (x) { console.error('push', x) }
+  await Promise.all(j.push.map(async (n: { sub: { endpoint: string }; title: string; body: string; url: string; ack: boolean }) => {
+    try { if (!(await e.push(n.sub, JSON.stringify({ title: n.title, body: n.body, url: n.url, ack: n.ack }), { publicKey: j.vapid_public, privateKey: j.vapid_private }))) gone.push(n.sub.endpoint) } catch (x) { console.error('push', x) }
   }))
   if (gone.length) await e.rpc('drop_push', { p_endpoints: gone })
   let failed = 0

@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'react'
 import { addDays, fmtDate, today, weekStart } from '../lib/dates'
-import { awaitingAccess, canCreate, has, isCheckDue, isLate, isOpen } from '../lib/model'
+import { awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck } from '../lib/model'
+import { byDue, dueText } from '../lib/tasks'
+import { canControl } from './Control'
 import { call } from '../lib/api'
-import { sync, useStore } from '../lib/store'
+import { save, sync, useStore } from '../lib/store'
 import { emptyFilter, isStale, select, totals } from '../lib/textile'
 import { isShort } from '../lib/metrics.ts'
 import { PushCard } from '../Push'
 import { MoveRow } from './Inventory'
 import { canWeek } from './Week'
 import { go } from '../nav'
-import { RecList, Section, useMeta } from '../ui'
+import { RecList, Section, toast, useMeta } from '../ui'
 
 export function Home() {
   const { records } = useStore(), m = useMeta(), all = [...records.values()], now = today(), me = m.me.id
   const alerts = m.settings.alerts.value
-  const byDue = (a: { due_date: string | null }, b: { due_date: string | null }) => (a.due_date ?? '9').localeCompare(b.due_date ?? '9')
   const mine = all.filter((r) => isOpen(r) && r.assignees.includes(me)).sort(byDue)
+  const fresh = mine.filter((r) => !r.data.acks?.[me]), checkDone = canControl(m) ? all.filter((r) => doneCheck(r) && canApprove(m, r)) : []
   const lateMine = mine.filter(isLate)
   const soon = mine.filter((r) => !isLate(r) && (!r.due_date || r.due_date <= now || r.status === 'in_progress'))
   const next = mine.filter((r) => !isLate(r) && !soon.includes(r) && r.due_date! <= addDays(now, alerts.due_soon_days))
@@ -70,7 +72,11 @@ export function Home() {
       <button className="btn main" onClick={() => go(textileTeam ? 'new/textile' : 'new/doc')}>תיעוד חדש</button>
       <button className="btn main" onClick={() => go('new/report?type=daily')}>דוח יומי</button>
     </div>
+    {fresh.map((r) => <div key={r.id} className="ask"><b>{r.data.priority === 'urgent' ? 'משימה דחופה' : 'משימה חדשה'}</b><span>{r.title}{r.due_date && `, עד ${dueText(r)}`}</span>
+      <div className="btns"><button className="btn main" onClick={() => save(r.id, { ack: true }, r).then(() => toast('הקבלה אושרה'), () => toast('לא הצלחנו לשמור במכשיר. נסה שוב.'))}>אישור קבלה</button><button className="btn" onClick={() => go('r/' + r.id)}>פתח</button></div></div>)}
     <PushCard quiet />
+    {canControl(m) && <div className="quick"><button className="btn" onClick={() => go('control')}>שליטה</button><button className="btn" onClick={() => go('gantt')}>גאנט</button><button className="btn" onClick={() => go('people')}>אנשים</button></div>}
+    {checkDone.length > 0 && <Section title={`ביצועים שממתינים לאישורך (${checkDone.length})`}><RecList items={checkDone} empty="" max={5} /></Section>}
     {m.me.role === 'manager' && !alerts.daily_report_people.length && <div className="note"><span>עוד לא נבחר מי אחראי על הדוח היומי.</span><button className="btn" onClick={() => go('settings')}>בחר אחראי</button></div>}
     {notSent.length > 0 && <div className="note bad"><span><b>הדוח היומי לא הוגש:</b> {notSent.map((p) => m.people.find((x) => x.id === p)?.full_name).join(', ')}</span></div>}
     {summary && <div className="note"><span><b>הסיכום השבועי מוכן.</b> אפשר לערוך ולשלוח.</span><button className="btn" onClick={() => go('r/' + summary.id)}>פתח</button></div>}

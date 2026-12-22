@@ -11,7 +11,7 @@ const pull = (u) => rpc(db, U[u].claims, 'sync_pull', { p_cursor: 0, p_meta: '' 
 const titles = async (u) => (await pull(u)).records.map((r) => r.title)
 const save = (u, id, base, patch, op = randomUUID(), ops = []) =>
   rpc(db, U[u].claims, 'save_record', { p_id: id, p_base: base, p_patch: patch, p_op: op, p_ops: ops, p_client_at: null })
-const create = async (u, patch) => (await save(u, randomUUID(), 0, patch)).record
+const create = async (u, patch) => (await save(u, randomUUID(), 0, patch.kind === 'task' ? { body: 'תיאור', assignees: [U[u].id], ...patch } : patch)).record
 const saveUser = (u, id, base, patch) => rpc(db, U[u].claims, 'save_user', { p_id: id, p_base: base, p_patch: patch })
 const audit = (u, a = {}) => rpc(db, U[u].claims, 'search_audit', { p_q: null, p_actor: null, p_entity: null, p_action: null, p_from: null, p_to: null, p_before: null, ...a })
 const code = (p) => p.then(() => 'OK', (e) => e.hint ?? e.message)
@@ -98,9 +98,9 @@ describe('עריכה', () => {
   })
   test('שליחה חוזרת אחרי תשובה שאבדה לא יוצרת כפילות או התנגשות עצמית', async () => {
     const id = randomUUID(), op = randomUUID()
-    await save('manager', id, 0, { kind: 'task', title: 'א' }, op)
-    expect((await save('manager', id, 0, { kind: 'task', title: 'א' }, op)).record.version).toBe(1)
-    expect((await save('manager', id, 0, { kind: 'task', title: 'ב' }, randomUUID(), [op])).record.title).toBe('ב')
+    await save('manager', id, 0, { kind: 'task', title: 'א', body: 'x', assignees: [U.manager.id] }, op)
+    expect((await save('manager', id, 0, { kind: 'task', title: 'א', body: 'x', assignees: [U.manager.id] }, op)).record.version).toBe(1)
+    expect((await save('manager', id, 0, { kind: 'task', title: 'ב', body: 'x', assignees: [U.manager.id] }, randomUUID(), [op])).record.title).toBe('ב')
   })
 })
 
@@ -288,6 +288,161 @@ describe('דוחות וסיכום שבועי', () => {
   })
 })
 
+describe('משימות', () => {
+  let T
+  const by = (id) => rpc(db, U.manager.claims, 'fetch_records', { p_ids: [id] }).then((r) => r[0])
+  const notes = async (re) => (await db.query(`select key, profile_id p, title, body, ack from app.notices where key ~ $1 order by id`, [re])).rows
+  const tick = (t) => db.query(`select app.tick($1::timestamp)`, [t])
+  const photo = async (u, rec) => { const id = randomUUID(); await addPhoto(db, U[u].claims, `${rec}/${id}.jpg`); return { id, type: 'product' } }
+  beforeAll(async () => {
+    T = randomUUID()
+    await rpc(db, U.manager.claims, 'save_team', { p_id: T, p_base: 0, p_name: 'צוות בינוי', p_active: true })
+    for (const [i, k] of ['b1', 'b2'].entries()) {
+      const id = randomUUID(), auth = randomUUID()
+      await saveUser('manager', id, 0, { full_name: 'בנאי ' + (i + 1), role: 'soldier', team_id: T, phone: '053000000' + i, job: 'בינוי' })
+      await db.query('update app.profiles set auth_user_id = $2 where id = $1', [id, auth])
+      U[k] = { id, auth, claims: claimsFor(auth) }
+      await rpc(db, U[k].claims, 'start_session', { p_device: 'x' })
+    }
+  })
+  test('חובה תיאור ומבצע', async () => {
+    expect(await code(save('manager', randomUUID(), 0, { kind: 'task', title: 'x', assignees: [U.b1.id] }))).toBe('INVALID')
+    expect(await code(save('manager', randomUUID(), 0, { kind: 'task', title: 'x', body: 'y' }))).toBe('INVALID')
+    expect(await code(save('manager', randomUUID(), 0, { kind: 'task', title: 'x', body: 'y', data: { whole_team: true } }))).toBe('INVALID')
+  })
+  let t
+  test('משימה לצוות מגיעה רק לאנשי הצוות, עם התראה לאישור', async () => {
+    t = await create('manager', { kind: 'task', title: 'לצבוע גשר', team_id: T, assignees: [U.soldier.id], due_date: s.today, data: { whole_team: true, need_photo: true, due_time: '23:58', priority: 'urgent', log: [{ x: 1 }], acks: { a: 1 }, checklist: [{ id: 'c1', text: 'לנקות', done: true }, { id: 'c2', text: 'לצבוע' }] } })
+    expect(t.assignees.sort()).toEqual([U.b1.id, U.b2.id].sort())
+    expect([t.data.acks, t.data.log.length, t.data.log[0].status, t.data.checklist[0].done]).toEqual([{}, 1, 'open', undefined])
+    const n = await notes('^tasknew:' + t.id)
+    expect(n.map((x) => x.p).sort()).toEqual([U.b1.id, U.b2.id].sort())
+    expect(n[0]).toMatchObject({ ack: true, title: 'משימה דחופה: לצבוע גשר' })
+    expect(await titles('b1')).toContain('לצבוע גשר')
+    for (const u of ['soldier', 'soldier2', 'lead', 'reservist']) expect(await titles(u)).not.toContain('לצבוע גשר')
+  })
+  test('שניים מאשרים קבלה ומסמנים במקביל בלי התנגשות', async () => {
+    await save('b1', t.id, 1, { ack: true })
+    await save('b2', t.id, 1, { ack: true })
+    await save('b1', t.id, 1, { checks: { c1: true } })
+    const n = { id: randomUUID(), text: 'התחלנו מהצד הצפוני' }
+    await save('b2', t.id, 1, { log_add: [n] }); await save('b2', t.id, 1, { log_add: [n] })
+    t = await by(t.id)
+    expect(Object.keys(t.data.acks).sort()).toEqual([U.b1.id, U.b2.id].sort())
+    expect(t.status).toBe('received')
+    expect(t.data.checklist[0]).toMatchObject({ done: true, by: U.b1.id })
+    expect(t.data.log.filter((x) => x.text).map((x) => [x.name, x.text])).toEqual([['בנאי 2', n.text]])
+    expect(await code(save('soldier', t.id, t.version, { ack: true }))).toBe('GONE')
+  })
+  test('מבצע לא יכול לשנות מועד, לזייף יומן או לאשר לעצמו', async () => {
+    for (const p of [{ due_date: s.day(5) }, { data: { need_photo: false } }, { status: 'cancelled' }, { status: 'open' }, { data: { checklist: [] } }, { data: { whole_team: false } }]) expect(await code(save('b1', t.id, t.version, p))).toBe('DENIED')
+    const r = (await save('b1', t.id, t.version, { data: { log: [], acks: {} } })).record
+    expect(r.data.log.length).toBe(t.data.log.length); t = r
+  })
+  test('סגירה דורשת תמונה, המנהל מחזיר ואז מאשר, והכול ביומן', async () => {
+    expect(await code(save('b1', t.id, t.version, { status: 'done', log_add: [{ id: randomUUID(), text: 'גמרנו', photos: [{ id: randomUUID() }] }] }))).toBe('INVALID')
+    const ph = await photo('b1', t.id)
+    t = (await save('b1', t.id, t.version, { status: 'done', done_date: s.day(-9), data: { result: 'גמרנו' }, log_add: [{ id: randomUUID(), text: 'גמרנו', photos: [ph] }] })).record
+    expect([t.done_date, t.approved_by, t.data.log.at(-1).photos]).toEqual([s.today, null, [ph]])
+    expect((await notes('^taskdone:' + t.id)).map((x) => [x.p, x.title])).toEqual([[U.manager.id, 'הושלמה: לצבוע גשר']])
+    expect(await code(save('b1', t.id, t.version, { approve: true }))).toBe('DENIED')
+    t = (await save('manager', t.id, t.version, { status: 'in_progress', data: { review_note: 'חסרה שכבה שנייה' } })).record
+    expect(t.data.log.at(-1)).toMatchObject({ returned: true, text: 'חסרה שכבה שנייה', name: 'מנהל לדוגמה' })
+    expect((await notes('^taskback:' + t.id)).length).toBe(2)
+    expect(await code(save('b1', t.id, t.version, { data: { review_note: null } }))).toBe('DENIED')
+    t = (await save('b1', t.id, t.version, { status: 'done' })).record
+    expect(t.data.review_note).toBeUndefined()
+    t = (await save('manager', t.id, t.version, { approve: true })).record
+    expect([t.approved_by, t.data.log.at(-1).approved]).toEqual([U.manager.id, true])
+    expect(await code(save('b1', t.id, t.version, { status: 'in_progress' }))).toBe('DENIED')
+    const h = await rpc(db, U.manager.claims, 'record_history', { p_id: t.id })
+    expect(h.find((x) => x.new['data.log']?.[0]?.text === 'גמרנו').new['data.log'].length).toBe(1)
+  })
+  test('מי שמצטרף לצוות מקבל את המשימה הפתוחה, ומי שעוזב יורד ממנה', async () => {
+    const x = await create('manager', { kind: 'task', title: 'לבנות מדרגות', team_id: T, data: { whole_team: true } })
+    await saveUser('manager', U.b2.id, 1, { team_id: s.teams.workshop })
+    await tick(s.today + ' 06:00')
+    expect((await by(x.id)).assignees).toEqual([U.b1.id])
+    expect(await titles('b2')).not.toContain('לבנות מדרגות')
+    await saveUser('manager', U.b2.id, 2, { team_id: T })
+    await tick(s.today + ' 06:00')
+    expect((await notes('^tasknew:' + x.id)).filter((n) => n.p === U.b2.id).length).toBe(2)
+  })
+  test('שינוי מועד מגיע למבצעים, ולא למי ששינה', async () => {
+    const x = await create('manager', { kind: 'task', title: 'מועד', assignees: [U.b1.id, U.manager.id], due_date: '2032-05-10' })
+    await save('manager', x.id, 1, { due_date: '2032-05-12' })
+    expect(await notes('^taskdue:' + x.id)).toMatchObject([{ p: U.b1.id, body: 'עד 12.5' }])
+    expect((await by(x.id)).data.log.at(-1).due).toBe('2032-05-12')
+  })
+  test('תזכורות: לפני, ביום, מתקרב איחור ובאיחור, כל אחת פעם אחת', async () => {
+    const x = await create('lead', { kind: 'task', title: 'תזכורות', assignees: [U.soldier.id], due_date: '2032-06-10', data: { due_time: '16:00' } })
+    const seen = async (at) => { await tick(at); await tick(at); return (await notes('^task(pre|day|near|late|lateb):' + x.id)).map((n) => n.key.split(':')[0]) }
+    expect(await seen('2032-06-08 10:00')).toEqual([])
+    expect(await seen('2032-06-09 07:00')).toEqual([])
+    expect(await seen('2032-06-09 08:00')).toEqual(['taskpre'])
+    expect(await seen('2032-06-10 08:00')).toEqual(['taskpre'])
+    expect(await seen('2032-06-10 12:05')).toEqual(['taskpre', 'taskday'])
+    expect(await seen('2032-06-10 14:05')).toEqual(['taskpre', 'taskday', 'tasknear'])
+    expect((await seen('2032-06-10 16:01')).slice(3)).toEqual(['tasklate', 'tasklateb', 'tasklateb'])
+    expect((await notes('^tasklateb:' + x.id)).map((n) => n.p).sort()).toEqual([U.lead.id, U.manager.id].sort())
+    const am = (await notes('^morning:2032-06-10:' + U.soldier.id)); expect(am.length).toBe(1); expect(am[0].body).toContain('תזכורות')
+    expect((await notes('^morning:2032-06-10:' + U.manager.id))[0].body).toContain('בכל המחלקה')
+  })
+  test('קבלה שלא אושרה: תזכורת למבצע והתראה למנהל', async () => {
+    const x = await create('manager', { kind: 'task', title: 'בלי אישור', assignees: [U.b1.id, U.b2.id] })
+    await save('b2', x.id, 1, { ack: true })
+    await tick(s.day(1) + ' 08:00'); expect(await notes('^taskackb?:' + x.id)).toEqual([])
+    await tick(s.day(1) + ' 12:00')
+    expect(await notes('^taskack:' + x.id)).toMatchObject([{ p: U.b1.id, ack: true }])
+    expect(await notes('^taskackb:' + x.id)).toMatchObject([{ p: U.manager.id, body: 'בנאי 1' }])
+  })
+  test('משימה חוזרת נפתחת לבד, נקייה, פעם אחת, וממשיכה', async () => {
+    const id = randomUUID(), ph = await photo('manager', id)
+    await save('manager', id, 0, { kind: 'task', title: 'ניקוי חודשי', body: 'x', assignees: [U.b1.id], due_date: '2033-01-31', data: { repeat: 'monthly', photos: [ph], checklist: [{ id: 'a', text: 'רצפה' }] } })
+    await save('b1', id, 1, { checks: { a: true } }); await save('b1', id, 2, { status: 'done', data: { result: 'ok' } })
+    const all = async () => (await db.query(`select id, due_date::text due, status, data from app.records where title = 'ניקוי חודשי' order by due_date`)).rows
+    await tick('2033-02-27 09:00'); expect((await all()).length).toBe(1)
+    await tick('2033-02-28 07:00'); expect((await all()).length).toBe(1)
+    await tick('2033-02-28 08:00'); await tick('2033-02-28 08:05')
+    let r = await all(); expect(r.map((x) => x.due)).toEqual(['2033-01-31', '2033-02-28'])
+    expect(r[1]).toMatchObject({ status: 'open', data: { series: id, acks: {}, checklist: [{ id: 'a', text: 'רצפה' }], photos: [{ id: ph.id, rec: id }] } })
+    expect([r[1].data.result, r[1].data.checklist[0].done]).toEqual([undefined, undefined])
+    expect((await notes('^tasknew:' + r[1].id)).length).toBe(1)
+    await tick('2033-05-01 08:00'); expect((await all()).map((x) => x.due).slice(2)).toEqual(['2033-04-30'])
+    // מי שקיבל רק מופע מאוחר רואה את התמונה שצורפה למקור
+    const last = (await all()).at(-1)
+    await save('manager', last.id, 1, { assignees: [U.b2.id], data: { repeat: null } })
+    expect((await seePhoto(db, U.b2.claims, `${id}/${ph.id}.jpg`)).length).toBe(1)
+    expect((await seePhoto(db, U.soldier2.claims, `${id}/${ph.id}.jpg`)).length).toBe(0)
+    await tick('2033-07-01 08:00'); expect((await all()).length).toBe(3)
+  })
+  test('מילואימניק לא מקבל התראה עד שמנהל מאשר', async () => {
+    const x = await create('lead', { kind: 'task', title: 'למילואימניק', assignees: [U.reservist.id] })
+    expect(await notes('^tasknew:' + x.id)).toEqual([])
+    await save('manager', x.id, 1, { shared_with: [U.reservist.id] })
+    expect((await notes('^tasknew:' + x.id)).map((n) => n.p)).toEqual([U.reservist.id])
+  })
+  test('משימה רגישה לא חושפת תוכן בהתראה', async () => {
+    const x = await create('manager', { kind: 'task', title: 'סודי מאוד', body: 'פרטים', assignees: [U.b1.id], sensitive: true })
+    expect((await notes('^tasknew:' + x.id))[0]).toMatchObject({ title: 'משימה חדשה: משימה רגישה', body: '' })
+  })
+  test('מפקד מאשר רק את מה שהוא פתח', async () => {
+    const a = await create('lead', { kind: 'task', title: 'של המפקד', assignees: [U.soldier.id] }), b = await create('manager', { kind: 'task', title: 'של המנהל', assignees: [U.soldier.id], team_id: s.teams.textile })
+    for (const x of [a, b]) await save('soldier', x.id, 1, { status: 'done' })
+    expect(await code(save('lead', a.id, 2, { approve: true }))).toBe('OK')
+    expect(await code(save('lead', b.id, 2, { approve: true }))).toBe('DENIED')
+  })
+  test('זמינות: עצמי, מפקד לצוות שלו ומנהל', async () => {
+    const set = (u, id, st = 'away') => code(rpc(db, U[u].claims, 'set_availability', { p_id: id, p_state: st, p_until: s.day(3), p_note: 'חופשה' }))
+    expect(await set('b1', U.b1.id)).toBe('OK'); expect(await set('b1', U.b2.id)).toBe('DENIED')
+    expect(await set('lead', U.soldier.id)).toBe('OK'); expect(await set('lead', U.b1.id)).toBe('DENIED')
+    const b1 = (u) => pull(u).then((x) => x.meta.people.find((p) => p.id === U.b1.id))
+    expect(await b1('manager')).toMatchObject({ avail: 'away', avail_note: 'חופשה', job: 'בינוי' })
+    expect((await b1('b2')).avail_note).toBeUndefined()
+    await set('manager', U.b1.id, 'available'); expect((await b1('manager')).avail_until).toBe(null)
+  })
+})
+
 describe('מדדים', () => {
   const T = '2031-03-12', now = { from: '2031-03-09', to: '2031-03-15' }, before = { from: '2031-03-02', to: '2031-03-08' }
   const task = (x) => ({ kind: 'task', status: 'open', data: {}, created_at: '2031-02-01T10:00:00Z', due_date: null, done_date: null, ...x })
@@ -345,6 +500,25 @@ describe('משתמשים', () => {
   })
 })
 
+describe('כניסה עם שם פרטי', () => {
+  const target = (n) => rpc(db, {}, 'name_target', { p_name: n }, 'service_role')
+  test('רק מי שסומן, ורק בשם הפרטי', async () => {
+    const id = randomUUID()
+    await saveUser('manager', id, 0, { full_name: 'בדיקה כהן', role: 'soldier', name_login: true })
+    expect((await target(' בדיקה ')).id).toBe(id)
+    for (const n of ['כהן', 'בדיקה כהן', '', '%', 'מנהל', 'חייל']) expect((await target(n)).error).toMatch('לא מוכר')
+    expect(await code(saveUser('manager', randomUUID(), 0, { full_name: 'בדיקה לוי', role: 'soldier', name_login: true }))).toBe('INVALID')
+    expect(await code(saveUser('manager', randomUUID(), 0, { full_name: 'בלי טלפון', role: 'soldier' }))).toBe('INVALID')
+    await saveUser('manager', id, 1, { active: false })
+    expect((await target('בדיקה')).id).toBeUndefined()
+  })
+  test('ניסיונות מוגבלים, ואין גישה מהדפדפן', async () => {
+    await expect(rpc(db, U.soldier.claims, 'name_target', { p_name: 'x' })).rejects.toThrow(/permission denied/)
+    for (let i = 0; i < 30; i++) await target('ניחוש')
+    expect((await target('דוגמה')).error).toMatch('יותר מדי')
+  })
+})
+
 describe('ביקורת', () => {
   test('כל שינוי נרשם עם ערך קודם וחדש, וניתן לשחזור', async () => {
     const t = await create('manager', { kind: 'task', title: 'ביקורת', data: { priority: 'normal' } })
@@ -360,7 +534,7 @@ describe('ביקורת', () => {
   })
   test('חיפוש וסינון, למורשים בלבד', async () => {
     expect((await audit('manager', { p_q: 'ביקורת 2', p_action: 'delete' })).length).toBe(1)
-    expect((await audit('manager', { p_entity: 'profiles', p_action: 'disable' })).length).toBe(1)
+    expect((await audit('manager', { p_entity: 'profiles', p_action: 'disable' })).length).toBe(2)
     expect(await code(audit('soldier'))).toBe('DENIED')
   })
   test('שינוי הגדרה נרשם, והתנגשות מזוהה', async () => {

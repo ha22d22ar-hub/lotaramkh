@@ -54,8 +54,9 @@ export const storage = (db, claims, sql, name) => db.transaction(async (tx) => {
   await tx.exec('set local role authenticated')
   return (await tx.query(sql, [name])).rows
 })
-export const addPhoto = (db, claims, name) => storage(db, claims, `insert into storage.objects values ('photos', $1)`, name)
-export const seePhoto = (db, claims, name) => storage(db, claims, `select name from storage.objects where bucket_id = 'photos' and name = $1`, name)
+const known = (b) => { if (!['photos', 'files'].includes(b)) throw new Error('bad bucket'); return b }
+export const addPhoto = (db, claims, name, bucket = 'photos') => storage(db, claims, `insert into storage.objects values ('${known(bucket)}', $1)`, name)
+export const seePhoto = (db, claims, name, bucket = 'photos') => storage(db, claims, `select name from storage.objects where bucket_id = '${known(bucket)}' and name = $1`, name)
 
 /** צוותים, משתמשים ופריטים לדוגמה */
 export async function seed(db) {
@@ -77,6 +78,7 @@ export async function seed(db) {
   await add('soldier', 'חייל א׳', 'soldier', T.textile, '+972500000004')
   await add('soldier2', 'חייל ב׳', 'soldier', T.workshop, '+972500000005')
   await add('reservist', 'מילואימניק לדוגמה', 'reservist', T.textile, '+972500000006', { until: day(14) })
+  await db.query(`insert into app.profiles (full_name, role, team_id, name_login) values ('דוגמה', 'soldier', $1, true)`, [T.workshop])
   for (const u of Object.values(users)) await rpc(db, u.claims, 'start_session', { p_device: 'נתוני דוגמה' })
   await db.query(`update app.profiles set email = 'manager@example.com' where id = $1`, [users.manager.id])
   const save = (u, patch, id = randomUUID()) =>
@@ -85,9 +87,9 @@ export async function seed(db) {
   const { soldier, soldier2, reservist, lead } = users
   const recs = {
     soldierTask: await save('manager', { kind: 'task', title: 'תיקון 12 אפודים', body: 'רצועות קרועות', assignees: [soldier.id], team_id: T.textile, due_date: today, data: { priority: 'high' } }),
-    late: await save('manager', { kind: 'task', title: 'ספירת ציוד בסדנה', assignees: [soldier2.id], team_id: T.workshop, due_date: day(-3) }),
-    done: await save('manager', { kind: 'task', title: 'גזירת בד לנרתיקים', assignees: [soldier.id], team_id: T.textile, status: 'done', data: { result: '40 יחידות מוכנות' } }),
-    resTask: await save('manager', { kind: 'task', title: 'הדרכת מכונת תפירה', assignees: [reservist.id], team_id: T.textile, due_date: day(5) }),
+    late: await save('manager', { kind: 'task', title: 'ספירת ציוד בסדנה', body: 'לספור את כל הכלים לפי הרשימה', assignees: [soldier2.id], team_id: T.workshop, due_date: day(-3) }),
+    done: await save('manager', { kind: 'task', title: 'גזירת בד לנרתיקים', body: 'לגזור 40 יחידות לפי השבלונה', assignees: [soldier.id], team_id: T.textile, status: 'done', data: { result: '40 יחידות מוכנות' } }),
+    resTask: await save('manager', { kind: 'task', title: 'הדרכת מכונת תפירה', body: 'הדרכה של שעה על המכונה החדשה', assignees: [reservist.id], team_id: T.textile, due_date: day(5) }),
     secret: await save('manager', { kind: 'file', title: 'מסמך רגיש לדוגמה', team_id: T.textile, sensitive: true }),
   }
   for (const n of [-80, -50, -20, -6]) await save('manager', { kind: 'meeting', title: 'פגישת תיאום טקסטיל', on_date: day(n), status: 'held', team_id: T.textile, assignees: [lead.id], data: { partner: 'מחלקת טקסטיל' } })

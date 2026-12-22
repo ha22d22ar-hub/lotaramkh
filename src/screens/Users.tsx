@@ -5,7 +5,7 @@ import { PERMS, ROLES } from '../lib/model'
 import { sync } from '../lib/store'
 import type { Role, User } from '../lib/types'
 import { back, go } from '../nav'
-import { Chips, DraftNote, Err, F, Pick, toast, toggle, useDraft, useMeta } from '../ui'
+import { Check, Chips, DraftNote, Err, F, Pick, toast, toggle, useDraft, useMeta } from '../ui'
 
 function useUsers() {
   const [users, setUsers] = useState<User[]>(), [err, setErr] = useState('')
@@ -16,7 +16,7 @@ function useUsers() {
 
 export function Users() {
   const { users, err } = useUsers(), m = useMeta(), [q, setQ] = useState(''), [role, setRole] = useState('')
-  const found = users?.filter((u) => (!role || u.role === role) && [u.full_name, u.phone, u.phone.replace('+972', '0'), u.email].join(' ').includes(q.trim()))
+  const found = users?.filter((u) => (!role || u.role === role) && [u.full_name, u.phone, u.phone?.replace('+972', '0'), u.email].join(' ').includes(q.trim()))
   return <>
     <button className="btn main big" onClick={() => go('users/new')}>הוספת משתמש</button>
     <input type="search" aria-label="חיפוש משתמש" placeholder="חיפוש לפי שם, טלפון או מייל" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -45,7 +45,7 @@ function Form({ user }: { user?: User }) {
   const m = useMeta(), boss = m.me.role === 'manager'
   const d = useDraft(user ? 'user-' + user.id : 'user-new', () => ({
     id: user?.id ?? crypto.randomUUID(), version: user?.version ?? 0, full_name: user?.full_name ?? '', role: user?.role ?? ('soldier' as Role), team_id: user?.team_id ?? '',
-    phone: user?.phone.replace('+972', '0') ?? '', email: user?.email ?? '', access_until: user?.access_until ?? '', perms: user?.perms ?? ['task', 'report'],
+    phone: user?.phone?.replace('+972', '0') ?? '', email: user?.email ?? '', access_until: user?.access_until ?? '', perms: user?.perms ?? ['task', 'report'], job: user?.job ?? '', name_login: user?.name_login ?? false,
   }))
   const v = d.value, [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const submit = async (e: FormEvent) => {
@@ -56,7 +56,7 @@ function Form({ user }: { user?: User }) {
       d.done(); void sync()
       toast('המשתמש נשמר')
       // הכנת חשבון הכניסה. אם נכשלת, היא תושלם בלחיצה על "קישור כניסה"
-      const changed = !user || user.phone.replace('+972', '0') !== v.phone || (user.email ?? '') !== v.email
+      const changed = !user || (user.phone?.replace('+972', '0') ?? '') !== v.phone || (user.email ?? '') !== v.email
       if (changed && (user?.active ?? true)) await userAccess(id, 'provision').catch((x) => toast(message(x)))
       if (user) back(); else go('users/' + id, true)
     } catch (x) { setErr(message(x)) } finally { setBusy(false) }
@@ -66,13 +66,16 @@ function Form({ user }: { user?: User }) {
       <DraftNote d={d} />
       <div className="card pad">
         <F label="שם מלא"><input required value={v.full_name} onChange={(e) => d.set({ full_name: e.target.value })} autoFocus={!user} /></F>
-        <F label="טלפון"><input required className="ltr" type="tel" value={v.phone} onChange={(e) => d.set({ phone: e.target.value })} /></F>
+        <F label="טלפון"><input required={!v.name_login} className="ltr" type="tel" value={v.phone} onChange={(e) => d.set({ phone: e.target.value })} /></F>
         <Chips label="תפקיד" options={Object.entries(ROLES).filter(([r]) => boss || !['manager', 'deputy'].includes(r))} value={v.role}
           onChange={(r) => d.set({ role: r as Role, ...(r === 'reservist' && !v.access_until && { access_until: addDays(today(), 30) }) })} />
         <Pick label="צוות" value={v.team_id} onChange={(team_id) => d.set({ team_id })} empty="ללא צוות" options={m.teams.filter((t) => t.active || t.id === v.team_id).map((t) => [t.id, t.name])} />
+        <F label="תפקיד בפועל"><input value={v.job} maxLength={60} placeholder="לדוגמה: תופר, מסגר" onChange={(e) => d.set({ job: e.target.value })} /></F>
         <F label="מייל"><input className="ltr" type="email" value={v.email} onChange={(e) => d.set({ email: e.target.value })} /></F>
         {v.role === 'reservist' && <F label="הגישה מסתיימת בתאריך" hint="אחרי התאריך הזה הכניסה נחסמת אוטומטית."><input required type="date" value={v.access_until} onChange={(e) => d.set({ access_until: e.target.value })} /></F>}
         {v.role === 'deputy' && <Chips label="מה מותר לו" options={Object.entries(PERMS)} value={v.perms} onChange={(x) => d.set({ perms: toggle(v.perms, x) })} />}
+        <Check label="כניסה עם שם פרטי בלבד" checked={v.name_login} onChange={(name_login) => d.set({ name_login })} />
+        {v.name_login && <p className="sub">בלי קוד ובלי סיסמה: כל מי שיודע את הכתובת ואת השם יוכל להיכנס בשמו.</p>}
       </div>
       <Err>{err}</Err>
       <button className="btn main big" disabled={busy}>{busy ? 'שומר…' : 'שמור'}</button>
