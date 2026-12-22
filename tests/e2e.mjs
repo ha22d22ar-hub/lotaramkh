@@ -562,6 +562,15 @@ try {
     await go(p, 'more'); await p.getByRole('button', { name: 'מלך', exact: true }).click(); await synced(p); await go(p, ''); await p.getByText('מה קורה יא מלך?').waitFor(); await p.context().close()
   })
 
+  if (PART === 3) await step('מסדר: הגדרה, סימון מי לא הגיע ותיקון', async () => {
+    await go(boss, 'musters'); await boss.getByRole('button', { name: 'מסדר חדש' }).click(); await boss.getByLabel('שם המסדר').fill('מסדר ציוד'); await boss.getByLabel(/^יום/).selectOption(String(await boss.evaluate(() => new Date().getDay())))
+    await boss.getByRole('group', { name: 'מי מסמן' }).getByRole('button', { name: 'מנהל לדוגמה' }).click(); await boss.getByLabel('למי נשלחת התוצאה').selectOption({ label: 'סגנית לדוגמה' }); await shot(boss, 'muster-edit'); await boss.getByRole('button', { name: 'שמור מסדר' }).click()
+    await boss.getByText('לחץ רק על מי שלא הגיע').waitFor(); await go(boss, 'sync'); await synced(boss); await go(boss, ''); await boss.getByText('צריך לסמן מי לא הגיע').waitFor(); await shot(boss, 'muster-home'); await boss.getByRole('button', { name: 'סמן מי לא הגיע' }).click()
+    await boss.getByRole('button', { name: /חייל ב׳/ }).click(); await shot(boss, 'muster-mark'); await boss.getByRole('button', { name: 'שלח: אחד לא הגיע' }).click(); await boss.getByText(/נשלח על ידי מנהל/).waitFor(); await shot(boss, 'muster-sent')
+    await boss.getByRole('button', { name: 'תיקון' }).click(); await boss.getByRole('button', { name: /חייל ב׳/ }).click(); await boss.getByRole('button', { name: 'שלח: כולם הגיעו' }).click(); await boss.locator('.tag.ok', { hasText: 'כולם הגיעו' }).waitFor()
+    const p = await login('0500000005'); await p.getByText('היום יש מסדר ציוד').waitFor(); await go(p, 'musters'); await p.getByText('המסך פתוח רק').waitFor(); await p.context().close()
+  })
+
   if (PART === 2) await step('אין גלישה לרוחב, בטלפון ובמחשב', async () => {
     const wide = await login('0500000001', { viewport: { width: 1280, height: 800 } })
     await shot(wide, 'desktop')

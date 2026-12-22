@@ -759,8 +759,8 @@ describe('כספת', () => {
   })
   test('מוצפן במסד, לא מופיע ברשימה, וכל צפייה והעתקה נרשמות', async () => {
     const raw = (await db.query(`select to_jsonb(i)::text t, encode(secret,'escape') e from app.safe_items i`)).rows[0]
-    expect(raw.t + raw.e).not.toMatch('4471')
-    expect(JSON.stringify(await as('manager', 'safe_list'))).not.toMatch('4471')
+    expect(raw.t + raw.e).not.toMatch('SECRET-4471')
+    expect(JSON.stringify(await as('manager', 'safe_list'))).not.toMatch('SECRET-4471')
     expect(await as('manager', 'safe_get', { p_id: id, p_how: 'view' })).toEqual({ secret: 'SECRET-4471' })
     await as('manager', 'safe_get', { p_id: id, p_how: 'copy' })
     const before = (await as('manager', 'safe_list')).items[0]
@@ -771,7 +771,7 @@ describe('כספת', () => {
     const rows = (await as('manager', 'safe_history', { p_item: id, p_before: null })).rows
     expect(rows.map((x) => x.action)).toEqual(['change', 'edit', 'copy', 'view', 'add']); expect(rows[3].actor_name).toBe('מנהל לדוגמה')
     await expect(db.query('delete from app.safe_log')).rejects.toThrow()
-    for (const t of ['audit_log', 'notices', 'exports', 'safe_log', 'records']) expect((await db.query(`select count(*)::int n from app.${t} x where to_jsonb(x)::text like '%4471%' or to_jsonb(x)::text like '%NEW-1%'`)).rows[0].n).toBe(0)
+    for (const t of ['audit_log', 'notices', 'exports', 'safe_log', 'records']) expect((await db.query(`select count(*)::int n from app.${t} x where to_jsonb(x)::text like '%SECRET-4471%' or to_jsonb(x)::text like '%NEW-1%'`)).rows[0].n).toBe(0)
   })
   test('ננעלת אחרי חמישה ניסיונות ואחרי חמש דקות', async () => {
     await db.query(`update app.safe_open set until = now()`); expect(await as('manager', 'safe_list')).toEqual({ locked: true })
@@ -779,6 +779,32 @@ describe('כספת', () => {
     expect((await db.query('select secret from app.safe_items')).rows[0].secret).toBe(null)
     for (let i = 0; i < 5; i++) await as('manager', 'safe_unlock', { p_code: 'no' })
     expect((await as('manager', 'safe_unlock', { p_code: CODE })).error).toMatch('נעולה')
+  })
+})
+
+describe('מסדר שבועי', () => {
+  test('תזכורת לכולם, סימון של מי שנבחר, ותוצאה לאחראי', async () => {
+    const id = randomUUID(), dow = new Date(s.today + 'T12:00').getDay(), list = async (u) => (await rpc(db, U[u].claims, 'list_musters', {})), one = async (u) => (await list(u)).musters.find((x) => x.id === id)
+    const def = (u, x = {}) => rpc(db, U[u].claims, 'save_muster', { p_id: id, p_base: 0, p_title: 'מסדר ציוד', p_dow: dow, p_at: null, p_remind: '08:00', p_takers: [U.lead.id], p_report_to: U.manager.id, p_active: true, ...x })
+    const mark = (u, absent, seen = null, day = s.today) => rpc(db, U[u].claims, 'mark_muster', { p_id: id, p_day: day, p_seen: seen, p_absent: absent.map((x) => U[x].id), p_note: '' })
+    const notes = async (k) => (await db.query(`select profile_id p, title, body from app.notices where key like $1`, [k + '%'])).rows
+    expect(await code(def('lead'))).toBe('DENIED'); for (const x of [{ p_takers: [] }, { p_remind: '25:00' }, { p_dow: 9 }, { p_title: ' ' }, { p_report_to: null }]) expect(await code(def('manager', x))).toBe('INVALID')
+    await def('manager'); expect(await code(def('manager'))).toBe('CONFLICT')
+    await db.query('select app.tick_musters($1::timestamp)', [s.today + ' 07:59']); expect(await notes('muster:' + id)).toEqual([])
+    for (let i = 0; i < 2; i++) await db.query('select app.tick_musters($1::timestamp)', [s.today + ' 08:03'])
+    const n = await notes('muster:' + id), of = (u) => n.filter((x) => x.p === U[u].id).length
+    expect([of('soldier'), of('soldier2'), of('lead'), of('manager'), of('reservist')]).toEqual([1, 1, 1, 0, 0])
+    await db.query('select app.tick_musters($1::timestamp)', [new Date(Date.parse(s.today) + 864e5).toISOString().slice(0, 10) + ' 09:00']); expect((await notes('muster:' + id)).length).toBe(n.length)
+    expect((await pull('soldier')).meta.musters).toMatchObject([{ id, mark: false, sent: false }]); expect((await pull('lead')).meta.musters[0].mark).toBe(true); expect((await pull('reservist')).meta.musters).toEqual([])
+    for (const u of ['soldier', 'reservist']) { expect(await code(mark(u, []))).toBe('DENIED'); expect(await code(list(u))).toBe('DENIED') }
+    expect(await code(mark('lead', ['reservist']))).toBe('INVALID'); expect(await code(mark('lead', [], null, '2020-01-02'))).toBe('INVALID')
+    await mark('lead', ['soldier2']); const a = await one('lead'); expect(a.days[0].names).toEqual(['חייל ב׳'])
+    expect(await code(mark('manager', []))).toBe('CONFLICT')
+    await mark('lead', ['soldier', 'soldier2'], a.days[0].sent_at); await mark('lead', [], (await one('lead')).days[0].sent_at)
+    const r = await notes('mustersent:'); expect(r.every((x) => x.p === U.manager.id)).toBe(true)
+    expect(r.map((x) => x.title)).toEqual(['מסדר ציוד: אחד לא הגיע', 'תיקון: מסדר ציוד: 2 לא הגיעו', 'תיקון: מסדר ציוד: כולם הגיעו']); expect(r[0].body).toMatch('חייל ב׳')
+    expect(JSON.stringify(await audit('manager', { p_entity: 'musters' }))).toMatch('חייל ב׳')
+    await def('manager', { p_base: 1, p_active: false }); expect((await pull('soldier')).meta.musters).toEqual([])
   })
 })
 

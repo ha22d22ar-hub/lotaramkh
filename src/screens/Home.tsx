@@ -77,6 +77,8 @@ export function Home() {
       <button className="btn main" onClick={() => go('new/report?type=daily')}>דוח יומי</button>
     </div>
     {!m.me.greet && <GreetPick />}
+    {m.musters?.map((x) => x.mark && !x.sent ? <div key={x.id} className="ask"><b>{x.title}</b><span>היום{x.at && ` בשעה ${x.at}`}. צריך לסמן מי לא הגיע.</span><button className="btn main" onClick={() => go('musters')}>סמן מי לא הגיע</button></div>
+      : <div key={x.id} className="note"><span><b>היום יש {x.title}</b>{x.at && ` בשעה ${x.at}`}.{x.mark && ' הדיווח נשלח.'}</span></div>)}
     {duty.map((x) => <div key={x.id} className="ask"><b>{x.state === 'late' ? 'עוד לא אישרת ביצוע' : 'הפעולה שלך להיום'}</b><span>{x.r.title}, {x.state === 'late' ? `היה צריך לבצע עד ${x.r.data.due_time}` : `${x.r.data.start} עד ${x.r.data.due_time}`}</span><button className="btn main" onClick={() => go('r/' + x.id)}>לביצוע ואישור</button></div>)}
     {has(m, 'task') && todays.length > 0 && <Section title="פעולות יומיות"><button className="week" onClick={() => go('routines')}><span><b>{count('done')}</b>בוצעו</span><span><b>{count('open')}</b>ממתינות</span><span><b>{count('late')}</b>עבר הזמן</span></button></Section>}
     {fresh.map((r) => <div key={r.id} className="ask"><b>{r.data.priority === 'urgent' ? 'משימה דחופה' : 'משימה חדשה'}</b><span>{r.title}{r.due_date && `, עד ${dueText(r)}`}</span>

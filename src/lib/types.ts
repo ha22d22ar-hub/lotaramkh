@@ -78,7 +78,7 @@ export interface SettingsMap {
   work_types: string[]; inventory_categories: string[]; file_categories: string[]; meeting_partners: string[]
 }
 export type Settings = { [K in keyof SettingsMap]: { value: SettingsMap[K]; version: number } }
-export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; popups?: PopupMsg[] }
+export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; popups?: PopupMsg[]; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
 /** הודעת מנהל שמחכה לאישור */
 export interface PopupMsg { id: string; body: string; at: string; from: string }
 

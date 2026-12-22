@@ -10,7 +10,7 @@ import type { Acl, AuditRow, FileVersion, CheckItem, FileRef, ItemState, LogEntr
 import { Err, F, Pick, toast, useMeta } from '../ui'
 
 const ACTIONS: Record<string, string> = { create: 'יצירה', update: 'עדכון', delete: 'מחיקה', restore: 'שחזור', approve: 'אישור', login: 'כניסה', disable: 'השבתה', enable: 'הפעלה מחדש', disconnect: 'ניתוק מכשירים', code_set: 'בחירת קוד כניסה', code_reset: 'איפוס קוד כניסה' }
-const ENTITIES: Record<string, string> = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.one])), profiles: 'משתמש', teams: 'צוות', folders: 'תיקייה', settings: 'הגדרה' }
+const ENTITIES: Record<string, string> = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.one])), profiles: 'משתמש', teams: 'צוות', folders: 'תיקייה', musters: 'מסדר', settings: 'הגדרה' }
 export const SETTING_NAMES: Record<string, string> = { alerts: 'התראות', tasks: 'תזכורות ועומס במשימות', textile: 'תזכורות טקסטיל', inventory: 'בדיקות ציוד', library: 'ספריית מסמכים', file_categories: 'קטגוריות מסמכים', weekly: 'סיכום שבועי במייל', daily_template: 'תבנית דוח יומי', weekly_template: 'תבנית סיכום שבועי', presentation_template: 'תבנית מצגת', work_types: 'סוגי עבודה', inventory_categories: 'קטגוריות מלאי', meeting_partners: 'עם מי נפגשים' }
 
 /** ערך טכני לטקסט קריא */
@@ -45,6 +45,9 @@ export function show(m: Meta, field: string, v: unknown, entity: string): string
   if (field === 'kind') return KINDS[v as Kind].one
   if (field === 'status') return KINDS[entity as Kind]?.statuses[String(v)] ?? String(v)
   if (field === 'role') return ROLES[v as keyof typeof ROLES]
+  if (field === 'dow') return DAYS[v as number]
+  if (field === 'takers') return (v as string[]).map(person).join(', ')
+  if (field === 'report_to') return person(v)
   if (field === 'greet') return GREETS[v as keyof typeof GREETS]?.pick ?? String(v)
   if (field === 'extra_teams') return (v as string[]).map((x) => m.teams.find((t) => t.id === x)?.name ?? x).join(', ')
   if (field === 'perms') return (v as string[]).map((p) => PERMS[p] ?? p).join(', ')

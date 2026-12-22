@@ -10,6 +10,7 @@ import { toast, Toast } from './ui'
 import { FileForm, LibraryScreen } from './screens/Library'
 import { ExportLog, FilePrint, FileView, LinksScreen, SharePage, TrashScreen } from './screens/FileView'
 import { RoutineForm, RoutinesPrint, RoutinesScreen, RoutineView, RunView } from './screens/Routines'
+import { MustersScreen } from './screens/Musters'
 import { MessageForm, Messages, Popup, usePopups } from './screens/Messages'
 import { ExportScreen, RecPrint } from './screens/Export'
 import { Bell, Inbox } from './screens/Inbox'
@@ -99,6 +100,7 @@ export function App() {
       case 'routines': return ['פעולות יומיות', <RoutinesScreen key={query.get('v')} query={query} />]
       case 'export': return ['ייצוא נתונים', <ExportScreen />]
       case 'messages': return b === 'new' ? ['הודעה חדשה', <MessageForm />] : ['הודעות', <Messages />]
+      case 'musters': return ['מסדרים', <MustersScreen />]
       case 'inbox': return ['התראות', <Inbox />]
       case 'safe': return ['כספת סיסמאות', <Suspense fallback={<p className="empty">טוען…</p>}><SafeScreen /></Suspense>]
       case 'shortages': return ['חוסרים', <ShortScreen />]
