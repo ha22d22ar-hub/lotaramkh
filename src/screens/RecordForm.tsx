@@ -13,7 +13,7 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
   const m = useMeta(), name = useName(), { records } = useStore(), me = m.me
   const type = rec?.data.report_type ?? reportType
   const d = useDraft<V>(rec ? 'edit-' + rec.id : `new-${kind}${kind === 'report' ? '-' + type : ''}`, () => rec ? { ...rec, seen: rec } : {
-    seen: null, title: '', body: '', status: { task: 'open', doc: 'recorded', report: 'submitted', meeting: 'planned', inventory: 'active', file: 'active' }[kind],
+    seen: null, title: '', body: '', status: { task: 'open', doc: 'recorded', textile: 'in_progress', report: 'submitted', meeting: 'planned', inventory: 'active', file: 'active' }[kind],
     team_id: me.team_id, on_date: ['doc', 'report', 'meeting'].includes(kind) ? today() : null, due_date: null, done_date: null,
     assignees: ['doc', 'task'].includes(kind) && me.role !== 'manager' || kind === 'doc' ? [me.id] : [], shared_with: [], sensitive: false,
     data: kind === 'report' ? { report_type: type } : kind === 'task' ? { priority: 'normal' } : {},
@@ -54,7 +54,7 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
   }
 
   const status = <Chips label="סטטוס" options={Object.entries(KINDS[kind].statuses).filter(([k]) => !['approved', 'returned'].includes(k))} value={v.status} onChange={(status) => d.set({ status })} />
-  const assignees = canAssign && <Chips label={{ task: 'מי מבצע', doc: 'מי ביצע', meeting: 'משתתפים', report: '', inventory: '', file: '' }[kind]} options={candidates.map((p) => [p.id, p.full_name])} value={v.assignees} onChange={(x) => d.set({ assignees: toggle(v.assignees, x) })} />
+  const assignees = canAssign && <Chips label={{ task: 'מי מבצע', doc: 'מי ביצע', textile: '', meeting: 'משתתפים', report: '', inventory: '', file: '' }[kind]} options={candidates.map((p) => [p.id, p.full_name])} value={v.assignees} onChange={(x) => d.set({ assignees: toggle(v.assignees, x) })} />
   const pendingRes = lead && kind === 'task' && v.assignees.some((a) => m.people.find((p) => p.id === a)?.role === 'reservist' && !v.shared_with.includes(a))
   const num = (s: string) => (s === '' ? null : Number(s))
 

@@ -1,12 +1,14 @@
 // שרת פיתוח מקומי שמדמה את נקודות הקצה של Supabase שהאפליקציה משתמשת בהן.
 // לא מיועד לייצור: אין אימות אמיתי, וקוד הכניסה תמיד 123456.
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { createDb, rpc, seed, claimsFor } from './db.mjs'
+import { addPhoto, createDb, rpc, seed, seePhoto, claimsFor } from './db.mjs'
 
 const db = await createDb()
 await seed(db)
-const refresh = new Map(), links = new Map()
+const sample = readFileSync(new URL('../public/icon-512.png', import.meta.url))
+const files = new Map(), refresh = new Map(), links = new Map()
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
 
 function session(claims) {
@@ -24,13 +26,34 @@ createServer(async (req, res) => {
     res.end(body === undefined ? '' : JSON.stringify(body))
   }
   if (req.method === 'OPTIONS') return send(204)
-  let raw = ''
-  for await (const c of req) raw += c
+  const chunks = []
+  for await (const c of req) chunks.push(c)
+  const buf = Buffer.concat(chunks)
   const url = new URL(req.url, 'http://x'), path = url.pathname
   try {
-    const body = raw ? JSON.parse(raw) : {}
     const token = (req.headers.authorization ?? '').split('.')[1]
     const claims = token ? JSON.parse(Buffer.from(token, 'base64url')) : {}
+    const file = /^\/storage\/v1\/object\/(?:authenticated\/)?photos\/(.+)$/.exec(path)?.[1]
+    if (file && req.method === 'POST') {
+      if (files.has(file)) return send(400, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' })
+      await addPhoto(db, claims, file)
+      // הבקשה מגיעה כ-multipart; שומרים את תוכן ה-JPEG בלבד
+      const a = buf.indexOf(Buffer.from([0xff, 0xd8, 0xff])), b = buf.lastIndexOf(Buffer.from([0xff, 0xd9]))
+      files.set(file, buf.subarray(a, b + 2))
+      return send(200, { Key: 'photos/' + file, Id: randomUUID() })
+    }
+    if (file) {
+      if (!(await seePhoto(db, claims, file)).length) return send(400, { statusCode: '404', error: 'not_found', message: 'Object not found' })
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'access-control-allow-origin': '*' })
+      return res.end(files.get(file) ?? sample)
+    }
+    const body = buf.length ? JSON.parse(buf) : {}
+    if (path === '/functions/v1/read-form') {
+      // תשובה קבועה במקום מודל, לבדיקת המסך בלבד
+      const c = await rpc(db, claims, 'start_form_read')
+      return send(200, { title: 'תיקון תיקי גב', description: 'הוחלפו רצועות ונתפרו קרעים', quantity: 15, performers: ['חייל א'], work_type: 'תיקון', team: null,
+        start_date: c.today, end_date: c.today, materials: [{ name: 'חוט ניילון', quantity: 2, unit: 'גלילים' }], notes: 'דחוף', unsure: ['quantity'] })
+    }
     if (path.startsWith('/rest/v1/rpc/')) return send(200, await rpc(db, claims, path.slice(13), body))
     if (path === '/functions/v1/user-access') {
       const t = await rpc(db, claims, 'access_target', { p_id: body.profile_id })

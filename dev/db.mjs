@@ -15,6 +15,12 @@ export async function createDb() {
     create function auth.jwt() returns jsonb language sql stable as
       $$ select coalesce(nullif(current_setting('request.jwt.claims', true),''),'{}')::jsonb $$;
     create function auth.uid() returns uuid language sql stable as $$ select nullif(auth.jwt()->>'sub','')::uuid $$;
+    create schema storage;
+    grant usage on schema storage to authenticated;
+    create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    create table storage.objects (bucket_id text, name text, primary key (bucket_id, name));
+    alter table storage.objects enable row level security;
+    grant select, insert on storage.objects to authenticated;
     alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;`)
   for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'))
   return db
@@ -41,6 +47,15 @@ export const claimsFor = (authId, extra = {}) => ({
   sub: authId, role: 'authenticated', session_id: randomUUID(),
   amr: [{ method: 'otp', timestamp: Math.floor(Date.now() / 1000) }], ...extra,
 })
+
+/** פעולה על storage.objects תחת מדיניות הגישה, כמו שירות האחסון */
+export const storage = (db, claims, sql, name) => db.transaction(async (tx) => {
+  await tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)])
+  await tx.exec('set local role authenticated')
+  return (await tx.query(sql, [name])).rows
+})
+export const addPhoto = (db, claims, name) => storage(db, claims, `insert into storage.objects values ('photos', $1)`, name)
+export const seePhoto = (db, claims, name) => storage(db, claims, `select name from storage.objects where bucket_id = 'photos' and name = $1`, name)
 
 /** צוותים, משתמשים ופריטים לדוגמה */
 export async function seed(db) {
@@ -79,5 +94,14 @@ export async function seed(db) {
   for (const n of [-21, -14, -7]) await save('deputy', { kind: 'report', title: 'סיכום שבועי', on_date: day(n), data: { report_type: 'weekly', sections: { 'מה בוצע השבוע': 'לדוגמה' } } })
   await save('manager', { kind: 'inventory', title: 'חוט ניילון שחור', team_id: T.textile, data: { category: 'חומרי גלם', qty: 3, min_qty: 10, unit: 'גלילים' } })
   await save('soldier', { kind: 'doc', title: 'תיקון תיקי נשיאה', body: 'הוחלפו 5 רוכסנים', on_date: day(-1), assignees: [soldier.id], data: { work_type: 'תיקון' } })
+  const textile = async (u, title, work_type, qty, n) => {
+    const id = randomUUID(), photo = randomUUID()
+    await addPhoto(db, users[u].claims, `${id}/${photo}.jpg`)
+    return save(u, { kind: 'textile', title, body: 'בוצע לפי ההזמנה', status: 'done', on_date: day(n), done_date: day(n), assignees: [users[u].id], team_id: T.textile, data: { work_type, qty, photos: [{ id: photo, type: 'product' }] } }, id)
+  }
+  recs.vests = await textile('soldier', 'תפירת כיסים לאפודים', 'ייצור', 24, 0)
+  await textile('soldier', 'החלפת רוכסנים', 'תיקון', 7, 0)
+  for (const n of [-9, -16, -24, -40]) { await textile('soldier', 'ייצור נרתיקים', 'ייצור', 12 - n, n); await textile('lead', 'תיקון רצועות', 'תיקון', 4 - Math.round(n / 5), n) }
+  await save('soldier', { kind: 'textile', title: 'כיסוי לציוד קשר', body: 'נגזר הבד, מחכה לתפירה', status: 'in_progress', on_date: day(-6), assignees: [soldier.id], data: { work_type: 'גזירה', qty: 10 } })
   return { users, teams: T, recs, today, day, save }
 }

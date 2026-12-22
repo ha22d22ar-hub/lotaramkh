@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { addDays, fmtDate, today, weekStart } from '../lib/dates'
 import { awaitingAccess, canCreate, has, isLate, isLow, isOpen } from '../lib/model'
 import { useStore } from '../lib/store'
+import { emptyFilter, isStale, select, totals } from '../lib/textile'
 import { go } from '../nav'
 import { RecList, Section, useMeta } from '../ui'
 
@@ -19,6 +20,10 @@ export function Home() {
     .sort((a, b) => (a.on_date! + (a.data.time ?? '')).localeCompare(b.on_date! + (b.data.time ?? '')))
   const pastMeetings = all.filter((r) => r.kind === 'meeting' && r.status === 'planned' && r.on_date! < now && (r.created_by === me || has(m, 'meeting')))
   const returned = all.filter((r) => r.kind === 'report' && r.status === 'returned' && r.created_by === me)
+  const team = m.teams.find((t) => t.id === m.me.team_id)?.name ?? '', textileTeam = team.includes('טקסטיל')
+  const stale = all.filter((r) => isStale(r, m.settings.textile.value.stale_days) && (r.assignees.includes(me) || r.created_by === me))
+  const textileApprove = has(m, 'approve') && has(m, 'textile') ? all.filter((r) => r.kind === 'textile' && r.status === 'waiting_approval') : []
+  const week = totals(select(all, emptyFilter(), () => ''))
   const toApprove = has(m, 'approve') ? all.filter((r) => r.kind === 'report' && r.status === 'submitted') : []
   const access = has(m, 'task') ? all.filter((r) => isOpen(r) && awaitingAccess(m, r).length) : []
 
@@ -45,9 +50,13 @@ export function Home() {
     </div>
     <div className="quick">
       {canCreate(m, 'task') && <button className="btn main" onClick={() => go('new/task')}>משימה חדשה</button>}
-      <button className="btn main" onClick={() => go('new/doc')}>תיעוד חדש</button>
+      <button className="btn main" onClick={() => go(textileTeam ? 'new/textile' : 'new/doc')}>תיעוד חדש</button>
       <button className="btn main" onClick={() => go('new/report?type=daily')}>דוח יומי</button>
     </div>
+    {(has(m, 'textile') || textileTeam) && <Section title="טקסטיל השבוע"><button className="week" onClick={() => go('list/textile')}>
+      <span><b>{week.made}</b>פריטים יוצרו</span><span><b>{week.fixed}</b>תיקונים</span><span><b>{week.jobs}</b>משימות</span></button></Section>}
+    {textileApprove.length > 0 && <Section title={`תיעודי טקסטיל שממתינים לאישור (${textileApprove.length})`}><RecList items={textileApprove} empty="" max={5} /></Section>}
+    {stale.length > 0 && <Section title="עבודות שעדיין בביצוע: הושלמו?"><RecList items={stale} empty="" max={5} /></Section>}
     {needsDaily && <div className={'note' + (dailyDue ? ' bad' : '')}>
       <span><b>הדוח היומי עוד לא מולא.</b> {dailyDue ? `היה צריך להגיש עד ${alerts.daily_report_time}.` : `להגשה עד ${alerts.daily_report_time}.`}</span>
       <button className="btn" onClick={() => go('new/report?type=daily')}>מלא עכשיו</button>

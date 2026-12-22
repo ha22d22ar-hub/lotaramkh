@@ -1,5 +1,5 @@
 export type Role = 'manager' | 'deputy' | 'team_lead' | 'soldier' | 'reservist'
-export type Kind = 'task' | 'doc' | 'report' | 'meeting' | 'inventory' | 'file'
+export type Kind = 'task' | 'doc' | 'textile' | 'report' | 'meeting' | 'inventory' | 'file'
 
 export interface Person {
   id: string; full_name: string; role: Role; team_id: string | null; active: boolean
@@ -11,7 +11,10 @@ export interface User extends Person {
 }
 export interface Team { id: string; name: string; active: boolean; version: number }
 
+export interface Photo { id: string; type: 'doc' | 'product' }
+export interface Material { name: string; qty: number | null; unit: string; item?: string }
 export interface RecordData {
+  photos?: Photo[]; thumb?: string; materials?: Material[]; notes?: string; exception?: boolean
   priority?: string; result?: string; work_type?: string; report_type?: 'daily' | 'weekly'
   sections?: Record<string, string>; partner?: string; time?: string
   category?: string; qty?: number | null; min_qty?: number | null; unit?: string; location?: string
@@ -25,10 +28,11 @@ export interface Rec {
   created_by: string; created_at: string; updated_by: string; updated_at: string; version: number
 }
 export type Patch = Partial<Pick<Rec, 'kind' | 'title' | 'body' | 'status' | 'team_id' | 'on_date' | 'due_date' | 'done_date'
-  | 'assignees' | 'shared_with' | 'sensitive' | 'data'>> & { deleted?: true }
+  | 'assignees' | 'shared_with' | 'sensitive' | 'data'>> & { deleted?: true; approve?: true }
 
 export interface SettingsMap {
   alerts: { daily_report_time: string; daily_report_days: number[]; daily_report_roles: Role[]; due_soon_days: number; meetings_ahead_days: number }
+  textile: { stale_days: number }
   weekly_template: string[]; presentation_template: string[]
   work_types: string[]; inventory_categories: string[]; meeting_partners: string[]
 }

@@ -182,3 +182,29 @@ nav .plus:active svg { rotate: 90deg; }
 }
 /* מי שביטל אנימציות בטלפון מקבל מסך יציב */
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } .rip, .spark { display: none; } }
+
+/* ───────────── טקסטיל ───────────── */
+.thumb { width: 60px; height: 60px; flex: none; border-radius: 14px; object-fit: cover; background: linear-gradient(135deg, var(--brand-soft), #fff4f5); }
+.week { display: grid; grid-template-columns: repeat(3, 1fr); padding: 16px 8px; border-radius: var(--r); background: #fff; box-shadow: 0 12px 32px #7a061618; width: 100%; }
+.week span { display: grid; justify-items: center; font-size: .88rem; font-weight: 600; color: var(--muted); } .week b { font-size: 2.1rem; font-weight: 850; line-height: 1.1; color: var(--brand); }
+.file { display: grid; place-content: center; text-align: center; cursor: pointer; } .file input { position: absolute; inset: 0; min-height: 0; opacity: 0; cursor: pointer; } .file:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
+.photos img, .photos .ph { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 16px; display: grid; place-content: center; text-align: center; background: var(--brand-soft); font-size: .85rem; padding: 0; } .photos figure { margin: 0; } .photos figcaption { font-size: .85rem; color: var(--muted); }
+.mat { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); } .mat select, .mat input[placeholder^=שם] { grid-column: 1 / -1; }
+.sum td, .sum th { padding: 10px 6px; } .sum td:not(:first-child) { font-variant-numeric: tabular-nums; font-weight: 700; }
+.chart { --s1: #c8102e; --s2: #2a6fc9; } .chart i.s1 { background: var(--s1); } .chart i.s2 { background: var(--s2); }
+.legend { display: flex; gap: 18px; font-size: .88rem; } .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-inline-end: 6px; }
+.tip { font-size: .92rem; min-height: 1.5em; }
+.plot { position: relative; height: 210px; padding-inline-start: 38px; }
+.grid { position: absolute; inset: 0 0 28px; display: flex; flex-direction: column; justify-content: space-between; } .grid span { height: 0; border-top: 1px solid var(--line); position: relative; margin-inline-start: 38px; } .grid em { position: absolute; inset-inline-start: -38px; top: -.7em; font-size: .78rem; font-style: normal; color: var(--muted); }
+.cols { position: relative; height: 100%; display: flex; } .cols button { flex: 1; min-width: 0; padding: 0; display: flex; flex-direction: column; border-radius: 8px; } .cols button.on { background: #c8102e12; }
+.pair { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 2px; } .pair i { width: min(24px, 38%); border-radius: 4px 4px 0 0; transform-origin: bottom; animation: grow .7s var(--ease) backwards; } @keyframes grow { from { transform: scaleY(0); } }
+.cols small { height: 28px; font-size: .75rem; padding-top: 6px; color: var(--muted); white-space: nowrap; text-align: center; overflow: visible; }
+
+.print { max-width: 900px; margin: auto; padding: 20px; background: #fff; min-height: 100dvh; display: grid; gap: 18px; align-content: start; font-size: 15px; }
+.print header { border-bottom: 5px solid var(--brand); padding-bottom: 12px; } .print h1 { font-size: 1.7rem; }
+.print .nums { display: flex; gap: 40px; } .print .nums div { display: grid; } .print .nums b { font-size: 2.2rem; line-height: 1; color: var(--brand); }
+.print th, .print td { padding: 7px 6px; vertical-align: top; overflow-wrap: anywhere; } .print td:last-child { font-weight: 400; } .print .list { font-size: 13px; } .print .list img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; } .print tr { break-inside: avoid; }
+.print .photos.large { grid-template-columns: 1fr 1fr; } .print .photos.large img { aspect-ratio: auto; object-fit: contain; max-height: 420px; } .print figure { break-inside: avoid; } .print footer { color: var(--muted); font-size: 12px; }
+@media (max-width: 700px) { @media screen { .print .list { display: block; overflow-x: auto; } } }
+@media print { @page { size: A4; margin: 14mm; } body { background: #fff; } .noprint { display: none !important; } .print { padding: 0; max-width: none; } * { animation: none !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

@@ -6,7 +6,7 @@ export function mergePatch(a: Patch, b: Patch): Patch {
   return { ...a, ...b, ...(a.data || b.data ? { data: { ...a.data, ...b.data } } : {}) }
 }
 export function applyPatch(rec: Rec, patch: Patch): Rec {
-  const { deleted: _, data, ...rest } = patch
+  const { deleted: _, approve: _a, data, ...rest } = patch
   return { ...rec, ...rest, data: { ...rec.data, ...data } }
 }
 /** רק מה שהשתנה בפועל ביחס למה שהמשתמש ראה */
@@ -33,6 +33,6 @@ export function unflatten(f: Record<string, unknown>): Patch {
 export interface FieldConflict { field: string; mine: unknown; theirs: unknown; clash: boolean }
 export function conflictFields(p: Pending): FieldConflict[] {
   const theirs = flatten(p.server!), orig = flatten(p.orig ?? {})
-  return Object.entries(flatten(p.patch)).filter(([k, v]) => k !== 'deleted' && !same(v, theirs[k]))
+  return Object.entries(flatten(p.patch)).filter(([k, v]) => !['deleted', 'approve', 'data.thumb'].includes(k) && !same(v, theirs[k]))
     .map(([field, mine]) => ({ field, mine, theirs: theirs[field], clash: !same(theirs[field], orig[field]) }))
 }

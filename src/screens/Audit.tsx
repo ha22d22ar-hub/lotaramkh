@@ -3,12 +3,12 @@ import { call, message } from '../lib/api'
 import { fmtTime } from '../lib/dates'
 import { FIELDS, KINDS, PERMS, PRIORITIES, REPORT_TYPES, ROLES } from '../lib/model'
 import { sync } from '../lib/store'
-import type { AuditRow, Kind, Meta } from '../lib/types'
+import type { AuditRow, Kind, Material, Meta } from '../lib/types'
 import { Err, F, Pick, toast, useMeta } from '../ui'
 
 const ACTIONS: Record<string, string> = { create: 'יצירה', update: 'עדכון', delete: 'מחיקה', restore: 'שחזור', approve: 'אישור', login: 'כניסה', disable: 'השבתה', enable: 'הפעלה מחדש', disconnect: 'ניתוק מכשירים' }
 const ENTITIES: Record<string, string> = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.one])), profiles: 'משתמש', teams: 'צוות', settings: 'הגדרה' }
-export const SETTING_NAMES: Record<string, string> = { alerts: 'התראות', weekly_template: 'תבנית סיכום שבועי', presentation_template: 'תבנית מצגת', work_types: 'סוגי עבודה', inventory_categories: 'קטגוריות מלאי', meeting_partners: 'עם מי נפגשים' }
+export const SETTING_NAMES: Record<string, string> = { alerts: 'התראות', textile: 'תזכורות טקסטיל', weekly_template: 'תבנית סיכום שבועי', presentation_template: 'תבנית מצגת', work_types: 'סוגי עבודה', inventory_categories: 'קטגוריות מלאי', meeting_partners: 'עם מי נפגשים' }
 
 /** ערך טכני לטקסט קריא */
 export function show(m: Meta, field: string, v: unknown, entity: string): string {
@@ -17,6 +17,8 @@ export function show(m: Meta, field: string, v: unknown, entity: string): string
   const person = (id: unknown) => m.people.find((p) => p.id === id)?.full_name ?? String(id)
   if (['assignees', 'shared_with'].includes(field)) return (v as string[]).map(person).join(', ')
   if (['approved_by', 'created_by'].includes(field)) return person(v)
+  if (field === 'data.photos') return `${(v as unknown[]).length} תמונות`
+  if (field === 'data.materials') return (v as Material[]).map((x) => [x.name, x.qty, x.unit].filter(Boolean).join(' ')).join(', ')
   if (field === 'auth_user_id') return 'חובר'
   if (field === 'team_id') return m.teams.find((t) => t.id === v)?.name ?? String(v)
   if (field === 'kind') return KINDS[v as Kind].one

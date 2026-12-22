@@ -7,6 +7,8 @@ import type { AuditRow, Patch, Rec } from '../lib/types'
 import { celebrate } from '../fx'
 import { go } from '../nav'
 import { Err, F, Section, Status, toast, useDraft, useMeta, useName } from '../ui'
+import { isComplete } from '../lib/textile'
+import { Photos } from './Textile'
 import { AuditItem } from './Audit'
 
 export function RecordView({ r }: { r: Rec }) {
@@ -18,12 +20,12 @@ export function RecordView({ r }: { r: Rec }) {
   const waiting = has(m, r.kind) ? awaitingAccess(m, r) : []
   const facts: [string, React.ReactNode][] = ([
     ['סוג', r.kind === 'report' && REPORT_TYPES[d.report_type!]],
-    ['עם מי', d.partner], ['סוג עבודה', d.work_type], ['קטגוריה', d.category],
+    ['כמות', r.kind === 'textile' && d.qty], ['עם מי', d.partner], ['סוג עבודה', d.work_type], ['קטגוריה', d.category],
     ['כמות', r.kind === 'inventory' && `${d.qty ?? 0} ${d.unit ?? ''}`], ['התרעה מתחת ל', d.min_qty], ['מיקום', d.location],
-    [r.kind === 'task' ? 'התחלה' : 'תאריך', r.on_date && [fmtDate(r.on_date), d.time].filter(Boolean).join(' ')],
-    ['יעד', r.due_date && fmtDate(r.due_date)], ['בוצע', r.done_date && fmtDate(r.done_date)],
+    [r.kind === 'task' || r.kind === 'textile' ? 'התחלה' : 'תאריך', r.on_date && [fmtDate(r.on_date), d.time].filter(Boolean).join(' ')],
+    ['יעד', r.due_date && fmtDate(r.due_date)], [r.kind === 'textile' ? 'סיום' : 'בוצע', r.done_date && fmtDate(r.done_date)],
     [r.kind === 'meeting' ? 'משתתפים' : 'ביצוע', r.assignees.map(name).join(', ')], ['צוות', m.teams.find((t) => t.id === r.team_id)?.name],
-    ['דחיפות', d.priority === 'high' && PRIORITIES.high], ['אושר על ידי', r.approved_by && `${name(r.approved_by)}, ${fmtTime(r.approved_at)}`],
+    ['הערות', d.notes], ['סגירה', d.exception && 'חריגה, באישור מנהל'], ['דחיפות', d.priority === 'high' && PRIORITIES.high], ['אושר על ידי', r.approved_by && `${name(r.approved_by)}, ${fmtTime(r.approved_at)}`],
     ['פתוח לצפייה גם ל', r.shared_with.length && has(m, r.kind) ? r.shared_with.map(name).join(', ') : ''],
   ] as [string, React.ReactNode][]).filter(([, v]) => v !== undefined && v !== null && v !== false && v !== '' && v !== 0)
   const safeUrl = d.url && /^https?:\/\//i.test(d.url) ? d.url : null
@@ -39,9 +41,17 @@ export function RecordView({ r }: { r: Rec }) {
       {Object.entries(d.sections ?? {}).filter(([, t]) => t.trim()).map(([k, t]) => <div key={k}><h2>{k}</h2><p className="pre">{t}</p></div>)}
       {d.url && (safeUrl ? <a href={safeUrl} target="_blank" rel="noreferrer noopener" className="ltr">{safeUrl}</a> : <span className="ltr">{d.url}</span>)}
       {d.result && <div><h2>תוצאה</h2><p className="pre">{d.result}</p></div>}
+      {!!d.photos?.length && <Photos r={r} />}
+      {!!d.materials?.length && <div><h2>חומרים שנצרכו</h2>{d.materials.map((x, i) => <p key={i}>{x.item ? <button className="link" onClick={() => go('r/' + x.item)}>{x.name}</button> : x.name} {x.qty} {x.unit}</p>)}</div>}
       <dl>{facts.map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     </div>
 
+    {r.kind === 'textile' && <>
+      {has(m, 'approve') && has(m, 'textile') && !r.approved_by && ['waiting_approval', 'done'].includes(r.status) && (isComplete(r) || d.exception
+        ? <button className="btn main big" onClick={() => put({ approve: true, status: 'done' }, 'הביצוע אושר')}>אשר ביצוע</button>
+        : <div className="note bad"><span>חסרה כמות או תמונה.</span><div className="btns"><button className="btn" onClick={() => put({ approve: true, status: 'done', data: { exception: true } }, 'אושר כחריג')}>אשר כחריג</button>
+          <button className="btn" onClick={() => put({ status: 'in_progress' }, 'הוחזר לביצוע')}>החזר לביצוע</button></div></div>)}
+      <div className="btns"><button className="btn" onClick={() => go('new/textile?copy=' + r.id)}>שכפל למשימה חוזרת</button><button className="btn" onClick={() => go('print?id=' + r.id)}>ייצוא ל-PDF</button></div></>}
     {waiting.length > 0 && <div className="note"><span>{waiting.map(name).join(', ')} עוד לא רואה את הפריט. מילואימניק צריך אישור שלך.</span>
       <button className="btn" onClick={() => put({ shared_with: [...r.shared_with, ...waiting] }, 'הצפייה אושרה')}>אשר צפייה</button></div>}
     {r.kind === 'task' && mode !== 'read' && !['done', 'cancelled'].includes(r.status) && <Progress r={r} put={put} />}

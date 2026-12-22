@@ -7,12 +7,13 @@ import { Chips, DraftNote, Err, F, toast, toggle, useDraft, useMeta } from '../u
 import { SETTING_NAMES } from './Audit'
 
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת']
-type ListKey = Exclude<keyof SettingsMap, 'alerts'>
+type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'textile'>
 
 export function SettingsScreen() {
   const { settings: s } = useMeta()
   return <>
     <Alerts key={'a' + s.alerts.version} />
+    <TextileRules key={'t' + s.textile.version} />
     <Teams />
     {(['weekly_template', 'work_types', 'inventory_categories', 'meeting_partners', 'presentation_template'] as ListKey[]).map((k) => <ListEditor key={k + s[k].version} k={k} />)}
   </>
@@ -41,6 +42,13 @@ function Alerts() {
     </div>
     <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => { const { version: _, ...x } = v; void save(x) }}>שמור</button>
   </div></details>
+}
+
+function TextileRules() {
+  const { settings } = useMeta(), d = useDraft('set-textile', () => ({ ...settings.textile.value, version: settings.textile.version })), { save, err, busy } = useSave('textile', d.value.version, d.done)
+  return <details className="card pad"><summary>תזכורות טקסטיל</summary><div className="sec" style={{ gap: 16 }}>
+    <F label="להזכיר למבצע אחרי כמה ימים בביצוע"><input type="number" min={1} max={90} value={d.value.stale_days} onChange={(e) => d.set({ stale_days: +e.target.value })} /></F>
+    <Err>{err}</Err><button className="btn main" disabled={busy || d.value.stale_days < 1} onClick={() => save({ stale_days: d.value.stale_days })}>שמור</button></div></details>
 }
 
 function ListEditor({ k }: { k: ListKey }) {

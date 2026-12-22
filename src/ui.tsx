@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fmtDate } from './lib/dates'
-import { isLate, isLow, KINDS, REPORT_TYPES } from './lib/model'
+import { activityDate, isLate, isLow, KINDS, REPORT_TYPES } from './lib/model'
 import { clearDraft, readDraft, useStore, writeDraft } from './lib/store'
 import type { Meta, Rec } from './lib/types'
 import { go } from './nav'
@@ -44,14 +44,15 @@ export const Status = ({ r }: { r: Rec }) => ['inventory', 'file'].includes(r.ki
 
 export function RecRow({ r, showKind }: { r: Rec; showKind?: boolean }) {
   const { pending } = useStore(), { teams } = useMeta(), name = useName(), p = pending.get(r.id)
-  const date = r.kind === 'task' ? r.done_date ?? r.due_date : r.on_date
+  const date = r.kind === 'task' ? r.done_date ?? r.due_date : r.kind === 'textile' ? activityDate(r) : r.on_date
   const sub = [
     showKind && (r.kind === 'report' ? REPORT_TYPES[r.data.report_type!] : KINDS[r.kind].one),
     r.kind === 'inventory' ? `${r.data.qty ?? 0} ${r.data.unit ?? ''}` : r.kind === 'report' ? name(r.created_by) : r.assignees.map(name).join(', '),
-    r.data.partner, r.data.time, r.kind === 'inventory' && teams.find((t) => t.id === r.team_id)?.name,
+    r.kind === 'textile' && r.data.qty != null && `${r.data.qty} פריטים`, r.data.partner, r.data.time, r.kind === 'inventory' && teams.find((t) => t.id === r.team_id)?.name,
   ].filter(Boolean).join(' · ')
   return (
     <button className="row" onClick={() => go('r/' + r.id)}>
+      {r.kind === 'textile' && (r.data.thumb ? <img className="thumb" src={r.data.thumb} alt="" /> : <span className="thumb" />)}
       <span className="grow"><b>{r.title}</b>
         <span className="sub">{sub}{date && <>{sub && ' · '}<span className={isLate(r) ? 'late' : ''}>{isLate(r) ? 'באיחור, יעד ' : ''}{fmtDate(date)}</span></>}</span>
       </span>

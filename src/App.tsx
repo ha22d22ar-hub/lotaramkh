@@ -12,6 +12,8 @@ import { RecordForm } from './screens/RecordForm'
 import { RecordView } from './screens/RecordView'
 import { SearchScreen } from './screens/Search'
 import { HistoryScreen } from './screens/History'
+import { PrintView, TextileScreen } from './screens/Textile'
+import { TextileForm } from './screens/TextileForm'
 import { Users, UserForm } from './screens/Users'
 import { SettingsScreen } from './screens/Settings'
 import { Audit } from './screens/Audit'
@@ -49,14 +51,17 @@ export function App() {
   const [a, b, c] = parts
   const rec = b ? s.records.get(b) : undefined
   const missing: [string, ReactNode] = ['לא נמצא', <div className="card"><p className="empty">הפריט לא נמצא. ייתכן שנמחק או שאין לך הרשאה לראות אותו.</p></div>]
+  if (a === 'print') return <PrintView query={query} />
   const [title, body]: [string, ReactNode] = (() => {
     switch (a) {
       case undefined: return ['ניהול המחלקה', <Home />]
-      case 'list': return b in KINDS ? [KINDS[b as Kind].many, <KindList key={location.hash} kind={b as Kind} initial={query.get('s')} />] : missing
+      case 'list': if (b === 'textile') return [KINDS.textile.many, <TextileScreen key={s.uid} query={query} />]
+        return b in KINDS ? [KINDS[b as Kind].many, <KindList key={location.hash} kind={b as Kind} initial={query.get('s')} />] : missing
       case 'add': return ['מה להוסיף?', <Add />]
-      case 'new': return b in KINDS ? [b === 'report' ? (query.get('type') === 'weekly' ? 'סיכום שבועי' : 'דוח יומי') : KINDS[b as Kind].add,
+      case 'new': if (b === 'textile') return ['תיעוד טקסטיל', <TextileForm key={location.hash} copy={s.records.get(query.get('copy') ?? '')} scan={query.has('scan')} />]
+        return b in KINDS ? [b === 'report' ? (query.get('type') === 'weekly' ? 'סיכום שבועי' : 'דוח יומי') : KINDS[b as Kind].add,
         <RecordForm key={location.hash} kind={b as Kind} reportType={query.get('type') === 'weekly' ? 'weekly' : 'daily'} />] : missing
-      case 'r': return !rec ? missing : c === 'edit' ? ['עריכת ' + KINDS[rec.kind].one, <RecordForm key={b} kind={rec.kind} rec={rec} />] : [KINDS[rec.kind].one, <RecordView key={b} r={rec} />]
+      case 'r': return !rec ? missing : c === 'edit' ? ['עריכת ' + KINDS[rec.kind].one, rec.kind === 'textile' ? <TextileForm key={b} rec={rec} /> : <RecordForm key={b} kind={rec.kind} rec={rec} />] : [KINDS[rec.kind].one, <RecordView key={b} r={rec} />]
       case 'search': return ['חיפוש', <SearchScreen />]
       case 'history': return ['היסטוריה וחקירה', <HistoryScreen />]
       case 'users': return b ? [b === 'new' ? 'משתמש חדש' : 'עריכת משתמש', <UserForm key={b} id={b} />] : ['משתמשים', <Users />]

@@ -5,7 +5,8 @@ export const configured = !!url && !!key
 
 /** ברשת חלשה עדיף להיכשל ולנסות שוב מאשר להיתקע */
 const timed: typeof fetch = (input, init) => {
-  const t = AbortSignal.timeout(25_000)
+  // העלאת תמונה וקריאת טופס איטיות יותר מקריאה רגילה
+  const t = AbortSignal.timeout(/\/(storage|functions)\//.test(String(input)) ? 95_000 : 25_000)
   return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, t]) : t })
 }
 export const supabase = createClient(url || 'http://localhost', key || 'x', { global: { fetch: timed } })
@@ -36,6 +37,17 @@ export async function userAccess(profile_id: string, action: 'provision' | 'link
   if (!error) return data as { token_hash: string; type: string }
   const body = await (error.context as Response | undefined)?.json?.().catch(() => null)
   throw new ApiError(body?.message ?? 'לא הצלחנו להכין את הכניסה למשתמש. בדוק שיש חיבור ונסה שוב.', body?.hint ?? 'NETWORK')
+}
+
+export interface FormRead {
+  title: string | null; description: string | null; quantity: number | null; performers: string[]; work_type: string | null; team: string | null
+  start_date: string | null; end_date: string | null; materials: { name: string; quantity: number | null; unit: string | null }[]; notes: string | null; unsure: string[]
+}
+export async function readForm(image: string): Promise<FormRead> {
+  const { data, error } = await supabase.functions.invoke('read-form', { body: { image }, timeout: 90_000 })
+  if (!error) return data as FormRead
+  const body = await (error.context as Response | undefined)?.json?.().catch(() => null)
+  throw new ApiError(body?.message ?? 'אין חיבור לקריאת הטופס. הצילום נשמר, אפשר למלא ידנית.', body?.hint ?? 'NETWORK')
 }
 
 export const message = (e: unknown) => (e instanceof ApiError ? e.message : 'משהו השתבש. נסה שוב, ואם זה חוזר פנה למנהל המערכת.')

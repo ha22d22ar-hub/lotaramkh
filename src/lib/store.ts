@@ -42,11 +42,36 @@ const blank = (id: string, me: string, now: string): Rec => ({
   sensitive: false, data: {}, approved_by: null, approved_at: null, created_by: me, created_at: now, updated_by: me, updated_at: now, version: 0,
 })
 
+export interface LocalPhoto { id: string; blob: Blob; sent: boolean }
+export const putPhoto = (p: LocalPhoto) => db!.put('photos', p)
+export const localPhoto = (id: string): Promise<LocalPhoto | undefined> => db!.get('photos', id)
+/** מוחק תמונות מהמכשיר, חוץ מכאלה שעוד לא הגיעו לשרת */
+async function clearPhotos(all = false) {
+  for (const p of (await db?.getAll('photos')) as LocalPhoto[] ?? []) if (all || p.sent) await db!.delete('photos', p.id)
+}
+/** התמונות עולות לפני הפריט, כי השרת בודק שהן קיימות */
+async function pushPhotos(p: Pending) {
+  for (const { id } of p.patch.data?.photos ?? []) {
+    const l = await localPhoto(id)
+    if (!l || l.sent) continue
+    const { error } = await supabase.storage.from('photos').upload(`${p.id}/${id}.jpg`, l.blob, { contentType: 'image/jpeg' })
+    const code = Number((error as { statusCode?: string } | null)?.statusCode ?? 0)
+    if (error && code !== 409) {
+      if (!code || code >= 500 || code === 429) throw new ApiError('', 'NETWORK')
+      throw new ApiError('התמונה לא התקבלה בשרת. פתח את התיעוד, הסר את התמונה וצלם שוב.', 'REJECTED')
+    }
+    await putPhoto({ ...l, sent: true })
+  }
+}
+
 const dbName = (uid: string) => `lotar-${uid}`
 async function open(uid: string) {
   db?.close()
-  db = await openDB(dbName(uid), 1, {
-    upgrade(d) { d.createObjectStore('records', { keyPath: 'id' }); d.createObjectStore('pending', { keyPath: 'id' }); d.createObjectStore('kv') },
+  db = await openDB(dbName(uid), 2, {
+    upgrade(d, old) {
+      if (old < 1) { d.createObjectStore('records', { keyPath: 'id' }); d.createObjectStore('pending', { keyPath: 'id' }); d.createObjectStore('kv') }
+      d.createObjectStore('photos', { keyPath: 'id' })
+    },
   })
 }
 async function loadLocal() {
@@ -82,7 +107,7 @@ export async function start(uid: string) {
 /** חסימה: הנתונים שהורדו נמחקים מהמכשיר, שינויים שלא נשלחו נשארים עד שהגישה תחזור */
 async function lock(reason: string, wipe = true) {
   if (!wipe) return set({ phase: 'locked', lockReason: reason, syncing: false })
-  await db?.clear('records'); await db?.clear('kv')
+  await db?.clear('records'); await db?.clear('kv'); await clearPhotos()
   clearDrafts()
   base = new Map()
   set({ phase: 'locked', lockReason: reason, meta: undefined, records: new Map(), syncing: false })
@@ -91,6 +116,7 @@ export async function signOut(discard = false) {
   const uid = state.uid
   if (db) {
     await db.clear('records'); await db.clear('kv')
+    await clearPhotos(discard)
     if (discard) await db.clear('pending')
   }
   if (discard || !state.pending.size) clearDrafts()
@@ -109,7 +135,7 @@ export async function save(id: string, patch: Patch, seen: Rec | null) {
   const op = crypto.randomUUID(), at = new Date().toISOString()
   const tx = db.transaction('pending', 'readwrite')
   const cur = (await tx.store.get(id)) as Pending | undefined
-  const orig: Partial<Rec> | null = seen && Object.fromEntries(Object.keys(patch).filter((k) => k !== 'deleted').map((k) => [k, seen[k as keyof Rec]]))
+  const orig: Partial<Rec> | null = seen && Object.fromEntries(Object.keys(patch).filter((k) => k !== 'deleted' && k !== 'approve').map((k) => [k, seen[k as keyof Rec]]))
   const next: Pending = cur
     ? { ...cur, patch: mergePatch(cur.patch, patch), orig: cur.orig && { ...orig, ...cur.orig, data: { ...orig?.data, ...cur.orig.data } as Rec['data'] },
         op, ops: [...cur.ops, cur.op].slice(-20), at, state: cur.state === 'conflict' ? 'conflict' : 'pending', error: undefined }
@@ -137,6 +163,8 @@ export async function retry(id: string) {
 export async function resolve(id: string, keep: Record<string, unknown>) {
   const p = state.pending.get(id)!
   if (!Object.keys(keep).length) return discard(id)
+  // התמונה הממוזערת הולכת עם הבחירה בתמונות
+  if (keep['data.photos'] && p.patch.data?.thumb) keep = { ...keep, 'data.thumb': p.patch.data.thumb }
   await putPending(id, { ...p, patch: unflatten(keep), orig: p.server!, base: p.server!.version, server: undefined, by: undefined, state: 'pending', op: crypto.randomUUID(), ops: [] })
   void sync()
 }
@@ -183,6 +211,7 @@ async function push() {
   for (const p of queue) {
     let next: Partial<Pending> | null = null, saved: Rec | undefined
     try {
+      await pushPhotos(p)
       const r = await call<{ record?: Rec; conflict?: Rec; by?: string }>('save_record',
         { p_id: p.id, p_base: p.base, p_patch: p.patch, p_op: p.op, p_ops: p.ops, p_client_at: p.at })
       if (r.conflict) next = { state: 'conflict', server: r.conflict, by: r.by }

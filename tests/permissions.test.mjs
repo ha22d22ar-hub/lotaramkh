@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import { claimsFor, createDb, rpc, seed } from '../dev/db.mjs'
+import { addPhoto, claimsFor, createDb, rpc, seed, seePhoto } from '../dev/db.mjs'
 
 let db, s, U
 const pull = (u) => rpc(db, U[u].claims, 'sync_pull', { p_cursor: 0, p_meta: '' })
@@ -16,7 +16,8 @@ beforeAll(async () => { db = await createDb(); s = await seed(db); U = s.users }
 
 describe('צפייה', () => {
   test('חייל רואה רק את שלו', async () => {
-    expect((await titles('soldier')).sort()).toEqual(['גזירת בד לנרתיקים', 'תיקון 12 אפודים', 'תיקון תיקי נשיאה'].sort())
+    const own = ['כיסוי לציוד קשר', 'החלפת רוכסנים', 'תפירת כיסים לאפודים', ...Array(4).fill('ייצור נרתיקים')]
+    expect((await titles('soldier')).sort()).toEqual(['גזירת בד לנרתיקים', 'תיקון 12 אפודים', 'תיקון תיקי נשיאה', ...own].sort())
     expect(await titles('soldier2')).toEqual(['ספירת ציוד בסדנה'])
     expect((await pull('soldier2')).meta.people.some((p) => p.phone && p.id !== U.soldier2.id)).toBe(false)
   })
@@ -96,6 +97,42 @@ describe('עריכה', () => {
     await save('manager', id, 0, { kind: 'task', title: 'א' }, op)
     expect((await save('manager', id, 0, { kind: 'task', title: 'א' }, op)).record.version).toBe(1)
     expect((await save('manager', id, 0, { kind: 'task', title: 'ב' }, randomUUID(), [op])).record.title).toBe('ב')
+  })
+})
+
+describe('טקסטיל', () => {
+  const base = () => ({ kind: 'textile', title: 'תפירה', body: 'נתפר', on_date: s.today, assignees: [U.soldier.id] })
+  test('אי אפשר לסגור בלי כמות ותמונה שהגיעה לשרת', async () => {
+    const id = randomUUID(), photo = randomUUID(), photos = [{ id: photo, type: 'product' }]
+    const t = (await save('soldier', id, 0, { ...base(), status: 'in_progress', data: { photos } })).record
+    expect(await code(save('soldier', id, 1, { status: 'done', data: { qty: 5 } }))).toBe('INVALID')
+    await addPhoto(db, U.soldier.claims, `${id}/${photo}.jpg`)
+    expect(await code(save('soldier', id, 1, { status: 'done' }))).toBe('INVALID')
+    const done = (await save('soldier', id, 1, { status: 'done', data: { qty: 5 } })).record
+    expect([t.version, done.done_date, done.approved_by]).toEqual([1, s.today, null])
+    expect(await code(save('soldier', id, 2, { data: { photos: [] } }))).toBe('INVALID')
+  })
+  test('חריג ואישור: מנהל בלבד, ואחר כך נעול', async () => {
+    const t = await create('soldier', { ...base(), status: 'waiting_approval' })
+    expect(await code(save('soldier', t.id, 1, { status: 'done', data: { exception: true } }))).toBe('DENIED')
+    expect(await code(save('soldier', t.id, 1, { approve: true }))).toBe('DENIED')
+    expect(await code(save('manager', t.id, 1, { approve: true }))).toBe('INVALID')
+    const a = (await save('manager', t.id, 1, { approve: true, data: { exception: true } })).record
+    expect([a.status, a.approved_by]).toEqual(['done', U.manager.id])
+    expect(await code(save('soldier', t.id, 2, { body: 'אחר' }))).toBe('DENIED')
+  })
+  test('תיאור חובה', async () => expect(await code(create('soldier', { ...base(), body: ' ' }))).toBe('INVALID'))
+  test('תמונה נגישה רק למי שרואה את הפריט', async () => {
+    const r = s.recs.vests, name = `${r.id}/${r.data.photos[0].id}.jpg`
+    expect((await seePhoto(db, U.soldier.claims, name)).length).toBe(1)
+    expect((await seePhoto(db, U.lead.claims, name)).length).toBe(1)
+    expect((await seePhoto(db, U.soldier2.claims, name)).length).toBe(0)
+    await expect(addPhoto(db, U.soldier2.claims, `${r.id}/${randomUUID()}.jpg`)).rejects.toThrow(/row-level security/)
+    await expect(addPhoto(db, U.soldier.claims, '../x.jpg')).rejects.toThrow(/row-level security/)
+  })
+  test('מכסת קריאות טופס', async () => {
+    for (let i = 0; i < 40; i++) await rpc(db, U.lead.claims, 'start_form_read')
+    expect(await code(rpc(db, U.lead.claims, 'start_form_read'))).toBe('INVALID')
   })
 })
 
