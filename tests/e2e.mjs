@@ -551,6 +551,19 @@ try {
     await lead.getByText('נפתחה על ידי').waitFor(); await synced(lead); await lead.context().close()
   })
 
+  if (PART === 3) await step('הודעת מנהל קופצת לחייל עד שהוא מאשר, גם בלי קליטה', async () => {
+    const sol = await login('0500000005'); await go(sol, 'new/doc'); await sol.getByRole('heading', { name: 'תיעוד' }).first().waitFor()
+    const text = sol.locator('main textarea').first(); await text.fill('באמצע כתיבה')
+    await go(boss, 'messages/new'); await boss.getByLabel('מה ההודעה?').fill('מסדר מחר בשמונה בבוקר.\nלהגיע עם ציוד מלא.'); await boss.getByRole('button', { name: 'כל המחלקה' }).click(); await shot(boss, 'msg-new')
+    await boss.getByRole('button', { name: /^שלח ל/ }).click(); await boss.getByText(/אישרו 0 מתוך/).waitFor()
+    await sol.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await sol.getByRole('alertdialog').getByText('מסדר מחר').waitFor(); await sol.getByRole('alertdialog').getByRole('heading', { name: 'פקודה!' }).waitFor(); await shot(sol, 'msg-popup')
+    await sol.keyboard.press('Escape'); assert.ok(await sol.evaluate(() => document.querySelector('.shell').inert && !!document.querySelector('.popup')), 'שאר המסך חסום')
+    await sol.context().setOffline(true); await sol.getByRole('button', { name: 'קראתי ואישרתי' }).click(); await sol.getByRole('alertdialog').waitFor({ state: 'detached' }); assert.equal(await text.inputValue(), 'באמצע כתיבה')
+    await sol.context().setOffline(false); await synced(sol)
+    await go(boss, 'sync'); await go(boss, 'messages'); await boss.getByText(/אישרו 1 מתוך/).waitFor(); await boss.getByText('מי אישר ומתי').click(); await boss.locator('dt', { hasText: 'חייל ב׳' }).waitFor(); await shot(boss, 'msg-list')
+    boss.once('dialog', () => {}); await boss.getByRole('button', { name: 'הפסק הודעה' }).click(); await boss.getByText('הופסקה', { exact: true }).waitFor(); await sol.context().close()
+  })
+
   if (PART === 3) await step('שעון וברכה אישית במסך הבית', async () => {
     const p = await login('0500000005'); assert.match(await p.locator('.clock').innerText(), /^\d\d:\d\d$/); await shot(p, 'greet-ask')
     await p.getByRole('button', { name: 'נסיכה' }).click(); await p.getByText('מה קורה נסיכה?').waitFor(); await p.getByText('איך לפנות אליך?').waitFor({ state: 'detached' }); await shot(p, 'greet')

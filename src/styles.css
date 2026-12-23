@@ -292,12 +292,17 @@ a.btn { text-decoration: none; display: grid; place-content: center; text-align:
 .filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } .filters.two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filters select, .filters input { padding-inline: 8px; }
 @media screen { .doc-print { overflow-x: auto; } }
 
+.popup { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: #2a0108d9; backdrop-filter: blur(8px); overflow-y: auto; overscroll-behavior: contain; }
+.popup > div { width: min(440px, 100%); display: grid; gap: 14px; padding: 26px 22px 22px; border-radius: 28px; background: #fff; border-top: 10px solid var(--brand); box-shadow: 0 30px 80px #000a; animation: rise .45s var(--ease); }
+.popup h2 { font-size: 1.5rem; font-weight: 900; color: var(--brand); } .popup .pre { font-size: 1.25rem; line-height: 1.5; overflow-wrap: anywhere; }
 .hero .say { font-size: 1.15rem; font-weight: 700; opacity: 1; } .clock { display: block; margin-top: 8px; font-size: 3rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 
 .sign { display: block; width: 100%; height: auto; aspect-ratio: 600 / 220; border-radius: 16px; background: #fff; border: 1px solid #eadcde; } .sign path { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .sign.pad-in { border: 3px dashed #c8102e88; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; } .sign line { stroke: #dcc5c9; stroke-width: 2; } .sign text { font-size: 28px; fill: var(--muted); }
 
 .menu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } .menu .btn { position: relative; display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 92px; padding: 8px 4px; line-height: 1.2; } .menu svg { width: 30px; height: 30px; } .menu i { position: absolute; top: 6px; inset-inline-end: 6px; min-width: 24px; padding: 0 6px; border-radius: 99px; background: var(--sun); color: var(--ink); font-style: normal; line-height: 24px; } @media (min-width: 700px) { .menu { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.popup #popup-t { font-size: 2.4rem; line-height: 1.1; }
+.cmd { font-size: 1.3rem; font-weight: 900; color: var(--brand); }
 .reports { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .reports .btn { min-height: 68px; line-height: 1.25; }
 .count { display: grid; gap: 8px; justify-items: start; } .count .sub { display: block; }
 .totals { display: flex; flex-wrap: wrap; gap: 4px 18px; padding-block: 4px 8px; } .arms th, .arms td { padding: 9px 6px; }

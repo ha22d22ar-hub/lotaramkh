@@ -17,6 +17,7 @@ import { MustersScreen } from './screens/Musters'
 import { Cleaning, WeekPlan } from './screens/Cleaning'
 import { ReleasesScreen } from './screens/Releases'
 import { SignoutsScreen } from './screens/Signouts'
+import { MessageForm, Messages, Popup, usePopups } from './screens/Messages'
 import { ExportScreen, RecPrint } from './screens/Export'
 import { Bell, Inbox } from './screens/Inbox'
 import { Login } from './screens/Login'
@@ -63,7 +64,7 @@ function SyncBadge() {
 }
 
 export function App() {
-  const s = useStore(), { parts, query } = useRoute(), path = parts.join('/'), [, asked] = useState(0)
+  const s = useStore(), { parts, query } = useRoute(), path = parts.join('/'), [, asked] = useState(0), popup = usePopups().length > 0
   useEffect(() => { void scrollTo(0, 0) }, [path])
   useEffect(() => noticeTo((t) => toast(t)), [])
   useEffect(() => watchIdle(() => asked((n) => n + 1)), [])
@@ -113,7 +114,7 @@ export function App() {
       case 'report-log': return has(s.meta!, 'audit') ? ['פעולות בדוחות', <Audit only="report" />] : missing
       case 'tzelem': return ['ספירת צל״ם', <ArmsScreen />]
       case 'export': return ['ייצוא נתונים', <ExportScreen />]
-      case 'messages': return ['התראות', <Inbox />]
+      case 'messages': return b === 'new' ? ['הודעה חדשה', <MessageForm />] : ['הודעות', <Messages />]
       case 'signouts': return ['חתימה על ציוד', <SignoutsScreen />]
       case 'releases': return ['תאריכים אישיים', <ReleasesScreen />]
       case 'musters': return ['מסדרים', <><Cleaning />{(s.meta!.me.role === 'manager' || s.meta!.musters?.some((x) => x.mark)) && <MustersScreen />}</>]
@@ -138,8 +139,8 @@ export function App() {
     }
   })()
   const at = NAV.findIndex(([p]) => p === path)
-  return <>
-    <div className="shell">
+  return <><Popup />
+    <div className="shell" inert={popup}>
       <header className="top">
         {a && !NAV.some(([p]) => p === path) && <button className="back" aria-label="חזרה" onClick={back}>→</button>}
         <h1>{title}</h1><Bell /><SyncBadge />
