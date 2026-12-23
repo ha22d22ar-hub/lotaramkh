@@ -531,7 +531,7 @@ describe('כניסה עם שם פרטי', () => {
   test('רק מי שסומן, ורק בשם הפרטי', async () => {
     const id = randomUUID()
     await saveUser('manager', id, 0, { full_name: 'בדיקה כהן', role: 'soldier', name_login: true })
-    expect((await target(' בדיקה ')).error).toMatch('קישור אישי'); expect((await byLink(await invite('manager', id))).id).toBe(id)
+    expect((await target(' בדיקה ')).id).toBe(id); expect((await byLink(await invite('manager', id))).id).toBe(id)
     for (const n of ['כהן', 'בדיקה כהן', '', '%', 'מנהל', 'חייל']) expect((await target(n)).error).toMatch('לא מוכר')
     expect(await code(saveUser('manager', randomUUID(), 0, { full_name: 'בדיקה לוי', role: 'soldier', name_login: true }))).toBe('INVALID')
     expect(await code(saveUser('manager', randomUUID(), 0, { full_name: 'בלי טלפון', role: 'soldier' }))).toBe('INVALID')
@@ -556,13 +556,15 @@ describe('כניסה עם שם פרטי', () => {
     expect((await target('קודן', '482913', mine)).error).toMatch('יותר מדי')
     for (const u of ['soldier', 'lead']) expect(await code(rpc(db, U[u].claims, 'reset_login_code', { p_id: id }))).toBe('DENIED')
     expect(JSON.stringify((await audit('manager', { p_q: 'קודן' })))).not.toContain('$2')
-    await rpc(db, U.manager.claims, 'reset_login_code', { p_id: id }); expect(await code(me(a))).toBe('REVOKED'); expect((await target('קודן')).error).toMatch('קישור אישי')
+    await rpc(db, U.manager.claims, 'reset_login_code', { p_id: id }); expect(await code(me(a))).toBe('REVOKED'); expect((await target('קודן')).id).toBe(id)
+    expect((await db.query(`select profile_id p, title from app.notices where key like $1`, ['first:' + id + '%'])).rows).toEqual([{ p: (await db.query('select app.manager() m')).rows[0].m, title: 'כניסה ראשונה: קודן' }])
   })
   test('קישור אישי: רק ממי שמותר לו, מוחלף, פג ונמחק אחרי בחירת קוד', async () => {
     const id = randomUUID(), auth = randomUUID(), a = claimsFor(auth)
     await saveUser('manager', id, 0, { full_name: 'קישורית', role: 'manager', name_login: true }); await rpc(db, {}, 'link_auth_user', { p_id: id, p_auth: auth }, 'service_role')
     for (const u of ['soldier', 'lead', 'deputy']) expect(await code(invite(u, id))).toBe('DENIED')
     expect(await code(invite('manager', U.soldier.id))).toBe('INVALID')
+    expect((await target('קישורית')).error).toMatch('קישור אישי')
     const x = await invite('manager', id), y = await invite('manager', id)
     expect((await byLink(x)).error).toMatch('כבר נוצל'); expect((await byLink(y)).id).toBe(id); expect((await byLink('')).error).toMatch('כבר נוצל')
     expect(JSON.stringify((await db.query('select * from app.invites')).rows)).not.toContain(y)
@@ -940,6 +942,26 @@ describe('מסדר שבועי', () => {
   })
 })
 
+describe('תאריך לידה ושחרור', () => {
+  test('כל אחד ממלא רק מה שחסר, ומנהל המחלקה מקבל תזכורת שבוע לפני', async () => {
+    const id = randomUUID(), a = claimsFor(randomUUID()), my = (c, b, r) => rpc(db, c, 'save_my_dates', { p_birthday: b, p_release: r }), need = async (c) => (await rpc(db, c, 'sync_pull', { p_cursor: 0, p_meta: '' })).meta.me.need_dates
+    await saveUser('manager', id, 0, { full_name: 'תאריכון', role: 'soldier', phone: '0501112233' }); await rpc(db, {}, 'link_auth_user', { p_id: id, p_auth: a.sub }, 'service_role'); await rpc(db, a, 'start_session', { p_device: 'x' })
+    expect(await need(a)).toEqual({ birthday: true, release: 'must' }); expect(await need(U.manager.claims)).toEqual({ birthday: true, release: 'ask' }); expect(await need(U.reservist.claims)).toBe(null)
+    for (const [b, r] of [[null, '2027-03-10'], ['2006-03-10', null], ['2025-03-10', '2027-03-10'], ['1900-01-01', '2027-03-10'], ['2006-03-10', '1999-01-01']]) expect(await code(my(a, b, r))).toBe('INVALID')
+    expect(await code(my(U.reservist.claims, '1990-01-01', null))).toBe('DENIED')
+    await my(a, '2004-02-29', '2027-03-10'); expect(await need(a)).toBe(null)
+    await my(a, '2000-01-01', '2030-01-01'); const row = async () => (await rpc(db, U.manager.claims, 'list_releases', {})).find((x) => x.id === id); expect(await row()).toMatchObject({ day: '2027-03-10', birthday: '2004-02-29' })
+    const boss = (await db.query('select app.manager() m')).rows[0].m, notes = async () => (await db.query(`select key, profile_id p, title, body from app.notices where key like '%' || $1 || '%' and (key like 'bday:%' or key like 'release:%') order by id`, [id])).rows, tick = (t) => db.query('select app.tick_dates($1::timestamp)', [t])
+    await tick('2027-02-20 12:00'); await tick('2027-02-21 07:55'); expect(await notes()).toEqual([])
+    for (let i = 0; i < 2; i++) await tick('2027-02-21 08:00'); expect(await notes()).toMatchObject([{ p: boss, title: 'יום הולדת: תאריכון', body: '28.2.2027, בעוד 7 ימים' }])
+    await tick('2027-03-03 08:00'); expect((await notes())[1]).toMatchObject({ p: boss, title: 'שחרור: תאריכון', body: '10.3.2027, בעוד 7 ימים' }); expect((await notes()).length).toBe(2)
+    const save = (x) => rpc(db, U.manager.claims, 'save_releases', { p_rows: [{ id, ...x }] })
+    expect(await code(save({ bday: '2003-01-03', bwas: '' }))).toBe('CONFLICT'); expect(await code(save({ bday: '2024-01-03', bwas: '2004-02-29' }))).toBe('INVALID')
+    await save({ bday: '2003-01-03', bwas: '2004-02-29' }); expect(await row()).toMatchObject({ day: '2027-03-10', birthday: '2003-01-03' }); await tick('2027-12-28 09:00'); expect((await notes()).at(-1).body).toBe('3.1.2028, בעוד 6 ימים')
+    await saveUser('manager', id, 1, { active: false }); await tick('2028-12-28 09:00'); expect((await notes()).length).toBe(3)
+  })
+})
+
 describe('מסדר ניקיון', () => {
   test('סימון של האחראי, התראה למנהל כשלא נעשה, ובדיקת ההגדרות', async () => {
     const T = s.today, dow = String(new Date(T + 'T12:00').getDay()), v = async () => (await db.query(`select version v from app.settings where key = 'cleaning'`)).rows[0].v, notes = async (k) => (await db.query(`select profile_id p, title, body from app.notices where key like $1`, [k + '%'])).rows
@@ -988,7 +1010,7 @@ describe('ביקורת', () => {
   })
   test('חיפוש וסינון, למורשים בלבד', async () => {
     expect((await audit('manager', { p_q: 'ביקורת 2', p_action: 'delete' })).length).toBe(1)
-    expect((await audit('manager', { p_entity: 'profiles', p_action: 'disable' })).length).toBe(2)
+    expect((await audit('manager', { p_entity: 'profiles', p_action: 'disable' })).length).toBe(3)
     expect(await code(audit('soldier'))).toBe('DENIED')
   })
   test('שינוי הגדרה נרשם, והתנגשות מזוהה', async () => {

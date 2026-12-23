@@ -13,6 +13,8 @@ import { share, ShareError } from '../supabase/functions/share/core.ts'
 
 const db = await createDb()
 await seed(db)
+// משתמשי הדוגמה כבר מילאו תאריכים, חוץ ממי שעוד לא נכנס
+await db.query(`insert into app.releases (profile_id, day, birthday) select id, '2030-01-01', '2000-06-15' from app.profiles where phone is not null`)
 const files = new Map(), signed = new Map(), sign = (path) => { const k = randomUUID(); signed.set(k, path); return k }, refresh = new Map(), links = new Map()
 // אותו קוד של הפונקציה jobs, עם מייל והתראות שנשמרים בזיכרון במקום להישלח
 const mails = [], pushes = []

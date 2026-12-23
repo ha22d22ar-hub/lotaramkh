@@ -35,6 +35,7 @@ import { MetricsScreen } from './screens/Metrics'
 import { TaskForm } from './screens/TaskForm'
 import { TaskView } from './screens/TaskView'
 import { GanttScreen } from './screens/Gantt'
+import { DatesGate } from './DatesGate'
 import { PlanPrint } from './screens/Plan'
 import { People, PersonCard } from './screens/People'
 import { ControlScreen } from './screens/Control'
@@ -79,6 +80,7 @@ export function App() {
     </div>
   )
 
+  if (parts[0] !== 'print' && s.meta.me.need_dates && navigator.onLine) return <DatesGate need={s.meta.me.need_dates} />
   if (parts[0] !== 'print' && !faceAsked(s.uid!)) return <FaceGate uid={s.uid!} done={() => asked((n) => n + 1)} />
   if (parts[0] !== 'print' && !pushAsked(s.uid!)) return <PushGate uid={s.uid!} done={() => asked((n) => n + 1)} />
   if (parts[0] !== 'print' && s.meta.calendar?.ready && s.meta.calendar.state === 'none' && navigator.onLine) return <CalendarGate />
@@ -113,7 +115,7 @@ export function App() {
       case 'export': return ['ייצוא נתונים', <ExportScreen />]
       case 'messages': return ['התראות', <Inbox />]
       case 'signouts': return ['חתימה על ציוד', <SignoutsScreen />]
-      case 'releases': return ['תאריכי שחרור', <ReleasesScreen />]
+      case 'releases': return ['תאריכים אישיים', <ReleasesScreen />]
       case 'musters': return ['מסדרים', <><Cleaning />{(s.meta!.me.role === 'manager' || s.meta!.musters?.some((x) => x.mark)) && <MustersScreen />}</>]
       case 'week-plan': return ['לו״ז שבועי', <WeekPlan />]
       case 'inbox': return ['התראות', <Inbox />]

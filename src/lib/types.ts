@@ -14,6 +14,8 @@ export interface User extends Person {
   phone?: string; access_until: string | null; perms: string[]; version: number; name_login: boolean
   /** נכנס בשם פרטי ועוד לא בחר קוד אישי */
   greet?: 'king' | 'princess' | 'name' | null
+  /** תאריכים שהמשתמש עוד צריך למלא על עצמו */
+  need_dates?: { birthday: boolean; release: 'must' | 'ask' | null } | null
   needs_code?: boolean; has_code?: boolean; invited_until?: string | null
   last_seen?: string | null; device?: string | null; open_sessions?: number
 }

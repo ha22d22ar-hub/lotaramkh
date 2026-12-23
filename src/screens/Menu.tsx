@@ -24,7 +24,7 @@ export function allLinks(m: Meta): Group[] {
   return [
     ['יום יום', [...on(inside, ['signouts', 'חתימה על ציוד', m.signouts?.mine]),
       ['list/file', 'מסמכים'], ['list/inventory', 'מלאי'], ['routines', 'פעולות יומיות'], ['people', 'אנשים']]],
-    ['משימות ותכנון', [...on(canControl(m), ['control', 'שליטה']), ['list/meeting', KINDS.meeting.many], ...on(inside, ['musters', 'מסדרים'], ['week-plan', 'לו״ז שבועי']), ...on(boss, ['releases', 'תאריכי שחרור']), ['gantt', 'גאנט'], ['print/plan', 'תוכנית שבועית']]],
+    ['משימות ותכנון', [...on(canControl(m), ['control', 'שליטה']), ['list/meeting', KINDS.meeting.many], ...on(inside, ['musters', 'מסדרים'], ['week-plan', 'לו״ז שבועי']), ...on(boss, ['releases', 'שחרור וימי הולדת']), ['gantt', 'גאנט'], ['print/plan', 'תוכנית שבועית']]],
     ['דוחות', [...Object.entries(REPORTS).map(([k, t]): Link => [k === 'tzelem' ? k : 'new/report?type=' + k, t]), ['list/report', 'דוחות שהוגשו']]],
     ['תיעוד ונתונים', [['list/doc', KINDS.doc.many], ['list/textile', KINDS.textile.many], ['metrics', 'מדדים'], ['history', 'היסטוריה'], ['export', 'ייצוא נתונים']]],
     ['ניהול וחשבון', [...on(!!m.me.owner, ['edit', 'עריכת האפליקציה']), ...on(has(m, 'users'), ['users', 'משתמשים']), ...on(boss, ['safe', 'כספת סיסמאות']), ...on(has(m, 'settings'), ['settings', 'הגדרות']), ...on(has(m, 'audit'), ['audit', 'יומן ביקורת']), ...on(boss, ['library/log', 'יומן ייצוא']), ['account', 'החשבון שלי']]],
