@@ -48,26 +48,29 @@ export function Add() {
   return <div className="card">{items.map(([to, t, s]) => <button key={to} className="row" onClick={() => go(to)}><span className="grow"><b>{t}</b><span className="sub">{s}</span></span></button>)}</div>
 }
 
+const ICONS: Record<string, string> = {
+  signouts: 'M3 20h18M5 16l1-4L16 2l3 3L9 15zM14 4l3 3', messages: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', 'list/file': 'M3 6h6l2 3h10v10H3z', 'list/inventory': 'M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8',
+  routines: 'M4 6l2 2 3-3M4 15l2 2 3-3M13 7h7M13 16h7', people: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 3.5a4 4 0 0 1 0 7M19 14.5a5 5 0 0 1 3 4.5v2',
+}
+type Link = [string, string]
+/** שישה מסכים שימושיים ככפתורים גדולים, וכל השאר בקבוצות סגורות. חוסרים, בדיקות ותנועות נפתחים ממסך המלאי. */
 export function More() {
-  const m = useMeta(), { pending } = useStore()
-  const links: [string, string][] = [
-    ...(canControl(m) ? [['control', 'שליטה במשימות']] as [string, string][] : []), ['messages', 'הודעות'], ...(m.me.role !== 'reservist' ? [['signouts', 'חתימה על ציוד']] as [string, string][] : []), ['list/file', 'ספריית מסמכים'], ['routines', 'פעולות יומיות'], ...(m.me.role === 'manager' || m.musters?.some((x) => x.mark) ? [['musters', 'מסדרים']] as [string, string][] : []), ['gantt', 'גאנט'], ['print/plan', 'תוכנית עבודה שבועית'], ['people', 'אנשים'], ['metrics', 'מדדים'], ...KIND_LIST.filter((k) => !['task', 'move', 'file', 'routine'].includes(k)).map((k): [string, string] => ['list/' + k, KINDS[k].many]),
-    ['shortages', 'חוסרים'], ['history', 'היסטוריה וחקירה לאחור'], ['export', 'ייצוא נתונים'],
-    ...(m.me.role === 'manager' ? [['safe', 'כספת סיסמאות'], ['library/log', 'יומן ייצוא']] as [string, string][] : []),
-    ...(has(m, 'users') ? [['users', 'משתמשים']] as [string, string][] : []),
-    ...(has(m, 'audit') ? [['audit', 'יומן ביקורת']] as [string, string][] : []),
-    ...(has(m, 'settings') ? [['settings', 'הגדרות']] as [string, string][] : []),
-    ['sync', 'מצב סנכרון'],
+  const m = useMeta(), { pending } = useStore(), boss = m.me.role === 'manager', on = (ok: boolean, ...l: Link[]) => (ok ? l : [])
+  const main: Link[] = [...on(m.me.role !== 'reservist', ['signouts', 'חתימה על ציוד']), ['messages', 'הודעות'], ['list/file', 'מסמכים'], ['list/inventory', 'מלאי'], ['routines', 'פעולות יומיות'], ['people', 'אנשים']]
+  const groups: [string, Link[]][] = [
+    ['משימות ותכנון', [...on(canControl(m), ['control', 'שליטה במשימות']), ['list/meeting', KINDS.meeting.many], ...on(boss || !!m.musters?.some((x) => x.mark), ['musters', 'מסדרים']), ['gantt', 'גאנט'], ['print/plan', 'תוכנית עבודה שבועית']]],
+    ['תיעוד ודוחות', [['list/doc', KINDS.doc.many], ['list/textile', KINDS.textile.many], ['list/report', KINDS.report.many], ['metrics', 'מדדים'], ['history', 'היסטוריה וחקירה לאחור'], ['export', 'ייצוא נתונים']]],
+    ['ניהול המערכת', [...on(has(m, 'users'), ['users', 'משתמשים']), ...on(boss, ['safe', 'כספת סיסמאות']), ...on(has(m, 'settings'), ['settings', 'הגדרות']), ...on(has(m, 'audit'), ['audit', 'יומן ביקורת']), ...on(boss, ['library/log', 'יומן ייצוא'])]],
   ]
   const out = async () => {
     if (!pending.size) { if (confirm('להתנתק מהמכשיר הזה?')) await signOut(); return }
     if (confirm(`יש ${pending.size} שינויים שעוד לא נשלחו. הם יישארו במכשיר ויישלחו כשתתחבר שוב עם אותו משתמש. להתנתק?`)) await signOut()
   }
   return <>
-    <div className="card">{links.map(([to, t]) => <button key={to} className="row" onClick={() => go(to)}><b>{t}</b></button>)}</div>
-    <PushCard />
-    <GreetPick />
-    <p className="sub">מחובר בתור {m.me.full_name}, {ROLES[m.me.role]}</p>
-    <button className="btn danger" onClick={out}>התנתקות</button>
+    <div className="more-grid">{main.map(([to, t]) => <button key={to} className="btn" onClick={() => go(to)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICONS[to]} /></svg>{t}</button>)}</div>
+    {groups.filter(([, l]) => l.length).map(([t, l]) => <details key={t} name="more" className="card more-group"><summary><span className="grow">{t}<span className="sub">{l.map((x) => x[1]).join(', ')}</span></span></summary>
+      {l.map(([to, x]) => <button key={to} className="row" onClick={() => go(to)}><b>{x}</b></button>)}</details>)}
+    <details name="more" className="card more-group"><summary><span className="grow">החשבון שלי<span className="sub">{m.me.full_name}, {ROLES[m.me.role]}</span></span></summary>
+      <div className="more-in"><PushCard /><GreetPick /><button className="btn" onClick={() => go('sync')}>מצב סנכרון</button><button className="btn danger" onClick={out}>התנתקות</button></div></details>
   </>
 }

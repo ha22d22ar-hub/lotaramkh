@@ -559,7 +559,13 @@ try {
   if (PART === 3) await step('שעון וברכה אישית במסך הבית', async () => {
     const p = await login('0500000005'); assert.match(await p.locator('.clock').innerText(), /^\d\d:\d\d$/); await shot(p, 'greet-ask')
     await p.getByRole('button', { name: 'נסיכה' }).click(); await p.getByText('מה קורה נסיכה?').waitFor(); await p.getByText('איך לפנות אליך?').waitFor({ state: 'detached' }); await shot(p, 'greet')
-    await go(p, 'more'); await p.getByRole('button', { name: 'מלך', exact: true }).click(); await synced(p); await go(p, ''); await p.getByText('מה קורה יא מלך?').waitFor(); await p.context().close()
+    await go(p, 'more'); await shot(p, 'more-soldier'); await p.locator('summary', { hasText: 'החשבון שלי' }).click(); await shot(p, 'more-account'); await p.getByRole('button', { name: 'מלך', exact: true }).click(); await synced(p); await go(p, ''); await p.getByText('מה קורה יא מלך?').waitFor(); await p.context().close()
+  })
+
+  if (PART === 2) await step('עוד: כל המסכים נפתחים מהתפריט', async () => {
+    await go(boss, 'more'); await shot(boss, 'more-boss'); await boss.getByRole('button', { name: 'מלאי', exact: true }).click(); await boss.getByRole('heading', { name: 'מלאי', exact: true }).waitFor()
+    await go(boss, 'more'); await boss.locator('summary', { hasText: 'משימות ותכנון' }).click(); await boss.locator('summary', { hasText: 'ניהול המערכת' }).click(); assert.equal(await boss.locator('details[open]').count(), 1); await shot(boss, 'more-open')
+    await boss.getByRole('button', { name: 'משתמשים', exact: true }).click(); await boss.getByRole('heading', { name: 'משתמשים' }).first().waitFor()
   })
 
   if (PART === 2) await step('חתימה על ציוד והחזרה', async () => {
