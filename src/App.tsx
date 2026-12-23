@@ -7,6 +7,8 @@ import { back, go, useRoute } from './nav'
 import { CodeGate } from './CodeGate'
 import { CalendarGate } from './Calendar'
 import { PushGate, pushAsked } from './Push'
+import { faceAsked, FaceGate, FaceLock } from './Face'
+import { faceLocked, watchIdle } from './lib/face'
 import { toast, Toast } from './ui'
 import { FileForm, LibraryScreen } from './screens/Library'
 import { ExportLog, FilePrint, FileView, LinksScreen, SharePage, TrashScreen } from './screens/FileView'
@@ -61,18 +63,21 @@ export function App() {
   const s = useStore(), { parts, query } = useRoute(), path = parts.join('/'), [, asked] = useState(0), popup = usePopups().length > 0
   useEffect(() => { void scrollTo(0, 0) }, [path])
   useEffect(() => noticeTo((t) => toast(t)), [])
+  useEffect(() => watchIdle(() => asked((n) => n + 1)), [])
   if (!configured) return <div className="gate"><h1>האפליקציה עוד לא חוברה לשרת</h1><p>חסרות כתובת השרת והמפתח. ההוראות נמצאות בקובץ README.</p></div>
   // קישור חיצוני למסמך נפתח גם למי שאין לו חשבון
   if (parts[0] === 's' && parts[1]) return <SharePage key={parts[1]} token={parts[1]} />
   if (parts[0] === 'login' || s.phase === 'login') return <Login key={location.hash} token={query.get('t')} type={query.get('k')} invite={query.get('i')} />
   if (s.phase === 'locked') return <Locked />
   if (s.phase === 'code') return <CodeGate />
+  if (faceLocked(s.uid)) return <FaceLock done={() => asked((n) => n + 1)} />
   if (!s.meta) return (
     <div className="gate"><h1>טוען את הנתונים שלך…</h1>
       {!s.syncing && <><p>{s.syncError ?? 'בפעם הראשונה צריך חיבור לאינטרנט. נסה שוב כשתהיה קליטה.'}</p><button className="btn main" onClick={() => start(s.uid!)}>נסה שוב</button></>}
     </div>
   )
 
+  if (parts[0] !== 'print' && !faceAsked(s.uid!)) return <FaceGate uid={s.uid!} done={() => asked((n) => n + 1)} />
   if (parts[0] !== 'print' && !pushAsked(s.uid!)) return <PushGate uid={s.uid!} done={() => asked((n) => n + 1)} />
   if (parts[0] !== 'print' && s.meta.calendar?.ready && s.meta.calendar.state === 'none' && navigator.onLine) return <CalendarGate />
 

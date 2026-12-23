@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError, OFFLINE, message, nameLogin, supabase } from '../lib/api'
-import { start } from '../lib/store'
+import { FACE, face, faceAble, faceLogin, forget, keep, opened } from '../lib/face'
+import { getState, start } from '../lib/store'
 import { go } from '../nav'
 import { Err, F } from '../ui'
 
@@ -21,7 +22,18 @@ export function Login({ token, type, invite }: { token: string | null; type: str
     if (error.status === 429) throw new ApiError('נשלחו יותר מדי בקשות. חכה דקה ונסה שוב.', 'RATE')
     throw new ApiError(bad, 'BAD')
   }
-  const enter = async (uid: string) => { go('', true); await start(uid) }
+  const enter = async (uid: string) => { if (face() && face()!.uid !== uid) forget(); opened(uid); go('', true); await start(uid) }
+  const [known, setKnown] = useState(face), [able, setAble] = useState(false)
+  useEffect(() => { void faceAble().then(setAble) }, [])
+  const byFace = () => run(async () => {
+    let t
+    try { t = await faceLogin(known) } catch (e) { if (e instanceof ApiError && e.code === 'DENIED') { forget(); setKnown(null) } throw e }
+    const { data, error } = await supabase.auth.verifyOtp({ token_hash: t.token_hash, type: t.type })
+    check(error, 'הכניסה נכשלה. נסה שוב.')
+    await enter(data.user!.id)
+    const me = getState().meta?.me
+    if (me) keep(data.user!.id, me.full_name, t.cred)
+  })
   const byLink = () => run(async () => {
     if (invite) {
       const t = await nameLogin({ invite })
@@ -63,7 +75,8 @@ export function Login({ token, type, invite }: { token: string | null; type: str
         <button className="link" onClick={() => go('login', true)}>{invite ? 'כבר בחרתי קוד, כניסה עם שם' : 'כניסה עם קוד לטלפון'}</button>
       </> : !sent ? (
         <form className="sec" style={{ gap: 16 }} onSubmit={send}>
-          <F label="שם פרטי" hint="אפשר גם טלפון או מייל"><input value={who} onChange={(e) => setWho(e.target.value)} autoComplete="username" inputMode="text" required autoFocus readOnly={ask} /></F>
+          {able && !ask && <button type="button" className={'btn big' + (known ? ' main' : '')} disabled={busy} onClick={byFace}>{known ? `${known.name.split(' ')[0]}, כניסה עם ${FACE}` : `כניסה עם ${FACE}`}</button>}
+          <F label="שם פרטי" hint="אפשר גם טלפון או מייל"><input value={who} onChange={(e) => setWho(e.target.value)} autoComplete="username" inputMode="text" required autoFocus={!known} readOnly={ask} /></F>
           {ask && <F label="הקוד האישי שלך"><input className="ltr" type="password" inputMode="numeric" autoComplete="current-password" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus /></F>}
           <Err>{err}</Err>
           <button className="btn main big" disabled={busy}>{busy ? 'רגע…' : who.trim() && !byName ? 'שלח לי קוד' : 'כניסה'}</button>

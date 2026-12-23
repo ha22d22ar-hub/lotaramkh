@@ -8,6 +8,7 @@ import { addPhoto, createDb, dropFile, rpc, seed, seePhoto, claimsFor } from './
 import pptx from 'pptxgenjs'
 import { sendWeek, tick } from '../supabase/functions/jobs/core.ts'
 import { finish, startUrl, work } from '../supabase/functions/calendar/core.ts'
+import { check, start as challenge } from '../supabase/functions/passkey/core.ts'
 import { share, ShareError } from '../supabase/functions/share/core.ts'
 
 const db = await createDb()
@@ -125,6 +126,14 @@ createServer(async (req, res) => {
       const auth = t.auth_user_id ?? randomUUID(), token_hash = randomBytes(16).toString('hex')
       if (!t.auth_user_id) await rpc(db, {}, 'link_auth_user', { p_id: t.id, p_auth: auth }, 'service_role')
       links.set(token_hash, auth)
+      return send(200, { token_hash, type: 'magiclink' })
+    }
+    if (path === '/functions/v1/passkey') {
+      const env = { rpc: jobs.rpc, secret: 'dev', origin: req.headers.origin }
+      if (body.action === 'start') return send(200, await challenge(env))
+      const u = await check(env, body), token_hash = randomBytes(16).toString('hex')
+      if (!u) return send(403, { message: 'הזיהוי לא פעיל יותר במכשיר הזה. היכנס עם השם והקוד האישי.', hint: 'DENIED' })
+      links.set(token_hash, (await db.query('select auth_user_id a from app.profiles where id = $1', [u.id])).rows[0].a)
       return send(200, { token_hash, type: 'magiclink' })
     }
     if (path === '/functions/v1/user-access') {

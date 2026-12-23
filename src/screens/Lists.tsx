@@ -4,6 +4,7 @@ import { signOut, useStore } from '../lib/store'
 import { GreetPick } from '../Greet'
 import { PushCard } from '../Push'
 import { CalendarCard } from '../Calendar'
+import { FaceCard } from '../Face'
 import { fmtDate, PRESETS, preset, today, type Preset } from '../lib/dates'
 import { canWeek, openWeek } from './Week'
 import { canControl } from './Control'
@@ -72,6 +73,6 @@ export function More() {
     {groups.filter(([, l]) => l.length).map(([t, l]) => <details key={t} name="more" className="card more-group"><summary><span className="grow">{t}<span className="sub">{l.map((x) => x[1]).join(', ')}</span></span></summary>
       {l.map(([to, x]) => <button key={to} className="row" onClick={() => go(to)}><b>{x}</b></button>)}</details>)}
     <details name="more" className="card more-group"><summary><span className="grow">החשבון שלי<span className="sub">{m.me.full_name}, {ROLES[m.me.role]}</span></span></summary>
-      <div className="more-in"><PushCard /><CalendarCard /><GreetPick /><button className="btn" onClick={() => go('sync')}>מצב סנכרון</button><button className="btn danger" onClick={out}>התנתקות</button></div></details>
+      <div className="more-in"><FaceCard /><PushCard /><CalendarCard /><GreetPick /><button className="btn" onClick={() => go('sync')}>מצב סנכרון</button><button className="btn danger" onClick={out}>התנתקות</button></div></details>
   </>
 }

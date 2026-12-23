@@ -22,6 +22,7 @@ npm run dev
 | `supabase/migrations` | טבלאות, הרשאות, יומן ביקורת וכל פעולות השרת |
 | `supabase/functions/user-access` | יצירת חשבון כניסה וקישור אישי חד-פעמי |
 | `supabase/functions/name-login` | כניסה עם שם פרטי וקוד אישי, למי שהמנהל סימן. בפעם הראשונה רק בקישור אישי מהמנהל. לקישורים של המנהלים עצמם: `select * from app.first_links();` בעורך ה-SQL |
+| `supabase/functions/passkey` | כניסה עם זיהוי פנים, אצבע או סיסמת המכשיר (WebAuthn). נשמר רק מפתח ציבורי |
 | `supabase/functions/jobs` | תזכורות לטלפון, סיכום שבועי במייל ומצגת. `core.ts` משותף לשרת הפיתוח ולבדיקות |
 | `supabase/functions/share` | פתיחת קישור חיצוני לקובץ (תוקף, סיסמה, ביטול) ושליחת קובץ במייל |
 | `supabase/cron.sql` | תזמון של `jobs` כל 5 דקות. רץ רק ב-Supabase, אחרי הפריסה |

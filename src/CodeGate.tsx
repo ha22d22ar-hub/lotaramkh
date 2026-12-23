@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { call, message } from './lib/api'
 import { sync } from './lib/store'
+import { freshCode } from './Face'
 import { Err, F } from './ui'
 
 const digits = (s: string) => s.replace(/\D/g, '').slice(0, 6)
@@ -11,7 +12,7 @@ export function CodeGate() {
     if (a.length < 6) return setErr('הקוד צריך להיות בן 6 ספרות.')
     if (a !== b) return setErr('שני הקודים לא זהים.')
     setBusy(true); setErr('')
-    try { await call('set_login_code', { p_code: a }); await sync() } catch (e) { setErr(message(e)); void sync() } finally { setBusy(false) }
+    try { await call('set_login_code', { p_code: a }); freshCode(a); await sync() } catch (e) { setErr(message(e)); void sync() } finally { setBusy(false) }
   }
   const box = (label: string, v: string, set: (s: string) => void, auto = false) => <F label={label}><input className="ltr" type="password" inputMode="numeric" autoComplete="new-password" autoFocus={auto} value={v} onChange={(e) => set(digits(e.target.value))} /></F>
   return <div className="gate"><h1>בחר קוד אישי</h1><p>הקוד שומר שאף אחד לא ייכנס בשם שלך. בפעם הבאה נכנסים עם השם הפרטי והקוד הזה. תצטרך אותו בכל כניסה ממכשיר חדש או אחרי התנתקות.</p>

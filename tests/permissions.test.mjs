@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import pptx from 'pptxgenjs'
 import { metrics } from '../src/lib/metrics.ts'
 import { sendWeek } from '../supabase/functions/jobs/core.ts'
+import { b64, check, start as challenge } from '../supabase/functions/passkey/core.ts'
 import { finish, startUrl, work } from '../supabase/functions/calendar/core.ts'
 import { addPhoto, claimsFor, createDb, dropFile, rpc, seed, seePhoto } from '../dev/db.mjs'
 
@@ -572,6 +573,28 @@ describe('כניסה עם שם פרטי', () => {
     for (let i = 0; i < 25; i++) await target('זר' + i, null, null, '10.0.0.1')
     expect((await target('נעולה', '739104', null, '10.0.0.1')).error).toMatch('מהחיבור הזה')
     expect((await target('נעולה', '739104', dev, '10.0.0.1')).id).toBe(id); expect((await target('נעולה', '739104', null, '10.0.0.2')).id).toBe(id)
+  })
+  test('זיהוי פנים או אצבע: רק חתימה נכונה, חד-פעמית, של מכשיר רשום', async () => {
+    const id = randomUUID(), auth = randomUUID(), a = claimsFor(auth), origin = 'https://x.example', env = { rpc: (f, x) => rpc(db, {}, f, x, 'service_role'), secret: 's', origin }, enc = new TextEncoder()
+    await saveUser('manager', id, 0, { full_name: 'פנים', role: 'soldier', name_login: true }); await rpc(db, {}, 'link_auth_user', { p_id: id, p_auth: auth }, 'service_role'); await rpc(db, a, 'start_session', { p_device: 'x' })
+    const add = (c, x) => rpc(db, c, 'passkey_add', { p_cred: 'cred-' + id, p_alg: -7, p_device: 'x', p_code: '739104', ...x })
+    const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), key = b64(new Uint8Array(await crypto.subtle.exportKey('spki', keys.publicKey)))
+    expect(await code(add(a, { p_key: key }))).toBe('NO_CODE'); await rpc(db, a, 'set_login_code', { p_code: '739104' })
+    expect((await add(a, { p_key: key, p_code: '000001' })).error).toMatch('שגוי'); expect(await add(a, { p_key: key })).toEqual({ ok: true }); expect(await code(add(U.soldier.claims, { p_key: key }))).toBe('INVALID')
+    const sha = async (b) => new Uint8Array(await crypto.subtle.digest('SHA-256', b)), der = (s) => { const n = (v) => { let x = [...v]; while (x.length > 1 && x[0] === 0) x.shift(); if (x[0] > 127) x = [0, ...x]; return [2, x.length, ...x] }, b = [...n(s.slice(0, 32)), ...n(s.slice(32))]; return new Uint8Array([48, b.length, ...b]) }
+    const sign = async (x = {}) => {
+      const ch = x.ch ?? (await challenge(env)).challenge, client = enc.encode(JSON.stringify({ type: 'webauthn.get', challenge: ch, origin: x.origin ?? origin })), au = new Uint8Array(37); au.set(await sha(enc.encode(x.host ?? 'x.example'))); au[32] = x.flags ?? 5
+      const data = new Uint8Array(69); data.set(au); data.set(await sha(client), 37)
+      return { challenge: ch, cred: x.cred ?? 'cred-' + id, client: b64(client), auth: b64(au), sig: b64(der(new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, x.key ?? keys.privateKey, data)))) }
+    }
+    for (let i = 0; i < 12; i++) expect((await check(env, await sign())).id).toBe(id) // גם מספרים שמתחילים באפס
+    const ok = await sign(); expect((await check(env, ok)).id).toBe(id); expect(await check(env, ok)).toBe(null)
+    const other = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])).privateKey, fake = (await challenge({ ...env, secret: 'z' })).challenge
+    for (const x of [{ origin: 'https://evil.example' }, { host: 'evil.example' }, { flags: 1 }, { key: other }, { cred: 'cred-no-such-device' }, { ch: fake }, { ch: '' }, { ch: 'AAAA' }]) expect(await check(env, await sign(x))).toBe(null)
+    expect(await check(env, await sign(), Date.now() + 4 * 6e4)).toBe(null)
+    for (const f of ['passkey_get', 'passkey_use']) expect(await code(rpc(db, a, f, { p_cred: 'cred-' + id, ...(f === 'passkey_use' && { p_challenge: 'x' }) }))).not.toBe('OK')
+    await rpc(db, U.soldier.claims, 'passkey_remove', { p_cred: 'cred-' + id }); expect((await check(env, await sign())).id).toBe(id)
+    await rpc(db, U.manager.claims, 'disconnect_user', { p_id: id }); expect(await check(env, await sign())).toBe(null)
   })
   test('שעון שהוזז בטלפון לא קובע מתי בוצעה משימה', async () => {
     const late = (u, r, patch, h) => rpc(db, U[u].claims, 'save_record', { p_id: r.id, p_base: r.version, p_patch: patch, p_op: randomUUID(), p_ops: [], p_client_at: new Date(Date.now() - h * 36e5).toISOString() }).then((x) => x.record)

@@ -605,6 +605,17 @@ try {
     const p = await login('0500000005'); await p.getByText('היום יש מסדר ציוד').waitFor(); await go(p, 'musters'); await p.getByText('המסך פתוח רק').waitFor(); await p.context().close()
   })
 
+  if (PART === 2) await step('זיהוי פנים או אצבע: הפעלה, נעילה וכניסה', async () => {
+    const p = await login('0500000005'), cdp = await p.context().newCDPSession(p); await cdp.send('WebAuthn.enable')
+    const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } })
+    await p.reload(); await p.getByRole('heading', { name: /^כניסה עם/ }).waitFor(); await shot(p, 'face-gate'); await p.getByRole('button', { name: 'הפעל', exact: true }).click(); await p.getByText('שלום').first().waitFor()
+    await p.evaluate(() => sessionStorage.removeItem('lotar-face-ok')); await p.reload(); await p.getByText('האפליקציה נעולה').waitFor(); await shot(p, 'face-lock')
+    await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false }); await p.getByRole('button', { name: /^פתח עם/ }).click(); await p.getByText('הזיהוי בוטל').waitFor()
+    await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: true }); await p.getByRole('button', { name: /^פתח עם/ }).click(); await p.locator('.sync').waitFor()
+    await p.evaluate(() => sessionStorage.removeItem('lotar-face-ok')); await p.reload(); await p.getByRole('button', { name: 'כניסה עם שם וקוד' }).click(); await p.getByLabel('שם פרטי').waitFor(); await shot(p, 'face-login')
+    await p.getByRole('button', { name: /^חייל, כניסה עם/ }).click(); await p.locator('.sync').waitFor(); await synced(p)
+    await go(p, 'more'); await p.getByText('החשבון שלי').click(); await p.getByText('פעילה במכשיר הזה').waitFor(); await shot(p, 'face-card'); await p.getByRole('button', { name: 'בטל במכשיר הזה' }).click(); await p.getByRole('button', { name: 'הפעל', exact: true }).waitFor(); await p.context().close()
+  })
   if (PART === 2) await step('אין גלישה לרוחב, בטלפון ובמחשב', async () => {
     const wide = await login('0500000001', { viewport: { width: 1280, height: 800 } })
     await shot(wide, 'desktop')
