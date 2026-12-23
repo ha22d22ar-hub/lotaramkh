@@ -13,7 +13,7 @@ export interface User extends Person {
   phone?: string; access_until: string | null; perms: string[]; version: number; name_login: boolean
   /** נכנס בשם פרטי ועוד לא בחר קוד אישי */
   greet?: 'king' | 'princess' | 'name' | null
-  needs_code?: boolean; has_code?: boolean
+  needs_code?: boolean; has_code?: boolean; invited_until?: string | null
   last_seen?: string | null; device?: string | null; open_sessions?: number
 }
 export interface Team { id: string; name: string; active: boolean; version: number }
@@ -32,7 +32,7 @@ export interface Notice { id: number; title: string; body: string; url: string; 
 /** אישור ביצוע של פעולה יומית */
 export interface Run { id: string; items: Record<string, { ok?: boolean; note?: string; photos?: Photo[] }>; note: string; fault: string; photos: Photo[] }
 /** שורה ביומן המשימה. נכתבת בשרת, עם שם ומועד. */
-export interface LogEntry { id: string; by?: string; name: string; at: string; text?: string; photos?: Photo[]; status?: string; due?: string; approved?: boolean; returned?: boolean }
+export interface LogEntry { id: string; by?: string; name: string; at: string; phone?: string; text?: string; photos?: Photo[]; status?: string; due?: string; approved?: boolean; returned?: boolean }
 export interface Material { name: string; qty: number | null; unit: string; item?: string }
 export interface ItemState { qty: number; repair: number; status?: string; min_qty?: number | null; holder?: string | null; store?: string | null; shelf?: string | null; cabinet?: string | null }
 export interface RecordData {
@@ -51,7 +51,7 @@ export interface RecordData {
   // פעולה חוזרת, והמשימה היומית שנפתחת ממנה
   days?: number[]; start?: string; rota?: string; roster?: Record<string, string>; fix_to?: string | null; routine?: string; missed?: boolean; faults?: number; done_by?: string; fault?: string; from?: string[]
   // משימה
-  due_time?: string | null; done_time?: string; whole_team?: boolean; need_photo?: boolean; checklist?: CheckItem[]; links?: string[]; files?: FileRef[]
+  due_time?: string | null; done_time?: string; done_phone?: string; whole_team?: boolean; need_photo?: boolean; checklist?: CheckItem[]; links?: string[]; files?: FileRef[]
   repeat?: string | null; repeated?: boolean; series?: string; repeat_day?: number; log?: LogEntry[]; acks?: Record<string, string>
 }
 export interface Rec {

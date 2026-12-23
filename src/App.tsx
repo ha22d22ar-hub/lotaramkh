@@ -64,15 +64,15 @@ export function App() {
   if (!configured) return <div className="gate"><h1>האפליקציה עוד לא חוברה לשרת</h1><p>חסרות כתובת השרת והמפתח. ההוראות נמצאות בקובץ README.</p></div>
   // קישור חיצוני למסמך נפתח גם למי שאין לו חשבון
   if (parts[0] === 's' && parts[1]) return <SharePage key={parts[1]} token={parts[1]} />
-  if (parts[0] === 'login' || s.phase === 'login') return <Login token={query.get('t')} type={query.get('k')} />
+  if (parts[0] === 'login' || s.phase === 'login') return <Login key={location.hash} token={query.get('t')} type={query.get('k')} invite={query.get('i')} />
   if (s.phase === 'locked') return <Locked />
+  if (s.phase === 'code') return <CodeGate />
   if (!s.meta) return (
     <div className="gate"><h1>טוען את הנתונים שלך…</h1>
       {!s.syncing && <><p>{s.syncError ?? 'בפעם הראשונה צריך חיבור לאינטרנט. נסה שוב כשתהיה קליטה.'}</p><button className="btn main" onClick={() => start(s.uid!)}>נסה שוב</button></>}
     </div>
   )
 
-  if (s.meta.me.needs_code && navigator.onLine) return <CodeGate name={s.meta.me.full_name.split(' ')[0]} />
   if (parts[0] !== 'print' && !pushAsked(s.uid!)) return <PushGate uid={s.uid!} done={() => asked((n) => n + 1)} />
   if (parts[0] !== 'print' && s.meta.calendar?.ready && s.meta.calendar.state === 'none' && navigator.onLine) return <CalendarGate />
 

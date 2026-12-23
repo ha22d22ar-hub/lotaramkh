@@ -119,7 +119,7 @@ createServer(async (req, res) => {
     if (path.startsWith('/rest/v1/rpc/') && token === 'service') return send(200, await rpc(db, {}, path.slice(13), body, 'service_role'))
     if (path.startsWith('/rest/v1/rpc/')) return send(200, await rpc(db, claims, path.slice(13), body))
     if (path === '/functions/v1/name-login') {
-      const t = await rpc(db, {}, 'name_target', { p_name: body.name, p_code: body.code ?? null }, 'service_role')
+      const t = await rpc(db, {}, 'name_target', { p_name: body.name ?? '', p_code: body.code ?? null, p_device: body.device ?? null, p_ip: '127.0.0.1', p_invite: body.invite ?? null }, 'service_role')
       if (t.error) return send(403, { message: t.error, hint: 'DENIED' })
       if (t.need_code) return send(200, t)
       const auth = t.auth_user_id ?? randomUUID(), token_hash = randomBytes(16).toString('hex')

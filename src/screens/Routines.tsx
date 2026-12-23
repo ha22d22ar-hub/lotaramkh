@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { addDays, clock, fmtDate, PRESETS, preset, today, weekStart, type Preset } from '../lib/dates'
+import { addDays, clock, fmtDate, fmtTime, PRESETS, preset, today, weekStart, type Preset } from '../lib/dates'
 import { exportSheets, date, num, text } from '../lib/inventory'
 import { diffPatch } from '../lib/merge'
 import { has, KINDS } from '../lib/model'
@@ -82,7 +82,7 @@ export function RunView({ r }: { r: Rec }) {
   return <><PendingNote id={r.id} />
     <div className="card pad"><div><h1>{r.title}</h1><p className="chips" style={{ marginTop: 8 }}>{x ? <Tag s={x.state} /> : <span className="tag">לא נדרש היום</span>}{!!d.faults && <span className="tag bad">{d.faults === 1 ? 'תקלה אחת' : `${d.faults} תקלות`}</span>}</p></div>
       {r.body && <p className="pre">{r.body}</p>}
-      <dl><dt>יום</dt><dd>{fmtDate(r.due_date)}</dd><dt>לבצע</dt><dd>{d.start} עד {d.due_time}</dd><dt>אחראי</dt><dd>{r.assignees.map(name).join(', ')}</dd>{r.status === 'done' && <><dt>ביצע</dt><dd>{name(d.done_by)}, בשעה {d.done_time}</dd></>}</dl></div>
+      <dl><dt>יום</dt><dd>{fmtDate(r.due_date)}</dd><dt>לבצע</dt><dd>{d.start} עד {d.due_time}</dd><dt>אחראי</dt><dd>{r.assignees.map(name).join(', ')}</dd>{r.status === 'done' && <><dt>ביצע</dt><dd>{name(d.done_by)}, {r.done_date !== r.due_date && fmtDate(r.done_date) + ' '}בשעה {d.done_time}{d.done_phone && <small className="late"> דווח באיחור. לפי הטלפון בוצע ב-{fmtTime(d.done_phone)}</small>}</dd></>}</dl></div>
     {open && (mine || boss) && <Work key={r.id} r={r} mine={mine} />}
     {r.status === 'done' && <>{items.length > 0 && <Section title="רשימת הבדיקה"><div className="card">{items.map((c) => <div key={c.id} className="row"><span className="grow"><b>{c.text}</b>{c.note && <span className="sub">{c.note}</span>}{!!c.photos?.length && <span className="photos">{c.photos.map((p) => <PhotoView key={p.id} rec={r.id} id={p.id} label="" />)}</span>}</span><span className={'tag ' + (c.ok ? 'done' : 'bad')}>{c.ok ? 'תקין' : 'תקול'}</span></div>)}</div></Section>}
       {d.log?.filter((l) => l.text || l.photos?.length).map((l) => <div key={l.id} className="card pad"><h2>הערות</h2>{l.text && <p className="pre">{l.text}</p>}{!!l.photos?.length && <div className="photos">{l.photos.map((p) => <PhotoView key={p.id} rec={r.id} id={p.id} label="" />)}</div>}</div>)}
@@ -107,10 +107,10 @@ function Work({ r, mine }: { r: Rec; mine: boolean }) {
   return <>
     {list.length > 0 && <Section title={`רשימת בדיקה (${list.length - left} מתוך ${list.length})`} action={left > 0 ? <button className="link" onClick={() => { const all = { ...live.current }; for (const c of list) if (all[c.id]?.ok === undefined) all[c.id] = { note: all[c.id]?.note ?? '', photos: all[c.id]?.photos ?? [], ok: true }; live.current = all; d.set({ items: all }); setErr('') }}>{left < list.length ? 'כל השאר תקין' : 'הכול תקין'}</button> : undefined}>
       <div className="card">{list.map((c) => { const x = v.items[c.id]; return <div key={c.id} className="run-item"><b>{c.text}</b><div className="ok-bad" role="group" aria-label={c.text}><button type="button" className="chip" aria-pressed={x?.ok === true} onClick={() => set(c.id, { ok: true })}>תקין</button><button type="button" className="chip fault" aria-pressed={x?.ok === false} onClick={() => set(c.id, { ok: false })}>תקול</button></div>
-        {x?.ok === false && <div className="sec more"><F label="מה התקלה?"><input value={x.note} maxLength={500} onChange={(e) => set(c.id, { note: e.target.value })} /></F><PhotoPicker rec={r.id} data={{ photos: x.photos }} onData={(p) => set(c.id, { photos: p.photos ?? [] })} label="תמונה של התקלה" max={4} /></div>}</div> })}</div></Section>}
+        {x?.ok === false && <div className="sec more"><F label="מה התקלה?"><input value={x.note} maxLength={500} onChange={(e) => set(c.id, { note: e.target.value })} /></F><PhotoPicker rec={r.id} data={{ photos: x.photos }} onData={(p) => set(c.id, { photos: p.photos ?? [] })} live={!!r.data.need_photo} label="תמונה של התקלה" max={4} /></div>}</div> })}</div></Section>}
     <div className="card pad"><F label="הערות"><textarea value={v.note} onChange={(e) => d.set({ note: e.target.value })} /></F>
       <Check label={list.length ? 'יש תקלה נוספת שלא ברשימה' : 'נמצאה תקלה'} checked={v.broken} onChange={(broken) => d.set({ broken })} />{v.broken && <F label="מה התקלה?" hint="תיפתח משימת טיפול נפרדת"><textarea value={v.fault} onChange={(e) => d.set({ fault: e.target.value })} /></F>}
-      <PhotoPicker rec={r.id} data={{ photos: v.photos }} onData={(p) => { d.set({ photos: p.photos ?? [] }); setErr('') }} label={r.data.need_photo ? 'תמונה (חובה)' : 'תמונה'} />
+      <PhotoPicker rec={r.id} data={{ photos: v.photos }} onData={(p) => { d.set({ photos: p.photos ?? [] }); setErr('') }} live={!!r.data.need_photo} label={r.data.need_photo ? 'תמונה (חובה)' : 'תמונה'} />
       {bad > 0 && <p className="sub">{bad === 1 ? 'תיפתח משימת טיפול לתקלה אחת.' : `ייפתחו משימות טיפול ל-${bad} תקלות.`}</p>}{!mine && <p className="sub">האחראי היום הוא מישהו אחר. האישור יירשם על שמך.</p>}
       <Err>{err}</Err><button className="btn main big" onClick={done}>ביצעתי</button></div></>
 }

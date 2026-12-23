@@ -32,7 +32,7 @@ export function TaskView({ r, ack }: { r: Rec; ack: boolean }) {
       <dl>
         <dt>יעד</dt><dd>{r.due_date ? `${fmtDate(r.due_date)} ${d.due_time ?? ''}` : 'לא נקבע'}</dd>
         {r.on_date && <><dt>התחלה</dt><dd>{fmtDate(r.on_date)}</dd></>}
-        {r.done_date && <><dt>בוצע</dt><dd>{fmtDate(r.done_date)} {d.done_time}</dd></>}
+        {r.done_date && <><dt>בוצע</dt><dd>{fmtDate(r.done_date)} {d.done_time}{d.done_phone && <small className="late"> דווח באיחור. לפי הטלפון בוצע ב-{fmtTime(d.done_phone)}</small>}</dd></>}
         <dt>מבצעים</dt><dd>{d.whole_team && <>{m.teams.find((t) => t.id === r.team_id)?.name ?? 'צוות שלם'}<br /></>}{r.assignees.map((a) => <span key={a} className="who">{name(a)}{d.acks?.[a] ? <small className="new"> ✓ אישר קבלה</small> : open && <small className="late"> עוד לא אישר</small>}</span>)}</dd>
         {d.repeat && <><dt>חוזרת</dt><dd>{REPEATS[d.repeat]}{d.repeated && ' (המופע הבא כבר נפתח)'}</dd></>}
         {r.approved_by && <><dt>אושר על ידי</dt><dd>{name(r.approved_by)}, {fmtTime(r.approved_at)}</dd></>}
@@ -79,7 +79,7 @@ function Work({ r, put, boss, left }: { r: Rec; put: (p: Patch, m: string) => Pr
   return <div className="card pad"><h2>{r.assignees.includes(m.me.id) ? 'עדכון הביצוע' : 'הערה למשימה'}</h2>
     <div className="btns">{NEXT.filter(([k]) => k !== r.status).map(([k, t]) => <button key={k} className="btn" onClick={() => send(k, 'עודכן: ' + KINDS.task.statuses[k])}>{t}</button>)}</div>
     <F label="מה בוצע?"><textarea value={v.text} onChange={(e) => d.set({ text: e.target.value })} /></F>
-    <PhotoPicker rec={r.id} data={{ photos: v.photos }} onData={(x) => { d.set({ photos: x.photos ?? [] }); setErr('') }} label={r.data.need_photo ? 'תמונות (חובה בסיום)' : 'תמונות'} />
+    <PhotoPicker rec={r.id} data={{ photos: v.photos }} onData={(x) => { d.set({ photos: x.photos ?? [] }); setErr('') }} live={!!r.data.need_photo && !boss} label={r.data.need_photo ? 'תמונות (חובה בסיום)' : 'תמונות'} />
     {left > 0 && <p className="sub">{left === 1 ? 'נשאר סעיף אחד לא מסומן.' : `נשארו ${left} סעיפים לא מסומנים.`}</p>}
     <Err>{err}</Err>
     <button className="btn main big" onClick={() => send('done', 'המשימה הושלמה')}>הושלמה</button>
@@ -88,6 +88,6 @@ function Work({ r, put, boss, left }: { r: Rec; put: (p: Patch, m: string) => Pr
 
 function Entry({ r, e }: { r: Rec; e: LogEntry }) {
   const what = [e.returned ? 'החזיר לתיקון' : e.approved ? 'אישר את הביצוע' : e.status ? KINDS.task.statuses[e.status] : '', e.due !== undefined && (e.due ? `המועד עודכן ל-${e.due.split(' ')[0].split('-').reverse().join('.')} ${e.due.split(' ')[1] ?? ''}` : 'המועד הוסר')].filter(Boolean).join(', ')
-  return <div className={'tl-e ' + (e.returned ? 'returned' : e.approved ? 'done' : e.status ?? '')}><b>{[what, e.text && !what && 'הערה', !what && !e.text && 'תמונה'].filter(Boolean).join('')}</b><span className="sub">{e.name}, {fmtTime(e.at)}</span>
+  return <div className={'tl-e ' + (e.returned ? 'returned' : e.approved ? 'done' : e.status ?? '')}><b>{[what, e.text && !what && 'הערה', !what && !e.text && 'תמונה'].filter(Boolean).join('')}</b><span className="sub">{e.name}, {fmtTime(e.at)}{e.phone && ` (בטלפון נרשם ${fmtTime(e.phone)})`}</span>
     {e.text && <p className="pre">{e.text}</p>}{!!e.photos?.length && <div className="photos">{e.photos.map((p) => <PhotoView key={p.id} rec={r.id} id={p.id} label="" />)}</div>}</div>
 }

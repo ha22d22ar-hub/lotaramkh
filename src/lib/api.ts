@@ -15,7 +15,7 @@ export class ApiError extends Error {
   constructor(message: string, public code: string) { super(message) }
 }
 export const OFFLINE = 'אין חיבור לאינטרנט כרגע. נסה שוב כשתהיה קליטה.'
-const known = ['AUTH', 'NO_PROFILE', 'DISABLED', 'EXPIRED', 'REVOKED', 'DENIED', 'INVALID', 'CONFLICT', 'GONE']
+const known = ['AUTH', 'NO_PROFILE', 'DISABLED', 'EXPIRED', 'REVOKED', 'NO_CODE', 'DENIED', 'INVALID', 'CONFLICT', 'GONE']
 
 /** שגיאות שמשמעותן שאין יותר גישה לאפליקציה במכשיר הזה */
 export const isLockout = (e: unknown) => e instanceof ApiError && ['NO_PROFILE', 'DISABLED', 'EXPIRED', 'REVOKED', 'AUTH'].includes(e.code)
@@ -70,8 +70,14 @@ export async function userAccess(profile_id: string, action: 'provision' | 'link
   throw new ApiError(body?.message ?? 'לא הצלחנו להכין את הכניסה למשתמש. בדוק שיש חיבור ונסה שוב.', body?.hint ?? 'NETWORK')
 }
 
-export async function nameLogin(name: string, code?: string) {
-  const { data, error } = await supabase.functions.invoke('name-login', { body: { name, code } })
+/** מזהה קבוע של הדפדפן הזה. מכשיר שכבר נכנס לא ננעל בגלל ניסיונות של אחרים. */
+function deviceId() {
+  let id = localStorage.getItem('lotar-device')
+  if (!id) localStorage.setItem('lotar-device', id = crypto.randomUUID())
+  return id
+}
+export async function nameLogin(who: { name: string; code?: string } | { invite: string }) {
+  const { data, error } = await supabase.functions.invoke('name-login', { body: { ...who, device: deviceId() } })
   if (!error) return data as { token_hash: string; type: 'magiclink'; need_code?: undefined } | { need_code: true }
   const body = await (error.context as Response | undefined)?.json?.().catch(() => null)
   throw new ApiError(body?.message ?? OFFLINE, body?.hint ?? 'NETWORK')

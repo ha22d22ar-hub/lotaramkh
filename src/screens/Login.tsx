@@ -6,7 +6,7 @@ import { Err, F } from '../ui'
 
 const e164 = (p: string) => { const d = p.replace(/\D/g, ''); return '+' + (d.startsWith('00') ? d.slice(2) : d.startsWith('0') ? '972' + d.slice(1) : d) }
 
-export function Login({ token, type }: { token: string | null; type: string | null }) {
+export function Login({ token, type, invite }: { token: string | null; type: string | null; invite: string | null }) {
   const [who, setWho] = useState(''), [code, setCode] = useState(''), [sent, setSent] = useState(false), [ask, setAsk] = useState(false)
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const id = who.includes('@') ? { email: who.trim() } : { phone: e164(who) }
@@ -23,6 +23,13 @@ export function Login({ token, type }: { token: string | null; type: string | nu
   }
   const enter = async (uid: string) => { go('', true); await start(uid) }
   const byLink = () => run(async () => {
+    if (invite) {
+      const t = await nameLogin({ invite })
+      if (t.need_code) return go('login', true)
+      const { data, error } = await supabase.auth.verifyOtp(t)
+      check(error, 'הכניסה נכשלה. נסה שוב.')
+      return enter(data.user!.id)
+    }
     const { data, error } = await supabase.auth.verifyOtp({ token_hash: token!, type: (type ?? 'magiclink') as 'magiclink' })
     check(error, 'הקישור כבר נוצל או שפג תוקפו. בקש מהמנהל קישור חדש, או היכנס עם קוד לטלפון.')
     await enter(data.user!.id)
@@ -30,7 +37,7 @@ export function Login({ token, type }: { token: string | null; type: string | nu
   const byName = !!who.trim() && !/[\d@]/.test(who)
   const send = (e: FormEvent) => { e.preventDefault(); void run(async () => {
     if (byName) {
-      const t = await nameLogin(who.trim(), ask ? code : undefined)
+      const t = await nameLogin({ name: who.trim(), ...(ask && { code }) })
       if (t.need_code) return setAsk(true)
       const { data, error } = await supabase.auth.verifyOtp(t)
       check(error, 'הכניסה נכשלה. נסה שוב.')
@@ -50,10 +57,10 @@ export function Login({ token, type }: { token: string | null; type: string | nu
     <div className="gate">
       <img className="logo" src="./icon.svg" alt="" />
       <h1>ניהול המחלקה</h1>
-      {token ? <>
-        <p>קיבלת קישור כניסה אישי. לחץ כדי להתחבר במכשיר הזה.</p><Err>{err}</Err>
+      {token || invite ? <>
+        <p>קיבלת קישור כניסה אישי. לחץ כדי להתחבר במכשיר הזה.{invite && ' אחרי הכניסה תבחר קוד אישי.'}</p><Err>{err}</Err>
         <button className="btn main big" disabled={busy} onClick={byLink}>{busy ? 'מתחבר…' : 'כניסה'}</button>
-        <button className="link" onClick={() => go('login', true)}>כניסה עם קוד לטלפון</button>
+        <button className="link" onClick={() => go('login', true)}>{invite ? 'כבר בחרתי קוד, כניסה עם שם' : 'כניסה עם קוד לטלפון'}</button>
       </> : !sent ? (
         <form className="sec" style={{ gap: 16 }} onSubmit={send}>
           <F label="שם פרטי" hint="אפשר גם טלפון או מייל"><input value={who} onChange={(e) => setWho(e.target.value)} autoComplete="username" inputMode="text" required autoFocus readOnly={ask} /></F>

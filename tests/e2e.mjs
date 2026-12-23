@@ -3,7 +3,8 @@
 import { createRequire } from 'node:module'
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 let pw
 try { pw = createRequire(import.meta.url)('playwright') } catch { console.error('חסר Playwright: npm i -D playwright'); process.exit(1) }
@@ -364,7 +365,10 @@ try {
     const p = await login(null)
     await p.getByLabel('שם פרטי').fill('אלמוני'); await p.getByRole('button', { name: 'כניסה' }).click()
     await p.getByText('השם לא מוכר').waitFor()
-    await p.getByLabel('שם פרטי').fill('דוגמה'); await p.getByRole('button', { name: 'כניסה' }).click()
+    await p.getByLabel('שם פרטי').fill('דוגמה'); await p.getByRole('button', { name: 'כניסה' }).click(); await p.getByText('בכניסה הראשונה נכנסים בקישור אישי').waitFor()
+    await go(boss, 'users'); await boss.getByText('עוד לא בחרו קוד (1)').waitFor(); await shot(boss, 'waiting')
+    await boss.evaluate(() => { navigator.share = async (x) => { window.sent = x.text } }); await boss.getByRole('button', { name: 'הכן קישור' }).click(); await boss.getByRole('button', { name: 'שלח', exact: true }).click()
+    const link = (await boss.evaluate(() => window.sent)).split('\n').at(-1); await p.goto('about:blank'); await p.goto(link); await p.getByText('תבחר קוד אישי').waitFor(); await shot(p, 'invite'); await p.getByRole('button', { name: 'כניסה', exact: true }).click()
     await p.getByRole('heading', { name: 'בחר קוד אישי' }).waitFor(); await p.getByLabel('קוד בן 6 ספרות').fill('482913'); await p.getByLabel('אותו קוד שוב').fill('482914'); await p.getByRole('button', { name: 'שמור קוד' }).click(); await p.getByText('לא זהים').waitFor(); await shot(p, 'code-set')
     await p.getByLabel('אותו קוד שוב').fill('482913'); await p.getByRole('button', { name: 'שמור קוד' }).click()
     await p.getByRole('button', { name: 'המשך בלי עדכונים הפעם' }).click(); await p.getByText('שלום דוגמה').waitFor(); await p.context().close()
@@ -399,7 +403,8 @@ try {
     await soldier.getByLabel('לנקות').click(); await soldier.locator('input[type=checkbox]:checked').waitFor()
     await soldier.getByRole('button', { name: 'התחלתי' }).click(); await soldier.locator('.tag.in_progress').waitFor()
     await soldier.getByRole('button', { name: 'הושלמה', exact: true }).click(); await soldier.getByText('חסרה תמונת סיום').waitFor()
-    await soldier.getByLabel('מה בוצע?').fill('הגשר נצבע'); await soldier.getByLabel('צלם תמונה').setInputFiles(pic); await soldier.locator('.photos img').waitFor()
+    await soldier.getByLabel('מה בוצע?').fill('הגשר נצבע'); const old = `${tmpdir()}/old-${process.pid}.jpg`; writeFileSync(old, jpg); utimesSync(old, 1e9, 1e9); assert.equal(await soldier.getByLabel('צלם תמונה').getAttribute('capture'), 'environment'); await soldier.getByLabel('צלם תמונה').setInputFiles(old); await soldier.getByText('זו תמונה ישנה').waitFor()
+    await soldier.getByLabel('צלם תמונה').setInputFiles(pic); await soldier.locator('.photos img').waitFor()
     await shot(soldier, 'task-work')
     await soldier.getByRole('button', { name: 'הושלמה', exact: true }).click(); await soldier.locator('.tag.done').waitFor(); await synced(soldier)
     await soldier.locator('.tl-e').nth(3).waitFor(); await shot(soldier, 'task-done')

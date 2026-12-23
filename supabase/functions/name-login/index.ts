@@ -1,4 +1,4 @@
-// כניסה עם שם פרטי, למי שהמנהל סימן, ועם קוד אישי אחרי שנבחר. השם והקוד נבדקים במסד (name_target), כולל הגבלת ניסיונות.
+// כניסה עם שם פרטי וקוד אישי, או בקישור אישי בפעם הראשונה. הכול נבדק במסד (name_target), כולל הגבלת ניסיונות לפי מכשיר וחיבור.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
@@ -8,8 +8,9 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
-    const { name, code } = await req.json()
-    const { data: t, error } = await admin.rpc('name_target', { p_name: String(name ?? '').slice(0, 60), p_code: code == null ? null : String(code).slice(0, 20) })
+    const { name, code, invite, device } = await req.json(), cut = (x: unknown, n: number) => x == null ? null : String(x).slice(0, n)
+    const ip = req.headers.get('cf-connecting-ip') ?? req.headers.get('x-forwarded-for')?.split(',')[0].trim() ?? ''
+    const { data: t, error } = await admin.rpc('name_target', { p_name: String(name ?? '').slice(0, 60), p_code: cut(code, 20), p_device: cut(device, 80), p_ip: ip, p_invite: cut(invite, 80) })
     if (error) throw error
     if (t.error) return reply(403, { message: t.error, hint: 'DENIED' })
     if (t.need_code) return reply(200, { need_code: true })

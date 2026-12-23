@@ -518,11 +518,11 @@ describe('משתמשים', () => {
 })
 
 describe('כניסה עם שם פרטי', () => {
-  const target = (n, c = null) => rpc(db, {}, 'name_target', { p_name: n, p_code: c }, 'service_role')
+  const target = (n, c = null, d = null, ip = null) => rpc(db, {}, 'name_target', { p_name: n, p_code: c, p_device: d, p_ip: ip }, 'service_role'), byLink = (i, d = null) => rpc(db, {}, 'name_target', { p_name: '', p_invite: i, p_device: d }, 'service_role'), invite = (u, id) => rpc(db, U[u].claims, 'make_invite', { p_id: id })
   test('רק מי שסומן, ורק בשם הפרטי', async () => {
     const id = randomUUID()
     await saveUser('manager', id, 0, { full_name: 'בדיקה כהן', role: 'soldier', name_login: true })
-    expect((await target(' בדיקה ')).id).toBe(id)
+    expect((await target(' בדיקה ')).error).toMatch('קישור אישי'); expect((await byLink(await invite('manager', id))).id).toBe(id)
     for (const n of ['כהן', 'בדיקה כהן', '', '%', 'מנהל', 'חייל']) expect((await target(n)).error).toMatch('לא מוכר')
     expect(await code(saveUser('manager', randomUUID(), 0, { full_name: 'בדיקה לוי', role: 'soldier', name_login: true }))).toBe('INVALID')
     expect(await code(saveUser('manager', randomUUID(), 0, { full_name: 'בלי טלפון', role: 'soldier' }))).toBe('INVALID')
@@ -533,15 +533,56 @@ describe('כניסה עם שם פרטי', () => {
     const id = randomUUID(), auth = randomUUID(), a = claimsFor(auth), b = claimsFor(auth), set = (c, x) => rpc(db, c, 'set_login_code', { p_code: x }), me = async (c) => (await rpc(db, c, 'sync_pull', { p_cursor: 0, p_meta: '' })).meta.me
     await saveUser('manager', id, 0, { full_name: 'קודן', role: 'soldier', name_login: true }); await rpc(db, {}, 'link_auth_user', { p_id: id, p_auth: auth }, 'service_role')
     for (const c of [a, b]) await rpc(db, c, 'start_session', { p_device: 'x' })
-    expect((await me(a)).needs_code).toBe(true); expect((await pull('soldier')).meta.me.needs_code).toBe(false)
+    // בלי קוד השרת לא מוסר ולא מקבל כלום
+    for (const [f, x] of [['sync_pull', { p_cursor: 0, p_meta: '' }], ['visible_index', {}], ['list_messages', { p_before: null }], ['list_signouts', {}], ['save_record', { p_id: randomUUID(), p_base: 0, p_patch: { kind: 'doc', title: 'x' }, p_op: randomUUID(), p_ops: [], p_client_at: null }]]) expect(await code(rpc(db, a, f, x))).toBe('NO_CODE')
+    expect((await pull('soldier')).meta.me.needs_code).toBe(false)
     for (const x of ['12345', 'abcdef', '111111', '123456', null]) expect(await code(set(a, x))).toBe('INVALID')
     await set(a, '482913'); expect((await me(a)).needs_code).toBe(false); expect(await code(me(b))).toBe('REVOKED'); expect(await code(set(a, '777123'))).toBe('INVALID')
     expect(await target('קודן')).toEqual({ need_code: true }); expect((await target('קודן', '000001')).error).toMatch('שגוי'); expect((await target('קודן', '482913')).id).toBe(id)
+    const mine = 'המכשיר שלי ' + randomUUID(); expect((await target('קודן', '482913', mine)).id).toBe(id)
     for (let i = 0; i < 5; i++) await target('קודן', '000001')
-    expect((await target('קודן', '482913')).error).toMatch('יותר מדי')
+    expect((await target('קודן', '482913')).error).toMatch('יותר מדי'); expect((await target('קודן', '482913', randomUUID())).error).toMatch('יותר מדי')
+    expect((await target('קודן', '482913', mine)).id).toBe(id) // המכשיר המוכר לא ננעל בגלל אחרים
+    for (let i = 0; i < 5; i++) await target('קודן', '000001', mine)
+    expect((await target('קודן', '482913', mine)).error).toMatch('יותר מדי')
     for (const u of ['soldier', 'lead']) expect(await code(rpc(db, U[u].claims, 'reset_login_code', { p_id: id }))).toBe('DENIED')
     expect(JSON.stringify((await audit('manager', { p_q: 'קודן' })))).not.toContain('$2')
-    await rpc(db, U.manager.claims, 'reset_login_code', { p_id: id }); expect(await code(me(a))).toBe('REVOKED'); expect((await target('קודן')).id).toBe(id)
+    await rpc(db, U.manager.claims, 'reset_login_code', { p_id: id }); expect(await code(me(a))).toBe('REVOKED'); expect((await target('קודן')).error).toMatch('קישור אישי')
+  })
+  test('קישור אישי: רק ממי שמותר לו, מוחלף, פג ונמחק אחרי בחירת קוד', async () => {
+    const id = randomUUID(), auth = randomUUID(), a = claimsFor(auth)
+    await saveUser('manager', id, 0, { full_name: 'קישורית', role: 'manager', name_login: true }); await rpc(db, {}, 'link_auth_user', { p_id: id, p_auth: auth }, 'service_role')
+    for (const u of ['soldier', 'lead', 'deputy']) expect(await code(invite(u, id))).toBe('DENIED')
+    expect(await code(invite('manager', U.soldier.id))).toBe('INVALID')
+    const x = await invite('manager', id), y = await invite('manager', id)
+    expect((await byLink(x)).error).toMatch('כבר נוצל'); expect((await byLink(y)).id).toBe(id); expect((await byLink('')).error).toMatch('כבר נוצל')
+    expect(JSON.stringify((await db.query('select * from app.invites')).rows)).not.toContain(y)
+    await db.query(`update app.invites set until = now() - interval '1 minute'`); expect((await byLink(y)).error).toMatch('פג')
+    const z = (await db.query('select * from app.first_links()')).rows; expect(z.map((r) => r.name)).toEqual(['קישורית'])
+    const tok = z[0].link.split('?i=')[1]; expect((await byLink(tok)).id).toBe(id)
+    for (const c of [U.manager.claims, a]) expect(await code(rpc(db, c, 'name_target', { p_name: 'קישורית' }))).not.toBe('OK')
+    await rpc(db, a, 'start_session', { p_device: 'x' }); await rpc(db, a, 'set_login_code', { p_code: '739104' })
+    expect((await byLink(tok)).error).toMatch('כבר נוצל'); expect(await code(invite('manager', id))).toBe('INVALID')
+    expect((await db.query('select * from app.first_links()')).rows).toEqual([])
+  })
+  test('ניסיונות מחיבור אחד לא נועלים את השאר', async () => {
+    const id = randomUUID(), auth = randomUUID(), a = claimsFor(auth), dev = randomUUID()
+    await saveUser('manager', id, 0, { full_name: 'נעולה', role: 'soldier', name_login: true }); await rpc(db, {}, 'link_auth_user', { p_id: id, p_auth: auth }, 'service_role')
+    await byLink(await invite('manager', id), dev); await rpc(db, a, 'start_session', { p_device: 'x' }); await rpc(db, a, 'set_login_code', { p_code: '739104' })
+    for (let i = 0; i < 25; i++) await target('זר' + i, null, null, '10.0.0.1')
+    expect((await target('נעולה', '739104', null, '10.0.0.1')).error).toMatch('מהחיבור הזה')
+    expect((await target('נעולה', '739104', dev, '10.0.0.1')).id).toBe(id); expect((await target('נעולה', '739104', null, '10.0.0.2')).id).toBe(id)
+  })
+  test('שעון שהוזז בטלפון לא קובע מתי בוצעה משימה', async () => {
+    const late = (u, r, patch, h) => rpc(db, U[u].claims, 'save_record', { p_id: r.id, p_base: r.version, p_patch: patch, p_op: randomUUID(), p_ops: [], p_client_at: new Date(Date.now() - h * 36e5).toISOString() }).then((x) => x.record)
+    const make = async () => { const t = await create('manager', { kind: 'task', title: 'שעון', assignees: [U.soldier.id], due_date: s.day(-1) }); await db.query(`alter table app.records disable trigger user`); await db.query(`update app.records set created_at = now() - interval '3 days' where id = $1`, [t.id]); await db.query(`alter table app.records enable trigger user`); return t }
+    let r = await late('soldier', await make(), { status: 'done', done_date: s.day(-2) }, 48)
+    expect(r.done_date).toBe(s.today); expect(Date.now() - Date.parse(r.data.done_phone)).toBeGreaterThan(47 * 36e5)
+    const e = r.data.log.at(-1); expect(Date.now() - Date.parse(e.at)).toBeLessThan(6e4); expect(e.phone).toBeTruthy(); expect(Date.now() - Date.parse(r.data.acks[U.soldier.id])).toBeLessThan(6e4)
+    // גם אחר כך אי אפשר לשנות את המועד או להסתיר את הסימון
+    const back = (await save('soldier', r.id, r.version, { done_date: s.day(-2), data: { done_phone: null, result: 'x' } })).record
+    expect(back.done_date).toBe(s.today); expect(back.data.done_phone).toBe(r.data.done_phone)
+    r = await late('soldier', await make(), { status: 'done' }, 0.1); expect(r.data.done_phone).toBeUndefined(); expect(r.data.log.at(-1).phone).toBeUndefined()
   })
   test('כל אחד בוחר איך לפנות אליו', async () => {
     const set = (g) => rpc(db, U.soldier.claims, 'set_greet', { p_greet: g })
@@ -697,6 +738,15 @@ describe('פעולות יומיות', () => {
     await tick('00:01'); await tick('00:02')
     const go = (await inbox('soldier')).filter((x) => x.url === 'r/' + t.id)
     expect(go.length).toBe(1); expect(go[0].title).toBe('הגיע הזמן: בדיקת מצלמות')
+  })
+  test('אישור ביצוע נרשם לפי שעון השרת, והשעה שבטלפון רק מצוינת', async () => {
+    const x = await create('manager', def({ title: 'בדיקת שעון' })), t = await today(x.id)
+    await db.query('alter table app.records disable trigger user'); await db.query(`update app.records set created_at = now() - interval '5 hours' where id = $1`, [t.id]); await db.query('alter table app.records enable trigger user')
+    const r = (await rpc(db, U.soldier.claims, 'save_record', { p_id: t.id, p_base: t.version, p_patch: { run: { id: randomUUID(), items: Object.fromEntries(ITEM.map((i) => [i, { ok: true }])) } }, p_op: randomUUID(), p_ops: [], p_client_at: new Date(Date.now() - 36e5).toISOString() })).record
+    const now = (await db.query(`select to_char(now() at time zone 'Asia/Jerusalem', 'HH24:MI') t`)).rows[0].t
+    expect([r.status, r.done_date, r.data.done_time]).toEqual(['done', s.today, now]); expect(Date.now() - Date.parse(r.data.done_phone)).toBeGreaterThan(35e5)
+    expect((await inbox('manager')).find((n) => n.url === 'r/' + t.id && n.title.startsWith('בוצע')).body).toContain('לפי הטלפון בוצע ב-')
+    await save('manager', x.id, (await db.query('select version v from app.records where id = $1', [x.id])).rows[0].v, { deleted: true })
   })
   test('אישור ביצוע: מודיע למנהל מיד, ותקלה פותחת משימת טיפול נפרדת פעם אחת', async () => {
     const t = await today(R.id)
@@ -854,7 +904,7 @@ describe('הודעות מנהלים', () => {
     expect((await pop('soldier')).filter((x) => x.id === id)).toMatchObject([{ body: 'מסדר בשמונה', from: 'מנהל לדוגמה' }])
     expect(await pop('reservist')).toEqual([]); expect(await pop('manager')).toEqual([])
     expect((await inbox('soldier')).some((x) => x.url === 'messages' && !x.body.includes('מסדר'))).toBe(true)
-    await act('soldier', 'ack_message', id, { p_at: '2020-01-01T00:00:00Z' }) // שעון שגוי במכשיר
+    await act('soldier', 'ack_message', id, { p_at: new Date(Date.now() - 6e3).toISOString() }) // נרשם לפי שעון השרת
     expect(await pop('soldier')).toEqual([])
     const m = (await list('manager')).find((x) => x.id === id), who = m.people.find((x) => x.name === 'חייל א׳')
     expect(who.acked_at >= m.at).toBe(true); expect(m.people.find((x) => x.name === 'חייל ב׳').acked_at).toBe(null)

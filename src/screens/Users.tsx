@@ -14,11 +14,28 @@ function useUsers() {
   return { users, err, load }
 }
 
+const inviteLink = async (id: string) => `${location.origin}${location.pathname}#/login?i=${await call<string>('make_invite', { p_id: id })}`
+const linkText = (u: User, link: string, once: string) => `שלום ${u.full_name}, זה קישור הכניסה האישי שלך לאפליקציית המחלקה. ${once} אל תעביר אותו הלאה:\n${link}`
+const sendText = (text: string) => navigator.share ? navigator.share({ text }).catch(() => {}) : navigator.clipboard.writeText(text).then(() => toast('הקישור הועתק'), () => toast('ההעתקה נכשלה. סמן את הקישור והעתק ידנית.'))
+const FIRST = 'הוא תקף לשבוע, ובכניסה תבחר קוד.'
+
+/** מי שעוד לא בחר קוד לא יכול להיכנס בלי קישור אישי */
+function Waiting({ users, reload }: { users: User[]; reload: () => void }) {
+  const [links, setLinks] = useState<Record<string, string>>({}), [busy, setBusy] = useState(''), [err, setErr] = useState('')
+  const make = async (u: User) => { setBusy(u.id); setErr(''); try { const l = await inviteLink(u.id); setLinks((x) => ({ ...x, [u.id]: l })); reload() } catch (e) { setErr(message(e)) } finally { setBusy('') } }
+  if (!users.length) return null
+  return <details className="card pad" open><summary><b>עוד לא בחרו קוד ({users.length})</b></summary>
+    <p className="sub">בכניסה הראשונה צריך קישור אישי. הכן קישור לכל אחד ושלח אותו רק אליו.</p><Err>{err}</Err>
+    {users.map((u) => <div key={u.id} className="row"><span className="grow"><b>{u.full_name}</b><span className="sub">{links[u.id] ? 'הקישור מוכן' : u.invited_until ? `יש קישור בתוקף עד ${fmtTime(u.invited_until)}` : 'אין קישור'}</span></span>
+      {links[u.id] ? <button className="btn main" onClick={() => sendText(linkText(u, links[u.id], FIRST))}>שלח</button> : <button className="btn" disabled={!!busy} onClick={() => make(u)}>{u.invited_until ? 'קישור חדש' : 'הכן קישור'}</button>}</div>)}</details>
+}
+
 export function Users() {
-  const { users, err } = useUsers(), m = useMeta(), [q, setQ] = useState(''), [role, setRole] = useState('')
+  const { users, err, load } = useUsers(), m = useMeta(), [q, setQ] = useState(''), [role, setRole] = useState('')
   const found = users?.filter((u) => (!role || u.role === role) && [u.full_name, u.phone, u.phone?.replace('+972', '0'), u.email].join(' ').includes(q.trim()))
   return <>
     <button className="btn main big" onClick={() => go('users/new')}>הוספת משתמש</button>
+    {users && <Waiting reload={load} users={users.filter((u) => u.active && u.name_login && !u.has_code && !(u.access_until && u.access_until < today()) && (m.me.role === 'manager' || !['manager', 'deputy'].includes(u.role)))} />}
     <input type="search" aria-label="חיפוש משתמש" placeholder="חיפוש לפי שם, טלפון או מייל" value={q} onChange={(e) => setQ(e.target.value)} />
     <Pick label="תפקיד" value={role} onChange={setRole} empty="כל התפקידים" options={Object.entries(ROLES)} />
     <Err>{err}</Err>
@@ -87,12 +104,13 @@ function Form({ user }: { user?: User }) {
 function Access({ user: u, reload }: { user: User; reload: () => void }) {
   const [link, setLink] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const run = async (f: () => Promise<unknown>) => { setBusy(true); setErr(''); try { await f(); reload() } catch (e) { setErr(message(e)) } finally { setBusy(false) } }
+  const first = u.name_login && !u.has_code
   const make = () => run(async () => {
+    if (first) return setLink(await inviteLink(u.id))
     const { token_hash, type } = await userAccess(u.id, 'link')
     setLink(`${location.origin}${location.pathname}#/login?t=${token_hash}&k=${type}`)
   })
-  const text = `שלום ${u.full_name}, זה קישור הכניסה האישי שלך לאפליקציית המחלקה. הוא חד-פעמי, אל תעביר אותו הלאה:\n${link}`
-  const share = () => navigator.share ? navigator.share({ text }).catch(() => {}) : navigator.clipboard.writeText(text).then(() => toast('הקישור הועתק'), () => toast('ההעתקה נכשלה. סמן את הקישור והעתק ידנית.'))
+  const share = () => sendText(linkText(u, link, first ? FIRST : 'הוא חד-פעמי.'))
   return <div className="card pad">
     <h2>כניסה ומכשירים</h2>
     <p className="sub">{u.last_seen ? `נכנס לאחרונה ${fmtTime(u.last_seen)} מ-${u.device}. מחובר ב-${u.open_sessions} מכשירים.` : 'עוד לא נכנס לאפליקציה.'}</p>
@@ -101,7 +119,7 @@ function Access({ user: u, reload }: { user: User; reload: () => void }) {
     <div className="btns">
       {u.active && <button className="btn" disabled={busy} onClick={make}>קישור כניסה</button>}
       {!!u.open_sessions && <button className="btn" disabled={busy} onClick={() => confirm(`לנתק את ${u.full_name} מכל המכשירים?`) && run(() => call('disconnect_user', { p_id: u.id }))}>נתק מכל המכשירים</button>}
-      {u.has_code && <button className="btn" disabled={busy} onClick={() => confirm(`לאפס את הקוד של ${u.full_name}? כל המכשירים שלו ינותקו, ובכניסה הבאה הוא יבחר קוד חדש.`) && run(() => call('reset_login_code', { p_id: u.id }).then(() => toast('הקוד אופס')))}>אפס קוד כניסה</button>}
+      {u.has_code && <button className="btn" disabled={busy} onClick={() => confirm(`לאפס את הקוד של ${u.full_name}? כל המכשירים שלו ינותקו, וכדי להיכנס שוב הוא יצטרך קישור אישי ממך.`) && run(() => call('reset_login_code', { p_id: u.id }).then(() => toast('הקוד אופס. עכשיו שלח קישור כניסה.')))}>אפס קוד כניסה</button>}
       <button className={'btn' + (u.active ? ' danger' : '')} disabled={busy} onClick={() => (!u.active || confirm(`להשבית את ${u.full_name}? הכניסה תיחסם מיד. כל התיעודים יישמרו עם השם.`))
         && run(() => call('save_user', { p_id: u.id, p_base: u.version, p_patch: { active: !u.active } }))}>{u.active ? 'השבת משתמש' : 'הפעל מחדש'}</button>
     </div>

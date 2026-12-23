@@ -6,7 +6,7 @@ import { applyPatch, conflictFields, extras, mergePatch, OPS, unflatten } from '
 import type { Meta, Patch, Pending, Rec } from './types'
 
 export interface State {
-  phase: 'loading' | 'login' | 'locked' | 'ready'
+  phase: 'loading' | 'login' | 'locked' | 'code' | 'ready'
   lockReason?: string
   uid?: string
   meta?: Meta
@@ -275,6 +275,8 @@ async function run() {
   } catch (e) {
     if (state.uid !== uid) return
     if (isLockout(e)) return void (await lock(message(e), !(e instanceof ApiError && e.code === 'AUTH')))
+    // השרת לא מוסר נתונים עד שנבחר קוד אישי
+    if (e instanceof ApiError && e.code === 'NO_CODE') return set({ phase: 'code', online: true, syncing: false, syncError: undefined })
     const offline = e instanceof ApiError && e.code === 'NETWORK'
     if (!offline) console.error(e)
     set({ syncing: false, online: !offline, syncError: offline ? undefined : message(e) })
@@ -297,7 +299,7 @@ async function push() {
       }
       else saved = r.record
     } catch (e) {
-      if (!(e instanceof ApiError) || e.code === 'NETWORK' || isLockout(e)) throw e
+      if (!(e instanceof ApiError) || ['NETWORK', 'NO_CODE'].includes(e.code) || isLockout(e)) throw e
       next = { state: 'error', error: e.message }
     }
     const newer = (await db!.get('pending', p.id)) as Pending | undefined
