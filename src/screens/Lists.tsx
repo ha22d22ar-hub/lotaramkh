@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { canCreate, has, isLate, isOpen, KIND_LIST, KINDS, activityDate, matches, roleName, canMessage, REPORT_HINTS, REPORT_TYPES, REPORTS, type NewReport } from '../lib/model'
+import { canCreate, has, isLate, isOpen, KIND_LIST, KINDS, activityDate, matches, roleName, REPORT_HINTS, REPORT_TYPES, REPORTS, type NewReport } from '../lib/model'
 import { signOut, useStore } from '../lib/store'
 import { GreetPick } from '../Greet'
 import { PushCard } from '../Push'
@@ -47,7 +47,6 @@ export function Add() {
   const items: [string, string, string][] = KIND_LIST.filter((k) => canCreate(m, k)).flatMap((k): [string, string, string][] =>
     k === 'report' ? (Object.keys(REPORTS) as NewReport[]).map((t) => ['new/report?type=' + t, REPORTS[t], REPORT_HINTS[t]])
       : [['new/' + k, KINDS[k].one, { task: 'משהו שצריך לבצע', doc: 'משהו שכבר בוצע', textile: 'עבודה של מחלקת טקסטיל, עם כמות ותמונה', meeting: 'פגישה שתהיה או שהייתה', inventory: 'ציוד או חומר, עם תמונה וכמות', move: '', file: 'מצגת, מסמך, תמונה, סרטון או קישור', routine: 'פעולה שנפתחת לבד בכל יום, עם אחראי ורשימת בדיקה' }[k]!]])
-  if (canMessage(m)) items.push(['messages/new', 'הודעה לחיילים', 'קופצת על המסך של כל אחד עד שהוא מאשר שקרא'])
   return <div className="card">{items.map(([to, t, s]) => <button key={to} className="row" onClick={() => go(to)}><span className="grow"><b>{t}</b><span className="sub">{s}</span></span></button>)}</div>
 }
 
