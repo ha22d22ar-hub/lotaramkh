@@ -986,6 +986,16 @@ describe('מסדר ניקיון', () => {
   })
 })
 
+test('דוח 1: כל שבת ב-19:30, פעם אחת לכל משתמש פעיל', async () => {
+  const n = async () => Number((await db.query(`select count(*) c from app.notices where key like 'doh1:%'`)).rows[0].c), tick = (t) => db.query('select app.tick($1::timestamp)', [t]), all = Number((await db.query(`select count(*) c from app.profiles where active and coalesce(access_until >= '2026-12-26', true)`)).rows[0].c)
+  await db.query('begin')
+  try {
+    await tick('2026-12-25 19:30'); await tick('2026-12-26 19:25'); await tick('2026-12-27 19:30'); expect(await n()).toBe(0)
+    await tick('2026-12-26 19:30'); await tick('2026-12-26 19:35'); expect(all).toBeGreaterThan(4); expect(await n()).toBe(all)
+    await tick('2027-01-02 19:30'); expect(await n()).toBeGreaterThan(all)
+  } finally { await db.query('rollback') }
+})
+
 describe('הודעות מנהלים', () => {
   const send = (u, x, id = randomUUID()) => rpc(db, U[u].claims, 'send_message', { p_id: id, p_body: 'מסדר בשמונה', p_all: false, p_teams: [], p_people: [], ...x }).then(() => id)
   const act = (u, fn, id, x = {}) => rpc(db, U[u].claims, fn, { p_id: id, ...x }), list = (u) => rpc(db, U[u].claims, 'list_messages', { p_before: null }), pop = async (u) => (await pull(u)).meta.popups
