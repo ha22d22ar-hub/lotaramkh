@@ -77,7 +77,9 @@ export function Home() {
       <button className="btn main" onClick={() => go('new/report?type=daily')}>דוח יומי</button>
     </div>
     {!m.me.greet && <GreetPick />}
+    {!!m.requests?.wait && <div className="ask"><b>בקשות</b><span>{m.requests.wait === 1 ? 'בקשה אחת מחכה' : `${m.requests.wait} בקשות מחכות`} לתשובה שלך.</span><button className="btn main" onClick={() => go('requests')}>ענה</button></div>}
     {!!m.signouts?.confirm && <div className="ask"><b>החזרת ציוד</b><span>{m.signouts.confirm === 1 ? 'פריט אחד ממתין' : `${m.signouts.confirm} פריטים ממתינים`} לאישור שלך.</span><button className="btn main" onClick={() => go('signouts')}>בדוק ואשר</button></div>}
+    {m.me.role !== 'reservist' && <div className="btns"><button className="btn" onClick={() => go('requests?new=cart')}>יציאה לעגלה</button>{m.requests?.drive ? <button className="btn" onClick={() => go('requests?new=card')}>כרטיס נסיעה</button> : <button className="btn" onClick={() => go('requests')}>הבקשות שלי</button>}</div>}
     {m.me.role !== 'reservist' && <button className="btn" onClick={() => go('signouts')}>חתימה על ציוד{m.signouts?.mine ? ` (${m.signouts.mine} ${m.signouts.mine === 1 ? 'חתום' : 'חתומים'} עליך)` : ''}</button>}
     {m.musters?.map((x) => x.mark && !x.sent ? <div key={x.id} className="ask"><b>{x.title}</b><span>היום{x.at && ` בשעה ${x.at}`}. צריך לסמן מי לא הגיע.</span><button className="btn main" onClick={() => go('musters')}>סמן מי לא הגיע</button></div>
       : <div key={x.id} className="note"><span><b>היום יש {x.title}</b>{x.at && ` בשעה ${x.at}`}.{x.mark && ' הדיווח נשלח.'}</span></div>)}

@@ -74,13 +74,15 @@ export interface SettingsMap {
   inventory: { check_days: number }
   /** מי מקבל כל חתימה והחזרה. ריק: כל המנהלים */
   signouts: { report_to: string[] }
+  /** drivers: מי מבקש כרטיס נסיעה חוץ ממפקדים. report_to: מי מקבל את הבקשות, ריק: כל המנהלים */
+  requests: { drivers: string[]; report_to: string[] }
   weekly: { day: number; prepare: string; time: string; send: boolean; deck: boolean; greeting: string; site: string }
   daily_template: string[]; weekly_template: string[]
   presentation_template: Record<'open' | 'metrics' | 'photos' | 'done' | 'problems' | 'moves' | 'routines' | 'plan', string>
   work_types: string[]; inventory_categories: string[]; file_categories: string[]; meeting_partners: string[]
 }
 export type Settings = { [K in keyof SettingsMap]: { value: SettingsMap[K]; version: number } }
-export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; popups?: PopupMsg[]; calendar?: { ready: boolean; state: 'none' | 'skip' | 'on' | 'lost' | 'drop' | 'off' }; signouts?: { mine: number; confirm: number }; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
+export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; popups?: PopupMsg[]; calendar?: { ready: boolean; state: 'none' | 'skip' | 'on' | 'lost' | 'drop' | 'off' }; signouts?: { mine: number; confirm: number }; requests?: { drive: boolean; wait: number }; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
 /** הודעת מנהל שמחכה לאישור */
 export interface PopupMsg { id: string; body: string; at: string; from: string }
 

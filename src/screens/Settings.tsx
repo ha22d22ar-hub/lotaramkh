@@ -6,7 +6,7 @@ import { Check, Chips, DraftNote, Err, F, toast, toggle, useDraft, useMeta } fro
 import { SETTING_NAMES } from './Audit'
 
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת']
-type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'library' | 'weekly' | 'presentation_template'>
+type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'library' | 'weekly' | 'presentation_template'>
 
 export function SettingsScreen() {
   const { settings: s } = useMeta()
@@ -17,6 +17,7 @@ export function SettingsScreen() {
     <Weekly key={'w' + s.weekly.version} />
     <Checks key={'i' + s.inventory.version} />
     <SignoutRules key={'o' + s.signouts.version} />
+    <RequestRules key={'q' + s.requests.version} />
     <Library key={'l' + s.library.version} />
     <Teams />
     {(['daily_template', 'weekly_template', 'work_types', 'inventory_categories', 'file_categories', 'meeting_partners'] as ListKey[]).map((k) => <ListEditor key={k + s[k].version} k={k} />)}
@@ -101,6 +102,14 @@ function SignoutRules() {
   return <details className="card pad"><summary>חתימה על ציוד</summary><div className="sec" style={{ gap: 16 }}><p className="sub">מפקדי המחלקה שהציוד שייך לה מקבלים הודעה תמיד. כאן בוחרים מי עוד מקבל. אם לא נבחר אף אחד, כל המנהלים מקבלים.</p>
     <Chips label="מי עוד מקבל הודעה על כל חתימה" options={people.filter((p) => p.active || v.includes(p.id)).map((p) => [p.id, p.full_name])} value={v} onChange={(x) => d.set({ report_to: toggle(v, x) })} />
     <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => save({ report_to: v })}>שמור</button></div></details>
+}
+
+function RequestRules() {
+  const { settings: s, people } = useMeta(), d = useDraft('set-requests', () => ({ ...s.requests.value, version: s.requests.version })), { save, err, busy } = useSave('requests', d.value.version, d.done), v = d.value
+  return <details className="card pad"><summary>בקשות</summary><div className="sec" style={{ gap: 16 }}>
+    <Chips label="נהגים (מפקדים ומנהלים יכולים לבקש כרטיס נסיעה תמיד)" options={people.filter((p) => (p.active && ['soldier', 'deputy'].includes(p.role)) || v.drivers.includes(p.id)).map((p) => [p.id, p.full_name])} value={v.drivers} onChange={(x) => d.set({ drivers: toggle(v.drivers, x) })} />
+    <Chips label="מי מקבל התראה על בקשה (אם לא נבחר אף אחד, כל המנהלים)" options={people.filter((p) => (p.active && p.role === 'manager') || v.report_to.includes(p.id)).map((p) => [p.id, p.full_name])} value={v.report_to} onChange={(x) => d.set({ report_to: toggle(v.report_to, x) })} />
+    <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => save({ drivers: v.drivers, report_to: v.report_to })}>שמור</button></div></details>
 }
 
 function ListEditor({ k }: { k: ListKey }) {

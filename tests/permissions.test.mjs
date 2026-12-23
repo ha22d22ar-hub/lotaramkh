@@ -1035,3 +1035,43 @@ describe('Google Calendar', () => {
     await db.query(`update app.musters set active = false where title = 'מסדר יומן'`)
   })
 })
+
+describe('בקשות ופרופיל מלא', () => {
+  const day = async (n = 0) => (await db.query(`select (app.today() + $1::int)::text d`, [n])).rows[0].d
+  const ask = async (u, x = {}) => { const id = x.p_id ?? randomUUID(); await rpc(db, U[u].claims, 'ask_request', { p_id: id, p_kind: 'cart', p_day: await day(), p_at: '10:30', p_place: '', p_note: '', ...x }); return id }
+  const answer = (u, id, from, to, why = '') => rpc(db, U[u].claims, 'answer_request', { p_id: id, p_from: from, p_state: to, p_answer: why })
+  const list = (u) => rpc(db, U[u].claims, 'list_requests', {}), more = (u, p) => rpc(db, U[u].claims, 'person_more', { p_id: U[p].id })
+  let seen = []; const fresh = async () => { const r = (await db.query(`select key, profile_id p, title, body from app.notices where key like 'request:%'`)).rows.filter((x) => !seen.includes(x.key)); seen.push(...r.map((x) => x.key)); return r }
+  const who = (r) => r.map((x) => Object.keys(U).find((k) => U[k].id === x.p)).sort()
+  test('עגלה: כל חייל מבקש, האחראי מקבל התראה ורק מנהל עונה', async () => {
+    const managers = (await db.query(`select id from app.profiles where active and role = 'manager'`)).rows.length
+    expect(await code(ask('reservist'))).toBe('DENIED'); expect(await code(list('reservist'))).toBe('DENIED')
+    for (const x of [{ p_at: '' }, { p_at: '25:00' }, { p_kind: 'x' }, { p_kind: null }]) expect(await code(ask('soldier', x))).toBe('INVALID')
+    const id = await ask('soldier', { p_day: await day(5) }); expect((await fresh()).length).toBe(managers); await ask('soldier', { p_id: id }); expect(await fresh()).toEqual([])
+    expect((await list('soldier')).find((r) => r.id === id)).toMatchObject({ day: await day(), state: 'asked', can: false })
+    expect(await code(ask('soldier'))).toBe('INVALID'); expect(await code(ask('soldier2', { p_id: id }))).toBe('CONFLICT')
+    expect((await list('soldier2')).some((r) => r.id === id)).toBe(false); expect((await list('lead')).some((r) => r.id === id)).toBe(true)
+    expect((await pull('manager')).meta.requests.wait).toBe(1); expect((await pull('soldier')).meta.requests).toEqual({ drive: false, wait: 0 })
+    for (const u of ['soldier', 'soldier2', 'lead', 'deputy']) expect(await code(answer(u, id, 'asked', 'approved'))).toBe('DENIED')
+    expect(await code(answer('lead', id, 'asked', 'canceled'))).toBe('DENIED')
+    await answer('manager', id, 'asked', 'approved'); const n = await fresh(); expect(who(n)).toEqual(['soldier']); expect(n[0].title).toBe('יציאה לעגלה: הבקשה אושרה')
+    expect(await code(answer('manager', id, 'asked', 'denied'))).toBe('CONFLICT'); await answer('manager', id, 'approved', 'denied', 'יש תדריך'); expect((await list('soldier')).find((r) => r.id === id)).toMatchObject({ state: 'denied', answer: 'יש תדריך' })
+    const b = await ask('soldier'); await answer('soldier', b, 'asked', 'canceled'); expect(await code(answer('manager', b, 'canceled', 'approved'))).toBe('CONFLICT')
+    const c = await ask('soldier2'); await db.query('update app.requests set day = day - 1 where id = $1', [c]); expect(await code(answer('manager', c, 'asked', 'approved'))).toBe('CONFLICT'); expect((await pull('manager')).meta.requests.wait).toBe(0)
+    expect(await code(db.query('delete from app.requests'))).not.toBe('OK'); await fresh()
+  })
+  test('כרטיס נסיעה: רק נהגים ומפקדים', async () => {
+    const card = async (x = {}) => ({ p_kind: 'card', p_day: await day(2), p_place: 'תל אביב', ...x })
+    expect(await code(ask('soldier', await card()))).toBe('DENIED'); await ask('lead', await card())
+    const v = (await db.query(`select version v from app.settings where key = 'requests'`)).rows[0].v
+    await rpc(db, U.manager.claims, 'save_setting', { p_key: 'requests', p_base: v, p_value: { drivers: [U.soldier.id, U.reservist.id], report_to: [U.manager.id] } }); await fresh()
+    expect(await code(ask('soldier2', await card()))).toBe('DENIED'); expect(await code(ask('reservist', await card()))).toBe('DENIED'); expect((await pull('soldier')).meta.requests.drive).toBe(true)
+    for (const x of [{ p_place: ' ' }, { p_day: await day(-1) }, { p_day: await day(61) }, { p_day: null }]) expect(await code(ask('soldier', await card(x)))).toBe('INVALID')
+    await ask('soldier', await card()); const n = await fresh(); expect(who(n)).toEqual(['manager']); expect(n[0].title).toMatch(/בקשה לכרטיס נסיעה$/); expect(n[0].body).toMatch(/^תל אביב\. \d\d\/\d\d בשעה 10:30$/)
+  })
+  test('פרופיל מלא: מנהל לכולם, מפקד לצוות שלו, חייל לעצמו', async () => {
+    const x = await more('lead', 'soldier'); expect(x.requests.length).toBeGreaterThan(0); expect(x.gear.length).toBeGreaterThan(0); expect(x.musters).toHaveProperty('absent')
+    expect(await code(more('manager', 'soldier2'))).toBe('OK'); expect(await code(more('soldier', 'soldier'))).toBe('OK')
+    expect(await code(more('lead', 'soldier2'))).toBe('DENIED'); expect(await code(more('soldier', 'lead'))).toBe('DENIED'); expect(await code(more('reservist', 'soldier'))).toBe('DENIED')
+  })
+})

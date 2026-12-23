@@ -15,6 +15,7 @@ import { ExportLog, FilePrint, FileView, LinksScreen, SharePage, TrashScreen } f
 import { RoutineForm, RoutinesPrint, RoutinesScreen, RoutineView, RunView } from './screens/Routines'
 import { MustersScreen } from './screens/Musters'
 import { SignoutsScreen } from './screens/Signouts'
+import { RequestsScreen } from './screens/Requests'
 import { MessageForm, Messages, Popup, usePopups } from './screens/Messages'
 import { ExportScreen, RecPrint } from './screens/Export'
 import { Bell, Inbox } from './screens/Inbox'
@@ -108,6 +109,7 @@ export function App() {
       case 'routines': return ['פעולות יומיות', <RoutinesScreen key={query.get('v')} query={query} />]
       case 'export': return ['ייצוא נתונים', <ExportScreen />]
       case 'messages': return b === 'new' ? ['הודעה חדשה', <MessageForm />] : ['הודעות', <Messages />]
+      case 'requests': return ['בקשות', <RequestsScreen />]
       case 'signouts': return ['חתימה על ציוד', <SignoutsScreen />]
       case 'musters': return ['מסדרים', <MustersScreen />]
       case 'inbox': return ['התראות', <Inbox />]

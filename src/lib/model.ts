@@ -33,7 +33,7 @@ export const FIELDS: Record<string, string> = {
   'data.item': 'פריט', 'data.before': 'לפני', 'data.after': 'אחרי', 'data.condition': 'מצב', 'data.opening': 'פתיחה', 'data.greeting': 'ברכה', 'data.titles': 'כותרות במצגת', 'data.deck_photos': 'תמונות במצגת', 'data.sent_at': 'נשלח', 'data.sent_to': 'נשלח אל', 'data.dept': 'סיכום מחלקתי', 'data.url': 'קישור', 'data.review_note': 'הערת מנהל',
   'data.due_time': 'שעת יעד', 'data.done_time': 'שעת סיום', 'data.whole_team': 'לכל הצוות', 'data.need_photo': 'חובה תמונת סיום', 'data.checklist': 'רשימת בדיקה', 'data.links': 'פריטים מקושרים', 'data.files': 'קבצים', 'data.repeat': 'חזרה', 'data.repeat_day': 'יום בחודש', 'data.repeated': 'נפתח המופע הבא', 'data.series': 'סדרה', 'data.folder': 'תיקייה', 'data.tags': 'תגיות', 'data.week': 'שבוע', 'data.acl': 'הרשאות', 'data.ver': 'גרסה', 'data.ext': 'סוג קובץ', 'data.upload': 'גרסה חדשה', 'data.revert': 'חזרה לגרסה', 'data.purged': 'נמחק סופית', parent_id: 'תיקיית אם', acl: 'הרשאות',
   'data.days': 'ימים', 'data.start': 'שעת ביצוע', 'data.rota': 'אחראי', 'data.roster': 'החלפות', 'data.fix_to': 'מטפל בתקלות', 'data.routine': 'פעולה חוזרת', 'data.missed': 'לא בוצע', 'data.faults': 'תקלות', 'data.done_by': 'ביצע', 'data.fault': 'תקלה', 'data.from': 'דווח מתוך', 'data.log': 'תיעוד', 'data.acks': 'אישרו קבלה',
-  job: 'תפקיד בפועל', name_login: 'כניסה עם שם פרטי', extra_teams: 'צוותים נוספים', greet: 'ברכה במסך הבית', signed: 'ציוד', sign_state: 'מצב הציוד', dow: 'יום בשבוע', remind: 'שעת התזכורת', takers: 'מי מסמן נוכחות', report_to: 'למי נשלחת התוצאה', absent: 'לא הגיעו', total: 'סך הכול', avail: 'זמינות', avail_until: 'עד תאריך', avail_note: 'הערת זמינות',
+  job: 'תפקיד בפועל', name_login: 'כניסה עם שם פרטי', extra_teams: 'צוותים נוספים', greet: 'ברכה במסך הבית', signed: 'ציוד', req_kind: 'סוג הבקשה', req_state: 'מצב הבקשה', req_day: 'תאריך', req_at: 'שעה', req_place: 'לאן', sign_state: 'מצב הציוד', dow: 'יום בשבוע', remind: 'שעת התזכורת', takers: 'מי מסמן נוכחות', report_to: 'למי נשלחת התוצאה', absent: 'לא הגיעו', total: 'סך הכול', avail: 'זמינות', avail_until: 'עד תאריך', avail_note: 'הערת זמינות',
   'data.photos': 'תמונות', 'data.materials': 'חומרים', 'data.notes': 'הערות', 'data.exception': 'סגירה חריגה',
   full_name: 'שם מלא', role: 'תפקיד', phone: 'טלפון', email: 'מייל', active: 'פעיל', access_until: 'סיום גישה', perms: 'הרשאות',
   sessions_revoked_at: 'ניתוק מכשירים', auth_user_id: 'חשבון כניסה', name: 'שם', value: 'ערך', key: 'הגדרה', device: 'מכשיר',
@@ -42,6 +42,9 @@ export const REPORT_TYPES: Record<string, string> = { daily: 'דוח יומי', 
 export const PRIORITIES: Record<string, string> = { normal: 'רגילה', high: 'גבוהה', urgent: 'דחופה' }
 export const REPEATS: Record<string, string> = { daily: 'כל יום', workdays: 'ימים א׳ עד ה׳', weekly: 'כל שבוע', monthly: 'כל חודש' }
 export const AVAIL: Record<string, string> = { available: 'זמין', partial: 'זמין חלקית', away: 'לא זמין' }
+
+export const REQ_KINDS = { cart: 'יציאה לעגלה', card: 'כרטיס נסיעה' } as const
+export const REQ_STATES = { asked: ['ממתין לתשובה', 'warn'], approved: ['אושר', 'ok'], denied: ['נדחה', 'bad'], canceled: ['בוטל', ''] } as const
 
 /** שייך לצוות, גם כמפקד שזה צוות נוסף שלו. מראה של app.mine בשרת. */
 export const inTeam = (p: Person, t: string | null) => !!t && (p.team_id === t || !!p.extra_teams?.includes(t))

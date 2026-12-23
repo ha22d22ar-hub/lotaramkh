@@ -596,6 +596,16 @@ try {
     await go(boss, 'settings'); await boss.locator('summary', { hasText: 'חתימה על ציוד' }).click(); await shot(boss, 'sign-settings'); await p.context().close()
   })
 
+  if (PART === 5) await step('בקשות: עגלה וכרטיס נסיעה, ופרופיל מלא', async () => {
+    const p = await login('0500000005'); await go(p, ''); await p.getByRole('button', { name: 'יציאה לעגלה' }).click(); await shot(p, 'req-new'); await p.getByRole('button', { name: 'שלח בקשה' }).click(); await p.getByText('ממתין לתשובה').waitFor(); await shot(p, 'req-mine')
+    assert.equal(await p.getByRole('button', { name: 'בקשת כרטיס נסיעה' }).count(), 0)
+    await go(boss, 'sync'); await boss.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(boss); await go(boss, ''); await boss.getByText('בקשה אחת מחכה').waitFor(); await shot(boss, 'req-home'); await boss.getByRole('button', { name: 'ענה', exact: true }).click()
+    await boss.getByRole('button', { name: 'דחה' }).waitFor(); await shot(boss, 'req-answer'); await boss.getByRole('button', { name: 'אשר', exact: true }).click(); await boss.locator('.tag.ok', { hasText: 'אושר' }).waitFor()
+    await go(boss, 'requests?new=card'); await boss.getByLabel('לאן נוסעים').fill('בסיס צפון'); await boss.getByLabel('שעת יציאה').fill('23:50'); await shot(boss, 'req-card'); await boss.getByRole('button', { name: 'שלח בקשה' }).click(); await boss.getByText('לאן: בסיס צפון').waitFor()
+    await go(boss, 'people'); await boss.getByRole('button', { name: /חייל ב׳/ }).first().click(); await boss.getByText('בקשות אחרונות').waitFor(); await shot(boss, 'req-profile'); await go(boss, 'settings'); await boss.locator('summary', { hasText: /^בקשות$/ }).click(); await shot(boss, 'req-settings')
+    await p.context().close()
+  })
+
   if (PART === 3) await step('מסדר: הגדרה, סימון מי לא הגיע ותיקון', async () => {
     await go(boss, 'musters'); await boss.getByRole('button', { name: 'מסדר חדש' }).click(); await boss.getByLabel('שם המסדר').fill('מסדר ציוד'); await boss.getByLabel(/^יום/).selectOption(String(await boss.evaluate(() => new Date().getDay())))
     await boss.getByRole('group', { name: 'מי מסמן' }).getByRole('button', { name: 'מנהל לדוגמה' }).click(); await boss.getByLabel('למי נשלחת התוצאה').selectOption({ label: 'סגנית לדוגמה' }); await shot(boss, 'muster-edit'); await boss.getByRole('button', { name: 'שמור מסדר' }).click()

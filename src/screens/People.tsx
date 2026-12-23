@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { call, message } from '../lib/api'
 import { addDays, fmtDate, parse, today, weekStart } from '../lib/dates'
 import { AVAIL, has, isLate, isOpen, KINDS, ROLES, inTeam, leads, teamNames } from '../lib/model'
@@ -7,6 +7,7 @@ import { availOn, byDue, load, perf } from '../lib/tasks'
 import { isTask } from '../lib/metrics.ts'
 import type { Avail, Person } from '../lib/types'
 import { go } from '../nav'
+import { ReqCard, type Req } from './Requests'
 import { Chips, Err, F, Pick, RecList, Section, toast, useMeta } from '../ui'
 
 const phone = (p: Person) => p.phone?.replace('+972', '0')
@@ -43,6 +44,7 @@ export function PersonCard({ p }: { p: Person }) {
       {p.phone && <div className="btns"><a className="btn" href={'tel:' + p.phone}>התקשר <span className="ltr">{phone(p)}</span></a><a className="btn" href={'https://wa.me/' + p.phone.replace('+', '')} target="_blank" rel="noreferrer">WhatsApp</a></div>}
       <div className="btns">{boss && p.active && <button className="btn main" onClick={() => go('new/task?who=' + p.id)}>תן משימה</button>}{has(m, 'users') && <button className="btn" onClick={() => go('users/' + p.id)}>פרטים והרשאות</button>}</div></div>
     {(mine || lead || m.me.role === 'manager' || has(m, 'users')) && <Availability key={p.avail + p.avail_until} p={p} />}
+    {(mine || lead || m.me.role === 'manager') && <More key={p.id} p={p} />}
     <Section title="עומס בשבוע הקרוב"><div className="card pad"><div className="loads">{days.map((d, i) => <div key={d} className={loads[i] > max ? 'over' : ''}><b>{loads[i]}</b><i style={{ height: `${(loads[i] / top) * 64}px` }} /><small>{i ? parse(d).toLocaleDateString('he-IL', { weekday: 'narrow' }) : 'היום'}</small></div>)}</div>
       <p className="sub">{loads.some((n) => n > max) ? `יש ימים עם יותר מ-${max} משימות.` : `אין יום עם יותר מ-${max} משימות.`}</p></div></Section>
     <Section title="ביצועים"><div className="card pad"><div className="nums3"><span><b>{year.pct === null ? '–' : year.pct + '%'}</b>בזמן בשנה האחרונה</span><span><b>{year.done}</b>הושלמו</span><span><b>{year.late}</b>באיחור עכשיו</span></div>
@@ -53,6 +55,20 @@ export function PersonCard({ p }: { p: Person }) {
       <button className="btn" onClick={() => save(r.id, { shared_with: r.shared_with.filter((x) => x !== p.id) }, r).then(() => toast('הצפייה נסגרה'))}>סגור צפייה</button></div>)}{!shared.length && <p className="empty">לא נפתח לו שום פריט.</p>}</div></Section>}
     <Section title={`הושלמו (${done.length})`}><RecList items={done} empty="עוד לא הושלמו משימות." max={5} /></Section>
     <button className="btn" onClick={() => go(`print/plan?from=${weekStart(now)}&who=${p.id}`)}>תוכנית שבועית להדפסה</button>
+  </>
+}
+
+interface Extra { gear: { id: string; title: string; qty: number; serial: string; asked: boolean; at: string }[]; musters: { total: number; absent: { title: string; day: string }[] }; requests: Req[] }
+/** ציוד, מסדרים ובקשות. נטען מהשרת ולא נשמר במכשיר. */
+function More({ p }: { p: Person }) {
+  const [d, setD] = useState<Extra>(), [err, setErr] = useState('')
+  const load = () => call<Extra>('person_more', { p_id: p.id }).then((x) => { setD(x); setErr('') }, (e) => setErr(message(e)))
+  useEffect(() => { void load() }, [])
+  if (!d) return err ? <Err>{err}</Err> : null
+  return <><Err>{err}</Err>
+    <Section title={`ציוד חתום (${d.gear.length})`}><div className="card">{d.gear.map((g) => <div key={g.id} className="row"><span className="grow"><b>{g.title}{g.qty > 1 && ` ×${g.qty}`}</b><span className="sub">{g.serial && <>מספר <bdi>{g.serial}</bdi> · </>}מ-{fmtDate(g.at.slice(0, 10))}</span></span>{g.asked && <span className="tag warn">ממתין לאישור החזרה</span>}</div>)}{!d.gear.length && <p className="empty">אין ציוד חתום.</p>}</div></Section>
+    <Section title="מסדרים בשנה האחרונה"><div className="card pad"><p>{!d.musters.total ? 'עוד לא היו מסדרים.' : !d.musters.absent.length ? 'לא נרשם חיסור.' : `חיסורים: ${d.musters.absent.length} מתוך ${d.musters.total}`}</p>{d.musters.absent.slice(0, 8).map((x) => <p key={x.title + x.day} className="sub">{x.title}, {fmtDate(x.day)}</p>)}</div></Section>
+    <Section title="בקשות אחרונות">{d.requests.map((r) => <ReqCard key={r.id} r={r} reload={load} />)}{!d.requests.length && <p className="empty">אין בקשות.</p>}</Section>
   </>
 }
 
