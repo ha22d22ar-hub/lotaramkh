@@ -6,7 +6,7 @@ import { Chips, DraftNote, Err, F, toast, toggle, useDraft, useMeta } from '../u
 import { SETTING_NAMES } from './Audit'
 import { CountEditor } from './Counts'
 
-type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'app' | 'stock_list' | 'library' | 'weekly' | 'presentation_template'>
+type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'app' | 'cleaning' | 'week_plan' | 'stock_list' | 'library' | 'weekly' | 'presentation_template'>
 
 export function SettingsScreen() {
   const { settings: s } = useMeta()

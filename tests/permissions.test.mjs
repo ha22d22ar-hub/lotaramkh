@@ -940,6 +940,30 @@ describe('מסדר שבועי', () => {
   })
 })
 
+describe('מסדר ניקיון', () => {
+  test('סימון של האחראי, התראה למנהל כשלא נעשה, ובדיקת ההגדרות', async () => {
+    const T = s.today, dow = String(new Date(T + 'T12:00').getDay()), v = async () => (await db.query(`select version v from app.settings where key = 'cleaning'`)).rows[0].v, notes = async (k) => (await db.query(`select profile_id p, title, body from app.notices where key like $1`, [k + '%'])).rows
+    const base = { small: ['כיור'], big: ['חלונות', 'רצפה'], days: { [dow]: { kind: 'big', who: 'girls', place: 'מתחם', remind: '08:00', due: '12:00' } }, girls: [U.soldier2.id], boys: [], by: [U.lead.id], report_to: U.manager.id, from: T }
+    const put = async (u, x) => rpc(db, U[u].claims, 'save_setting', { p_key: 'cleaning', p_base: await v(), p_value: x }), mark = (u, x = {}) => rpc(db, U[u].claims, 'mark_cleaning', { p_day: T, p_seen: null, p_done: ['חלונות'], p_note: '', ...x }), tick = (t, d = T) => db.query('select app.tick_cleaning($1::timestamp)', [d + ' ' + t]), day = (x) => ({ ...base, days: { [dow]: { ...base.days[dow], ...x } } })
+    expect(await code(put('soldier', base))).toBe('DENIED')
+    for (const x of [day({ due: '25:00' }), day({ due: '23:59' }), day({ remind: '13:00' }), day({ who: 'x' }), day({ kind: 'x' }), { ...base, big: [] }, { ...base, by: 'x' }, { ...base, by: ['x'] }, { ...base, days: { 9: base.days[dow] } }, {}]) expect(await code(put('manager', x))).toBe('INVALID')
+    await put('manager', { ...base, from: '2999-01-01' }); await tick('12:05'); expect(await notes('cleanmiss:')).toEqual([]); await put('manager', base)
+    await tick('07:55'); expect(await notes('clean:')).toEqual([])
+    for (let i = 0; i < 2; i++) await tick('08:05'); expect((await notes('clean:')).map((x) => x.p).sort()).toEqual([U.soldier2.id, U.lead.id].sort())
+    for (let i = 0; i < 2; i++) await tick('12:00'); expect(await notes('cleanmiss:')).toMatchObject([{ p: U.manager.id, title: 'לא נעשה מסדר' }])
+    expect((await pull('soldier')).meta.cleaning).toMatchObject({ mark: false, done: null }); expect((await pull('lead')).meta.cleaning.mark).toBe(true); expect((await pull('reservist')).meta.cleaning).toBe(null)
+    for (const u of ['soldier', 'deputy', 'reservist']) expect(await code(mark(u))).toBe('DENIED'); expect(await code(rpc(db, U.reservist.claims, 'list_cleanings', {}))).toBe('DENIED')
+    expect(await code(mark('lead', { p_done: [] }))).toBe('INVALID'); expect(await code(mark('lead', { p_day: '2020-01-01' }))).toBe('INVALID')
+    await mark('lead'); expect(await notes('cleanpart:')).toMatchObject([{ p: U.manager.id, body: 'לא סומן: רצפה' }]); expect(await code(mark('lead'))).toBe('CONFLICT')
+    const at = (await pull('lead')).meta.cleaning.done.at; await mark('lead', { p_seen: at, p_done: ['חלונות', 'רצפה'] }); expect((await notes('cleanpart:')).length).toBe(1)
+    const next = new Date(Date.parse(T) + 7 * 864e5).toISOString().slice(0, 10); await tick('12:00', next); expect((await notes('cleanmiss:')).length).toBe(2)
+    await db.query(`update app.cleanings set day = day - 7`); await db.query(`update app.settings set value = value || jsonb_build_object('from', '2020-01-01') where key = 'cleaning'`)
+    const l = await rpc(db, U.soldier.claims, 'list_cleanings', {}); expect(l[0]).toMatchObject({ done: true, missed: [], kind: 'big' }); expect(l[1].done).toBe(false)
+    expect(JSON.stringify(await audit('manager', { p_entity: 'cleanings' }))).toMatch('רצפה'); await expect(db.query('delete from app.cleanings')).rejects.toThrow()
+    await put('manager', { ...base, days: {} }); expect((await pull('lead')).meta.cleaning).toBe(null)
+  })
+})
+
 describe('הודעות לחיילים הוסרו', () => {
   test('אף אחד לא שולח, ומה שחיכה לא קופץ', async () => {
     const id = randomUUID(); await db.query(`insert into app.messages (id, body, audience, created_by) values ($1, 'ישנה', 'x', $2)`, [id, U.manager.id]); await db.query('insert into app.message_people (message_id, profile_id) values ($1, $2)', [id, U.soldier.id])

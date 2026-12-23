@@ -14,6 +14,7 @@ import { FileForm, LibraryScreen } from './screens/Library'
 import { ExportLog, FilePrint, FileView, LinksScreen, SharePage, TrashScreen } from './screens/FileView'
 import { RoutineForm, RoutinesPrint, RoutinesScreen, RoutineView, RunView } from './screens/Routines'
 import { MustersScreen } from './screens/Musters'
+import { Cleaning, WeekPlan } from './screens/Cleaning'
 import { ReleasesScreen } from './screens/Releases'
 import { SignoutsScreen } from './screens/Signouts'
 import { ExportScreen, RecPrint } from './screens/Export'
@@ -113,7 +114,8 @@ export function App() {
       case 'messages': return ['התראות', <Inbox />]
       case 'signouts': return ['חתימה על ציוד', <SignoutsScreen />]
       case 'releases': return ['תאריכי שחרור', <ReleasesScreen />]
-      case 'musters': return ['מסדרים', <MustersScreen />]
+      case 'musters': return ['מסדרים', <><Cleaning />{(s.meta!.me.role === 'manager' || s.meta!.musters?.some((x) => x.mark)) && <MustersScreen />}</>]
+      case 'week-plan': return ['לו״ז שבועי', <WeekPlan />]
       case 'inbox': return ['התראות', <Inbox />]
       case 'safe': return ['כספת סיסמאות', <Suspense fallback={<p className="empty">טוען…</p>}><SafeScreen /></Suspense>]
       case 'shortages': return ['חוסרים', <ShortScreen />]

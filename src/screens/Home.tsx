@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { addDays, fmtDate, today, weekStart } from '../lib/dates'
+import { addDays, fmtDate, parse, today, weekStart } from '../lib/dates'
 import { appCfg, awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck, leads, teamNames, GREETS } from '../lib/model'
 import { byDue, dueText } from '../lib/tasks'
 import { canControl } from './Control'
@@ -10,6 +10,7 @@ import { isShort, isTask } from '../lib/metrics.ts'
 import { Clock, GreetPick } from '../Greet'
 import { PushCard } from '../Push'
 import { Menu } from './Menu'
+import { KIND, WHO } from './Cleaning'
 import { MoveRow } from './Inventory'
 import { runs } from '../lib/routines.ts'
 import { myRuns } from './Routines'
@@ -18,7 +19,7 @@ import { RecList, Section, toast, useMeta } from '../ui'
 
 export function Home() {
   const { records } = useStore(), m = useMeta(), all = [...records.values()], now = today(), me = m.me.id
-  const alerts = m.settings.alerts.value
+  const alerts = m.settings.alerts.value, clean = m.cleaning?.day === now ? m.settings.cleaning?.value.days[parse(now).getDay()] : undefined
   const mine = all.filter((r) => isOpen(r) && r.assignees.includes(me)).sort(byDue)
   const fresh = mine.filter((r) => !r.data.acks?.[me]), checkDone = canControl(m) ? all.filter((r) => doneCheck(r) && canApprove(m, r)) : []
   const lateMine = mine.filter(isLate)
@@ -73,6 +74,8 @@ export function Home() {
     </div>
     {!m.me.greet && <GreetPick />}
     {!!m.signouts?.confirm && <div className="ask"><b>החזרת ציוד</b><span>{m.signouts.confirm === 1 ? 'פריט אחד ממתין' : `${m.signouts.confirm} פריטים ממתינים`} לאישור שלך.</span><button className="btn main" onClick={() => go('signouts')}>בדוק ואשר</button></div>}
+    {clean && m.cleaning && (m.cleaning.mark && !m.cleaning.done ? <div className="ask"><b>היום {KIND[clean.kind]}</b><span>{[WHO[clean.who], clean.place].filter(Boolean).join(', ')}. צריך לסמן שנעשה עד {clean.due}.</span><button className="btn main" onClick={() => go('musters')}>פתח את המסדר</button></div>
+      : <button className="note" style={{ width: '100%', textAlign: 'start' }} onClick={() => go('musters')}><span><b>היום {KIND[clean.kind]}</b>, {[WHO[clean.who], clean.place].filter(Boolean).join(', ')}. {m.cleaning.done ? 'נעשה.' : `לסיים עד ${clean.due}.`}</span></button>)}
     {m.musters?.map((x) => x.mark && !x.sent ? <div key={x.id} className="ask"><b>{x.title}</b><span>היום{x.at && ` בשעה ${x.at}`}. צריך לסמן מי לא הגיע.</span><button className="btn main" onClick={() => go('musters')}>סמן מי לא הגיע</button></div>
       : <div key={x.id} className="note"><span><b>היום יש {x.title}</b>{x.at && ` בשעה ${x.at}`}.{x.mark && ' הדיווח נשלח.'}</span></div>)}
     {duty.map((x) => <div key={x.id} className="ask"><b>{x.state === 'late' ? 'עוד לא אישרת ביצוע' : 'הפעולה שלך להיום'}</b><span>{x.r.title}, {x.state === 'late' ? `היה צריך לבצע עד ${x.r.data.due_time}` : `${x.r.data.start} עד ${x.r.data.due_time}`}</span><button className="btn main" onClick={() => go('r/' + x.id)}>לביצוע ואישור</button></div>)}

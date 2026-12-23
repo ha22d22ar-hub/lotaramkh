@@ -311,3 +311,5 @@ a.btn { text-decoration: none; display: grid; place-content: center; text-align:
 .cgroup { border-top: 1.5px solid #e6d3d6; } .cgroup > .btn { width: 100%; margin-bottom: 12px; } .ghead { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 54px; text-align: start; } .count tbody th { color: var(--brand); padding-top: 16px; }
 .row input.reldate { width: 160px; flex: none; }
 .cgroup > .card { margin-bottom: 12px; box-shadow: none; } .cgroup:first-child { border-top: 0; }
+.cleanlist { display: grid; } .cleanlist .check { min-height: 48px; border-bottom: 1px solid #f0e2e4; } .cleanol { padding-inline-start: 24px; display: grid; gap: 6px; }
+.weekplan h3 { color: var(--brand); margin-bottom: 6px; } .weekplan ul { list-style: none; padding: 0; display: grid; gap: 6px; } .weekplan li { padding: 8px 12px; border-radius: 10px; background: #f7eef0; } .weekplan li.hot { background: #ffd23f; font-weight: 700; }

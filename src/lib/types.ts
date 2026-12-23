@@ -89,14 +89,17 @@ export interface SettingsMap {
   weekly: { day: number; prepare: string; time: string; send: boolean; deck: boolean; greeting: string; site: string }
   daily_template: string[]; weekly_template: string[]
   /** סעיפי הטופס, ובספירות: הפריטים שסופרים */
+  cleaning: { small: string[]; big: string[]; days: Record<string, CleanDay>; girls: string[]; boys: string[]; by: string[]; report_to: string | null; from: string | null }
+  week_plan: Record<string, { am?: string[]; noon?: string[]; eve?: string[] }>
   /** הציוד הקבוע שסופרים, עם הכמות שצריכה להיות */
   stock_list: { name: string; want: number | null; group?: string }[]
   report_infra: string[]; report_tzelem: string[]; report_stock: string[]; report_security: string[]
   presentation_template: Record<'open' | 'metrics' | 'photos' | 'done' | 'problems' | 'moves' | 'routines' | 'plan', string>
   work_types: string[]; inventory_categories: string[]; file_categories: string[]; meeting_partners: string[]
 }
+export interface CleanDay { kind: 'small' | 'big'; who: 'girls' | 'boys' | 'all'; place: string; remind: string; due: string }
 export type Settings = { [K in keyof SettingsMap]: { value: SettingsMap[K]; version: number } }
-export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; calendar?: { ready: boolean; state: 'none' | 'skip' | 'on' | 'lost' | 'drop' | 'off' }; signouts?: { mine: number; confirm: number }; requests?: { drive: boolean; wait: number }; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
+export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; cleaning?: { day: string; mark: boolean; done: { items: { t: string; ok: boolean }[]; note: string; by: string; at: string } | null } | null; calendar?: { ready: boolean; state: 'none' | 'skip' | 'on' | 'lost' | 'drop' | 'off' }; signouts?: { mine: number; confirm: number }; requests?: { drive: boolean; wait: number }; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
 /** הודעת מנהל שמחכה לאישור */
 
 /** שינוי מקומי שטרם אושר על ידי השרת */
