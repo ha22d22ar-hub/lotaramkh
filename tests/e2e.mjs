@@ -620,6 +620,21 @@ try {
     const p = await login('0500000005'); await go(p, ''); await p.getByRole('button', { name: 'החיילים שלנו' }).waitFor(); await p.getByText('ברוכים הבאים').waitFor(); assert.equal(await p.getByRole('button', { name: 'מדדים' }).count(), 0); assert.equal(await p.getByRole('button', { name: 'עריכת האפליקציה' }).count(), 0); await p.context().close()
   })
 
+  if (PART === 5) await step('חייל שנבחר עורך את המלאי של הצוות שלו', async () => {
+    await go(boss, 'settings'); await boss.getByText('חיילים שעורכים מלאי').click(); await boss.getByRole('group', { name: 'צוות טקסטיל' }).getByRole('button', { name: 'חייל א׳' }).click(); await shot(boss, 'stock-editors'); await boss.locator('details', { hasText: 'חיילים שעורכים מלאי' }).getByRole('button', { name: 'שמור' }).click(); await boss.getByText('ההגדרה נשמרה').waitFor()
+    const a = await login('0500000004'), b = await login('0500000005'); await go(a, 'list/inventory'); await a.getByRole('button', { name: 'פריט חדש' }).waitFor(); await shot(a, 'stock-editor'); await go(b, 'list/inventory'); await b.getByLabel('חיפוש במלאי').waitFor(); assert.equal(await b.getByRole('button', { name: 'פריט חדש' }).count(), 0); await a.context().close(); await b.context().close()
+  })
+
+  if (PART === 5) await step('צליל לפקודות של הבעלים, רק אצל מי שנבחר', async () => {
+    const spy = (p) => p.evaluate(() => { window.beeps = 0; const f = AudioContext.prototype.createOscillator; AudioContext.prototype.createOscillator = function () { window.beeps++; return f.call(this) } })
+    await go(boss, 'messages'); await spy(boss); await boss.getByText('צליל לפקודות שלי').click(); await boss.getByRole('group', { name: 'איזה צליל' }).getByRole('button', { name: 'חצוצרה' }).click(); await boss.waitForFunction(() => window.beeps > 0)
+    await boss.getByRole('group', { name: 'אצל מי' }).getByRole('button', { name: 'חייל ב׳' }).click(); await shot(boss, 'sound'); await boss.getByRole('button', { name: 'שמור', exact: true }).click(); await boss.getByText('ההגדרה נשמרה').waitFor()
+    const a = await login('0500000005'), b = await login('0500000004'); await spy(a); await spy(b)
+    await go(boss, 'messages/new'); await boss.getByLabel('מה ההודעה?').fill('להתייצב'); await boss.getByRole('button', { name: 'כל המחלקה' }).click(); await boss.getByRole('button', { name: /^שלח ל/ }).click(); await boss.getByText(/אישרו 0 מתוך/).waitFor()
+    for (const p of [a, b]) { await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.getByRole('alertdialog').getByText('להתייצב').waitFor() }
+    await a.waitForFunction(() => window.beeps > 0); await b.waitForTimeout(400); assert.equal(await b.evaluate(() => window.beeps), 0); await a.context().close(); await b.context().close()
+  })
+
   if (PART === 4) await step('מסדר ניקיון: הגדרה, סימון ותיקון, ולו״ז שבועי', async () => {
     await go(boss, 'musters'); await boss.locator('section', { hasText: 'המסדר של היום' }).getByRole('button', { name: 'הגדרות' }).first().click(); const day = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'][await boss.evaluate(() => new Date().getDay())]
     await boss.getByRole('group', { name: 'בנות' }).getByRole('button', { name: 'חייל ב׳' }).click(); await boss.getByRole('group', { name: 'מי מסמן' }).getByRole('button', { name: 'מנהל לדוגמה' }).click()

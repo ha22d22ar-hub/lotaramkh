@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { addDays, fmtDate, parse, today, weekStart } from '../lib/dates'
-import { appCfg, awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck, leads, teamNames, GREETS } from '../lib/model'
+import { appCfg, awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck, leads, stockEditor, teamNames, GREETS } from '../lib/model'
 import { byDue, dueText } from '../lib/tasks'
 import { canControl } from './Control'
 import { call } from '../lib/api'
@@ -26,8 +26,8 @@ export function Home() {
   const soon = mine.filter((r) => !isLate(r) && (!r.due_date || r.due_date <= now || r.status === 'in_progress'))
   const next = mine.filter((r) => !isLate(r) && !soon.includes(r) && r.due_date! <= addDays(now, alerts.due_soon_days))
   const lateOthers = all.filter((r) => isLate(r) && !r.assignees.includes(me)).sort(byDue)
-  const low = has(m, 'inventory') || m.me.role === 'team_lead' ? all.filter(isShort) : all.filter((r) => isShort(r) && r.assignees.includes(me))
-  const asks = all.filter((r) => r.kind === 'move' && r.status === 'requested' && (has(m, 'move') || leads(m, r.team_id)))
+  const low = has(m, 'inventory') || m.me.role === 'team_lead' || stockEditor(m, m.me.team_id) ? all.filter(isShort) : all.filter((r) => isShort(r) && r.assignees.includes(me))
+  const asks = all.filter((r) => r.kind === 'move' && r.status === 'requested' && (has(m, 'move') || leads(m, r.team_id) || stockEditor(m, r.team_id)))
   const checks = all.filter((r) => isCheckDue(r, addDays(now, m.settings.inventory.value.check_days)) && (has(m, 'inventory') || r.assignees.includes(me)))
   const meetings = all.filter((r) => r.kind === 'meeting' && r.status === 'planned' && r.on_date! >= now && r.on_date! <= addDays(now, alerts.meetings_ahead_days))
     .sort((a, b) => (a.on_date! + (a.data.time ?? '')).localeCompare(b.on_date! + (b.data.time ?? '')))

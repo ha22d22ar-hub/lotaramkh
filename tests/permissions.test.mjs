@@ -986,6 +986,33 @@ describe('מסדר ניקיון', () => {
   })
 })
 
+test('חייל שנבחר עורך מלאי, רק של הצוות שלו', async () => {
+  const teams = (await pull('manager')).meta.teams, T = (n) => teams.find((t) => t.name === n).id, mk = async (team) => (await db.query(`insert into app.records (id, kind, title, status, team_id, data, created_by, updated_by) values (gen_random_uuid(), 'inventory', 'פריט בדיקה', 'ok', $1, '{"type":"fixed","qty":3,"unit":"יחידות"}', $2, $2) returning id`, [T(team), U.manager.id])).rows[0].id
+  const mine = await mk('צוות טקסטיל'), other = await mk('צוות סדנה'), rec = (u, id, base, patch) => rpc(db, U[u].claims, 'save_record', { p_id: id, p_base: base, p_patch: patch, p_op: randomUUID(), p_ops: [], p_client_at: null })
+  const move = (u, item, qty) => rec(u, randomUUID(), 0, { kind: 'move', title: 'x', body: 'ספירה', on_date: null, data: { item, type: 'count', qty } }), sees = async (u) => { const v = await rpc(db, U[u].claims, 'visible_index', {}); return [mine, other].map((i) => i in v) }
+  expect(await sees('soldier')).toEqual([false, false]); expect(await code(move('soldier', mine, 5))).toBe('GONE'); expect(await code(rec('soldier', randomUUID(), 0, { kind: 'inventory', title: 'x', data: { type: 'fixed', qty: 1 } }))).toBe('DENIED')
+  const v = async () => (await db.query(`select version v from app.settings where key = 'stock_editors'`)).rows[0].v, put = async (u, x) => rpc(db, U[u].claims, 'save_setting', { p_key: 'stock_editors', p_base: await v(), p_value: x })
+  for (const u of ['soldier', 'lead']) expect(await code(put(u, [U[u].id]))).toBe('DENIED'); expect(await code(put('manager', {}))).toBe('INVALID'); await put('manager', [U.soldier.id])
+  expect(await sees('soldier')).toEqual([true, false]); expect(await sees('soldier2')).toEqual([false, true].map(() => false))
+  await move('soldier', mine, 5); expect((await db.query(`select data->'qty' q from app.records where id = $1`, [mine])).rows[0].q).toBe(5); expect(await code(move('soldier', other, 5))).toBe('GONE')
+  const ver = async () => (await db.query('select version v from app.records where id = $1', [mine])).rows[0].v
+  await rec('soldier', mine, await ver(), { title: 'שם חדש' }); expect(await code(rec('soldier', mine, await ver(), { team_id: T('צוות סדנה') }))).toBe('DENIED'); expect(await code(rec('soldier', mine, await ver(), { deleted: true }))).toBe('DENIED')
+  expect(await code(rec('soldier', randomUUID(), 0, { kind: 'inventory', title: 'x', data: { type: 'fixed', qty: 1 } }))).toBe('INVALID') // מותר, רק חסרה תמונה
+  await move('lead', mine, 6); expect(await code(move('lead', other, 6))).toBe('GONE')
+  await put('manager', []); expect(await sees('soldier')).toEqual([false, false]); expect(await code(move('soldier', mine, 7))).toBe('GONE')
+})
+
+test('צליל לפקודות: רק של הבעלים, ורק אצל מי שנבחר', async () => {
+  const send = (u, id = randomUUID()) => rpc(db, U[u].claims, 'send_message', { p_id: id, p_body: 'x', p_all: false, p_teams: [], p_people: [U.soldier.id, U.soldier2.id] }).then(() => id), sound = async (u, id) => (await pull(u)).meta.popups.find((x) => x.id === id).sound
+  await db.query('update app.profiles set owner = false where owner'); await db.query('update app.profiles set owner = true where id = $1', [U.manager.id])
+  await db.query(`update app.settings set value = jsonb_build_object('sound', 'bugle', 'people', jsonb_build_array($1::text)) where key = 'cmd_sound'`, [U.soldier.id])
+  const a = await send('manager'), b = await send('lead').catch(() => null); expect(b).toBe(null)
+  expect(await sound('soldier', a)).toBe('bugle'); expect(await sound('soldier2', a)).toBe(null)
+  await db.query('update app.profiles set owner = false where owner'); expect(await sound('soldier', a)).toBe(null)
+  await rpc(db, U.manager.claims, 'end_message', { p_id: a }); await db.query(`update app.settings set value = '{"people":[],"sound":"horn"}' where key = 'cmd_sound'`)
+  expect(await code(rpc(db, U.manager.claims, 'save_setting', { p_key: 'cmd_sound', p_base: 1, p_value: { people: [], sound: 'bell' } }))).toBe('DENIED')
+})
+
 test('דוח 1: כל שבת ב-19:30, פעם אחת לכל משתמש פעיל', async () => {
   const n = async () => Number((await db.query(`select count(*) c from app.notices where key like 'doh1:%'`)).rows[0].c), tick = (t) => db.query('select app.tick($1::timestamp)', [t]), all = Number((await db.query(`select count(*) c from app.profiles where active and coalesce(access_until >= '2026-12-26', true)`)).rows[0].c)
   await db.query('begin')

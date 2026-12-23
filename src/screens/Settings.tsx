@@ -6,7 +6,7 @@ import { Chips, DraftNote, Err, F, toast, toggle, useDraft, useMeta } from '../u
 import { SETTING_NAMES } from './Audit'
 import { CountEditor } from './Counts'
 
-type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'app' | 'cleaning' | 'week_plan' | 'stock_list' | 'library' | 'weekly' | 'presentation_template'>
+type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'app' | 'stock_editors' | 'cmd_sound' | 'cleaning' | 'week_plan' | 'stock_list' | 'library' | 'weekly' | 'presentation_template'>
 
 export function SettingsScreen() {
   const { settings: s } = useMeta()
@@ -15,6 +15,7 @@ export function SettingsScreen() {
     <TaskRules key={'k' + s.tasks.version} />
     <TextileRules key={'t' + s.textile.version} />
     <Checks key={'i' + s.inventory.version} />
+    {s.stock_editors && <StockEditors key={'se' + s.stock_editors.version} />}
     <SignoutRules key={'o' + s.signouts.version} />
     <Library key={'l' + s.library.version} />
     <Teams />
@@ -72,6 +73,13 @@ function Checks() {
   const { settings: s } = useMeta(), d = useDraft('set-inventory', () => ({ ...s.inventory.value, version: s.inventory.version })), { save, err, busy } = useSave('inventory', d.value.version, d.done)
   return <details className="card pad"><summary>בדיקות ציוד</summary><div className="sec" style={{ gap: 16 }}><F label="להציג בדיקות כמה ימים מראש"><input type="number" min={1} max={365} value={d.value.check_days} onChange={(e) => d.set({ check_days: +e.target.value })} /></F>
     <Err>{err}</Err><button className="btn main" disabled={busy || d.value.check_days < 1} onClick={() => save({ check_days: d.value.check_days })}>שמור</button></div></details>
+}
+
+function StockEditors() {
+  const { settings: s, people, teams } = useMeta(), { value, version } = s.stock_editors, [v, set] = useState(value), { save, err, busy } = useSave('stock_editors', version, () => {})
+  return <details className="card pad"><summary>{SETTING_NAMES.stock_editors}</summary><div className="sec" style={{ gap: 16 }}><p className="sub">מנהלים ומפקדי צוותים כבר עורכים. כאן בוחרים חיילים שיוכלו להוסיף ולעדכן את המלאי של הצוות שלהם בלבד.</p>
+    {teams.filter((t) => t.active).map((t) => { const l = people.filter((p) => p.role === 'soldier' && p.active && p.team_id === t.id); return l.length > 0 && <Chips key={t.id} label={t.name} options={l.map((p) => [p.id, p.full_name])} value={v} onChange={(x) => set(toggle(v, x))} /> })}
+    <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => void save(v)}>שמור</button></div></details>
 }
 
 function SignoutRules() {

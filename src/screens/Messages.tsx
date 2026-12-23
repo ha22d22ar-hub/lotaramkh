@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { call, message } from '../lib/api'
 import { fmtTime } from '../lib/dates'
 import { canMessage, inTeam, leads } from '../lib/model'
+import { armSound, play, SOUNDS, type Sound } from '../lib/sound'
+import { useSave } from './Settings'
 import { ackPopup, sync, useStore } from '../lib/store'
 import { go } from '../nav'
-import { Chips, Err, F, Section, toast, useMeta } from '../ui'
+import { Chips, Err, F, Section, toast, toggle, useMeta } from '../ui'
 
 interface Msg { id: string; body: string; at: string; from: string; ended_at: string | null; audience: string | null; mine: { acked_at: string | null } | null; people: { name: string; active: boolean; acked_at: string | null }[] | null }
 
@@ -12,6 +14,9 @@ interface Msg { id: string; body: string; at: string; from: string; ended_at: st
 export const usePopups = () => { const { meta, acked } = useStore(); return meta?.popups?.filter((x) => !acked.has(x.id)) ?? [] }
 export function Popup() {
   const list = usePopups(), x = list[0], [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const { meta } = useStore(), hears = !!meta?.settings.cmd_sound?.value.people.includes(meta.me.id)
+  useEffect(() => { if (hears) return armSound() }, [hears])
+  useEffect(() => { if (x?.sound) return play(x.sound) }, [x?.id])
   if (!x) return null
   const ok = async () => { setBusy(true); setErr(''); try { await ackPopup(x.id) } catch (e) { console.error(e); setErr('לא הצלחנו לשמור את האישור במכשיר. נסה שוב.') } finally { setBusy(false) } }
   return <div className="popup"><div key={x.id} role="alertdialog" aria-modal="true" aria-labelledby="popup-t" aria-describedby="popup-b">
@@ -41,6 +46,14 @@ export function MessageForm() {
   </form>
 }
 
+function SoundPick() {
+  const m = useMeta(), s = m.settings.cmd_sound, [v, set] = useState(s.value), { save, err, busy } = useSave('cmd_sound', s.version, () => {})
+  return <details className="card pad"><summary>צליל לפקודות שלי</summary><div className="sec" style={{ gap: 16 }}><p className="sub">מתנגן רק כשהאפליקציה פתוחה, רק אצל מי שנבחר, ורק בפקודה שאתה שולח.</p>
+    <Chips label="איזה צליל (לחיצה משמיעה)" options={Object.entries(SOUNDS)} value={v.sound} onChange={(x) => { play(x as Sound); set({ ...v, sound: x as Sound }) }} />
+    <Chips label="אצל מי" options={m.people.filter((p) => (p.active && p.id !== m.me.id) || v.people.includes(p.id)).map((p) => [p.id, p.full_name])} value={v.people} onChange={(x) => set({ ...v, people: toggle(v.people, x) })} />
+    <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => void save(v)}>שמור</button></div></details>
+}
+
 function Item({ x, reload }: { x: Msg; reload: () => void }) {
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false), wait = x.people?.filter((p) => !p.acked_at && p.active) ?? [], done = x.people?.filter((p) => p.acked_at) ?? []
   const run = async (fn: string, msg: string) => { setBusy(true); setErr(''); try { await call(fn, { p_id: x.id }); toast(msg); void sync(); reload() } catch (e) { setErr(message(e)) } finally { setBusy(false) } }
@@ -63,6 +76,7 @@ export function Messages() {
   useEffect(() => { void load() }, [lastSync])
   return <>
     {canMessage(m) && <button className="btn main big" onClick={() => go('messages/new')}>הודעה חדשה</button>}
+    {m.me.owner && m.settings.cmd_sound && <SoundPick key={m.settings.cmd_sound.version} />}
     <Err>{err}</Err>
     {rows ? rows.length ? <Section title="הודעות">{rows.map((x) => <Item key={x.id} x={x} reload={load} />)}</Section> : <p className="empty">אין הודעות.</p> : !err && <p className="empty">טוען…</p>}
     {more && <button className="btn" onClick={() => load(rows!.at(-1)!.at)}>הצג עוד</button>}

@@ -73,8 +73,10 @@ export const teamChoice = (m: Meta, admin: boolean, now: string | null) => admin
 export const teamNames = (m: Meta, p: Person) => m.teams.filter((t) => inTeam(p, t.id)).sort((a, b) => +(b.id === p.team_id) - +(a.id === p.team_id)).map((t) => t.name).join(', ')
 
 export const has = (m: Meta, perm: string) => m.me.role === 'manager' || (m.me.role === 'deputy' && m.me.perms.includes(perm === 'move' ? 'inventory' : perm === 'routine' ? 'task' : perm))
+/** חייל שמנהל בחר לערוך את המלאי של הצוות שלו. מראה של app.stock_editor בשרת. */
+export const stockEditor = (m: Meta, t: string | null) => m.me.role === 'soldier' && !!t && t === m.me.team_id && !!m.settings.stock_editors?.value.includes(m.me.id)
 export const canCreate = (m: Meta, k: Kind) => k === 'routine' ? has(m, 'task') : k === 'file' ? m.me.role !== 'reservist' || m.folders.some((f) => f.edit) : k !== 'move' &&
-  (has(m, k) || m.me.role === 'team_lead' || k === 'doc' || k === 'textile' || k === 'report' || (k === 'task' && m.me.role !== 'reservist'))
+  (has(m, k) || m.me.role === 'team_lead' || (k === 'inventory' && stockEditor(m, m.me.team_id)) || k === 'doc' || k === 'textile' || k === 'report' || (k === 'task' && m.me.role !== 'reservist'))
 
 const inAud = (m: Meta, a?: Aud) => !!a && (a.people.includes(m.me.id) || (m.me.role !== 'reservist' && (a.all || a.teams.some((t) => inTeam(m.me, t)))))
 /** עריכה או הורדה של מסמך. מראה של app.file_can בשרת. */
@@ -91,7 +93,7 @@ export function fileCan(m: Meta, r: Rec, what: 'edit' | 'get' | 'delete'): boole
 export function access(m: Meta, r: Rec): 'full' | 'own' | 'progress' | 'read' {
   if (r.kind === 'file') return fileCan(m, r, 'edit') ? 'full' : 'read'
   if (r.kind === 'task' ? r.approved_by && !canApprove(m, r) : (r.status === 'approved' || (r.kind === 'textile' && r.approved_by)) && !has(m, 'approve')) return 'read'
-  if (has(m, r.kind) || (leads(m, r.team_id))) return 'full'
+  if (has(m, r.kind) || leads(m, r.team_id) || ((r.kind === 'inventory' || r.kind === 'move') && stockEditor(m, r.team_id))) return 'full'
   if (r.created_by === m.me.id && ['task', 'doc', 'report', 'textile'].includes(r.kind)) return 'own'
   if (r.kind === 'textile' && r.assignees.includes(m.me.id)) return 'own'
   if (r.kind === 'task' && r.assignees.includes(m.me.id)) return 'progress'
