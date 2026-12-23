@@ -564,7 +564,7 @@ describe('כניסה עם שם פרטי', () => {
     await saveUser('manager', id, 0, { full_name: 'קישורית', role: 'manager', name_login: true }); await rpc(db, {}, 'link_auth_user', { p_id: id, p_auth: auth }, 'service_role')
     for (const u of ['soldier', 'lead', 'deputy']) expect(await code(invite(u, id))).toBe('DENIED')
     expect(await code(invite('manager', U.soldier.id))).toBe('INVALID')
-    expect((await target('קישורית')).error).toMatch('קישור אישי')
+    expect((await target('קישורית')).id).toBe(id)
     const x = await invite('manager', id), y = await invite('manager', id)
     expect((await byLink(x)).error).toMatch('כבר נוצל'); expect((await byLink(y)).id).toBe(id); expect((await byLink('')).error).toMatch('כבר נוצל')
     expect(JSON.stringify((await db.query('select * from app.invites')).rows)).not.toContain(y)

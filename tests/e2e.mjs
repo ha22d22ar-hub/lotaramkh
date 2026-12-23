@@ -374,7 +374,7 @@ try {
     await p.getByText('השם לא מוכר').waitFor()
     await p.getByLabel('שם פרטי').fill('דוגמה'); await p.getByRole('button', { name: 'כניסה' }).click(); await p.getByRole('heading', { name: 'בחר קוד אישי' }).waitFor()
     await go(boss, 'users'); await boss.getByText('עוד לא בחרו קוד (1)').waitFor(); await shot(boss, 'waiting')
-    assert.equal(await boss.getByRole('button', { name: 'הכן קישור' }).count(), 0)
+    await boss.evaluate(() => { navigator.share = async (x) => { window.sent = x.text } }); await boss.getByRole('button', { name: 'שלח קישור לכולם' }).click(); assert.equal((await boss.evaluate(() => window.sent)).split('\n').at(-1), await boss.evaluate(() => location.origin + location.pathname))
     await p.getByRole('heading', { name: 'בחר קוד אישי' }).waitFor(); await p.getByLabel('קוד בן 6 ספרות').fill('482913'); await p.getByLabel('אותו קוד שוב').fill('482914'); await p.getByRole('button', { name: 'שמור קוד' }).click(); await p.getByText('לא זהים').waitFor(); await shot(p, 'code-set')
     await p.getByLabel('אותו קוד שוב').fill('482913'); await p.getByRole('button', { name: 'שמור קוד' }).click()
     await p.getByLabel('תאריך לידה').fill('2005-05-20'); await p.getByLabel('תאריך שחרור').fill('2027-08-01'); await shot(p, 'dates'); await p.getByRole('button', { name: 'שמור והמשך' }).click(); 

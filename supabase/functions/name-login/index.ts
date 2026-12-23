@@ -1,4 +1,4 @@
-// כניסה עם שם פרטי וקוד אישי, ובפעם הראשונה עם השם בלבד (חיילים ומפקדי צוותים) או בקישור אישי. הכול נבדק במסד (name_target), כולל הגבלת ניסיונות לפי מכשיר וחיבור.
+// כניסה עם שם פרטי וקוד אישי, ובפעם הראשונה עם השם בלבד או בקישור אישי. הכול נבדק במסד (name_target), כולל הגבלת ניסיונות לפי מכשיר וחיבור.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }

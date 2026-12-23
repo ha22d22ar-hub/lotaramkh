@@ -14,33 +14,29 @@ function useUsers() {
   return { users, err, load }
 }
 
-const inviteLink = async (id: string) => `${location.origin}${location.pathname}#/login?i=${await call<string>('make_invite', { p_id: id })}`
+/** אותה כתובת לכולם. בכניסה הראשונה כותבים שם פרטי ובוחרים קוד. */
+const site = () => location.origin + location.pathname
+const INVITE = () => `זה הקישור לאפליקציית המחלקה. כותבים שם פרטי, בוחרים קוד אישי ונכנסים:\n${site()}`
 const linkText = (u: User, link: string, once: string) => `שלום ${u.full_name}, זה קישור הכניסה האישי שלך לאפליקציית המחלקה. ${once} אל תעביר אותו הלאה:\n${link}`
 const sendText = (text: string) => navigator.share ? navigator.share({ text }).catch(() => {}) : navigator.clipboard.writeText(text).then(() => toast('הקישור הועתק'), () => toast('ההעתקה נכשלה. סמן את הקישור והעתק ידנית.'))
-const FIRST = 'הוא תקף לשבוע, ובכניסה תבחר קוד.'
 
-/** מראה של name_target בשרת: חיילים ומפקדי צוותים נכנסים בפעם הראשונה עם השם בלבד */
-const byNameOnly = (u: User) => u.role === 'soldier' || u.role === 'team_lead'
-
-function Waiting({ users, reload }: { users: User[]; reload: () => void }) {
-  const [links, setLinks] = useState<Record<string, string>>({}), [busy, setBusy] = useState(''), [err, setErr] = useState('')
-  const make = async (u: User) => { setBusy(u.id); setErr(''); try { const l = await inviteLink(u.id); setLinks((x) => ({ ...x, [u.id]: l })); reload() } catch (e) { setErr(message(e)) } finally { setBusy('') } }
+function Waiting({ users }: { users: User[] }) {
   if (!users.length) return null
   return <details className="card pad" open><summary><b>עוד לא בחרו קוד ({users.length})</b></summary>
-    <p className="sub">חיילים ומפקדי צוותים פותחים את האתר, כותבים שם פרטי ובוחרים קוד. מנהל, סגן או מילואימניק צריך בפעם הראשונה קישור אישי, ושולחים אותו רק אליו.</p><Err>{err}</Err>
-    {users.map((u) => <div key={u.id} className="row"><span className="grow"><b>{u.full_name}</b><span className="sub">{byNameOnly(u) ? 'נכנס עם השם הפרטי' : links[u.id] ? 'הקישור מוכן' : u.invited_until ? `יש קישור בתוקף עד ${fmtTime(u.invited_until)}` : 'אין קישור'}</span></span>
-      {byNameOnly(u) ? null : links[u.id] ? <button className="btn main" onClick={() => sendText(linkText(u, links[u.id], FIRST))}>שלח</button> : <button className="btn" disabled={!!busy} onClick={() => make(u)}>{u.invited_until ? 'קישור חדש' : 'הכן קישור'}</button>}</div>)}</details>
+    <p className="sub">אותו קישור לכולם. בכניסה הראשונה כותבים שם פרטי ובוחרים קוד.</p>
+    <p><b>{users.map((u) => u.full_name).join(', ')}</b></p>
+    <button className="btn main" onClick={() => sendText(INVITE())}>שלח קישור לכולם</button></details>
 }
 
 /** מראה של app.can_admin בשרת */
 const mayAdmin = (m: Meta, u: User) => m.me.owner || (u.role === 'manager' ? m.me.role === 'manager' && (u.id === m.me.id || !m.people.some((p) => p.owner)) : m.me.role === 'manager' || u.role !== 'deputy')
 
 export function Users() {
-  const { users, err, load } = useUsers(), m = useMeta(), [q, setQ] = useState(''), [role, setRole] = useState('')
+  const { users, err } = useUsers(), m = useMeta(), [q, setQ] = useState(''), [role, setRole] = useState('')
   const found = users?.filter((u) => (!role || u.role === role) && [u.full_name, u.phone, u.phone?.replace('+972', '0'), u.email].join(' ').includes(q.trim()))
   return <>
     <button className="btn main big" onClick={() => go('users/new')}>הוספת משתמש</button>
-    {users && <Waiting reload={load} users={users.filter((u) => u.active && u.name_login && !u.has_code && !(u.access_until && u.access_until < today()) && mayAdmin(m, u))} />}
+    {users && <Waiting users={users.filter((u) => u.active && u.name_login && !u.has_code && !(u.access_until && u.access_until < today()) && mayAdmin(m, u))} />}
     <input type="search" aria-label="חיפוש משתמש" placeholder="חיפוש לפי שם, טלפון או מייל" value={q} onChange={(e) => setQ(e.target.value)} />
     <Pick label="תפקיד" value={role} onChange={setRole} empty="כל התפקידים" options={Object.entries(ROLES)} />
     <Err>{err}</Err>
@@ -98,7 +94,7 @@ function Form({ user }: { user?: User }) {
         {v.role === 'reservist' && <F label="הגישה מסתיימת בתאריך" hint="אחרי התאריך הזה הכניסה נחסמת אוטומטית."><input required type="date" value={v.access_until} onChange={(e) => d.set({ access_until: e.target.value })} /></F>}
         {v.role === 'deputy' && <Chips label="מה מותר לו" options={Object.entries(PERMS)} value={v.perms} onChange={(x) => d.set({ perms: toggle(v.perms, x) })} />}
         <Check label="כניסה עם שם פרטי בלבד" checked={v.name_login} onChange={(name_login) => d.set({ name_login })} />
-        {v.name_login && <p className="sub">{v.role === 'soldier' || v.role === 'team_lead' ? 'בכניסה הראשונה מספיק השם' : 'בכניסה הראשונה צריך קישור אישי'}, ואז בוחרים קוד אישי בן 6 ספרות. מאז נכנסים עם השם והקוד.</p>}
+        {v.name_login && <p className="sub">בכניסה הראשונה מספיק השם, ואז בוחרים קוד אישי בן 6 ספרות. מאז נכנסים עם השם והקוד.</p>}
       </div>
       <Err>{err}</Err>
       <button className="btn main big" disabled={busy}>{busy ? 'שומר…' : 'שמור'}</button>
@@ -111,20 +107,19 @@ function Access({ user: u, reload }: { user: User; reload: () => void }) {
   const run = async (f: () => Promise<unknown>) => { setBusy(true); setErr(''); try { await f(); reload() } catch (e) { setErr(message(e)) } finally { setBusy(false) } }
   const first = u.name_login && !u.has_code
   const make = () => run(async () => {
-    if (first) return setLink(await inviteLink(u.id))
     const { token_hash, type } = await userAccess(u.id, 'link')
     setLink(`${location.origin}${location.pathname}#/login?t=${token_hash}&k=${type}`)
   })
-  const share = () => sendText(linkText(u, link, first ? FIRST : 'הוא חד-פעמי.'))
+  const share = () => sendText(linkText(u, link, 'הוא חד-פעמי.'))
   return <div className="card pad">
     <h2>כניסה ומכשירים</h2>
     <p className="sub">{u.last_seen ? `נכנס לאחרונה ${fmtTime(u.last_seen)} מ-${u.device}. מחובר ב-${u.open_sessions} מכשירים.` : 'עוד לא נכנס לאפליקציה.'}</p>
     <Err>{err}</Err>
     {link && <div className="note ok"><span className="ltr" style={{ overflowWrap: 'anywhere' }}>{link}</span><button className="btn main" onClick={share}>שלח או העתק</button></div>}
     <div className="btns">
-      {u.active && <button className="btn" disabled={busy} onClick={make}>קישור כניסה</button>}
+      {u.active && <button className="btn" disabled={busy} onClick={first ? () => void sendText(INVITE()) : make}>קישור כניסה</button>}
       {!!u.open_sessions && <button className="btn" disabled={busy} onClick={() => confirm(`לנתק את ${u.full_name} מכל המכשירים?`) && run(() => call('disconnect_user', { p_id: u.id }))}>נתק מכל המכשירים</button>}
-      {u.has_code && <button className="btn" disabled={busy} onClick={() => confirm(`לאפס את הקוד של ${u.full_name}? כל המכשירים שלו ינותקו, ${byNameOnly(u) ? 'ומי שייכנס ראשון עם השם יבחר קוד חדש.' : 'וכדי להיכנס שוב יהיה צורך בקישור אישי ממך.'}`) && run(() => call('reset_login_code', { p_id: u.id }).then(() => toast(byNameOnly(u) ? 'הקוד אופס. אפשר להיכנס עם השם ולבחור קוד חדש.' : 'הקוד אופס. עכשיו שלח קישור כניסה.')))}>אפס קוד כניסה</button>}
+      {u.has_code && <button className="btn" disabled={busy} onClick={() => confirm(`לאפס את הקוד של ${u.full_name}? כל המכשירים שלו ינותקו, ומי שייכנס ראשון עם השם יבחר קוד חדש.`) && run(() => call('reset_login_code', { p_id: u.id }).then(() => toast('הקוד אופס. אפשר להיכנס עם השם ולבחור קוד חדש.')))}>אפס קוד כניסה</button>}
       {!u.owner && <button className={'btn' + (u.active ? ' danger' : '')} disabled={busy} onClick={() => (!u.active || confirm(`להשבית את ${u.full_name}? הכניסה תיחסם מיד. כל התיעודים יישמרו עם השם.`))
         && run(() => call('save_user', { p_id: u.id, p_base: u.version, p_patch: { active: !u.active } }))}>{u.active ? 'השבת משתמש' : 'הפעל מחדש'}</button>}
     </div>
