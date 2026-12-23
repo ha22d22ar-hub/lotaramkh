@@ -250,6 +250,20 @@ describe('דוחות וסיכום שבועי', () => {
     }
     expect(await code(create('soldier', { kind: 'report', title: 'x', on_date: s.today, data: { report_type: 'other' } }))).not.toBe('OK')
   })
+  test('כל פעולה בדוח מגיעה למנהל המחלקה עם שם, תאריך ושעה', async () => {
+    const got = async () => (await db.query(`select profile_id p, title, body, url from app.notices where key like 'report:%' order by id desc limit 1`)).rows[0], n = async () => (await db.query(`select count(*)::int n from app.notices where key like 'report:%'`)).rows[0].n
+    const ver = async (id) => (await db.query('select version v from app.records where id = $1', [id])).rows[0].v
+    const r = await create('soldier', { kind: 'report', title: 'דוח בדיקה', on_date: s.today, data: { report_type: 'infra' } })
+    const name = (await db.query('select full_name f from app.profiles where id = $1', [U.soldier.id])).rows[0].f, stamp = (await db.query(`select to_char(now() at time zone 'Asia/Jerusalem','DD.MM.YYYY') d`)).rows[0].d
+    let x = await got(); expect(x).toMatchObject({ p: U.manager.id, title: 'דוח הוגש: דוח בדיקה', url: 'r/' + r.id }); expect(x.body.startsWith(`${name}, ${stamp} בשעה `)).toBe(true); expect(x.body).toMatch(/\d\d:\d\d/)
+    await save('soldier', r.id, await ver(r.id), { data: { sections: { א: 'ב' } } }); expect((await got()).title).toBe('דוח נערך: דוח בדיקה')
+    await save('deputy', r.id, await ver(r.id), { status: 'returned', data: { review_note: 'חסר' } }); expect((await got()).title).toBe('דוח הוחזר לתיקון: דוח בדיקה')
+    await save('soldier', r.id, await ver(r.id), { status: 'submitted' }); expect((await got()).title).toBe('דוח הוגש שוב: דוח בדיקה')
+    await save('deputy', r.id, await ver(r.id), { status: 'approved' }); expect((await got()).title).toBe('דוח אושר: דוח בדיקה')
+    const c = await n(); await save('manager', r.id, await ver(r.id), { deleted: true }); expect(await n()).toBe(c) // על פעולה של עצמו אין התראה
+    const log = await rpc(db, U.manager.claims, 'search_audit', { p_q: null, p_actor: null, p_entity: 'report', p_action: null, p_from: null, p_to: null, p_before: null }); expect(log[0]).toMatchObject({ action: 'delete', entity_id: r.id })
+    await create('soldier', { kind: 'doc', title: 'לא דוח', on_date: s.today }); expect(await n()).toBe(c)
+  })
   test('המייל כולל מדדים, קישורים ומצגת, בלי תוכן רגיש', async () => {
     out.length = 0
     await setting('weekly', { site: 'https://app.example/' })

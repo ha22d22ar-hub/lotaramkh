@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { canCreate, isLate, isOpen, KIND_LIST, KINDS, activityDate, matches, roleName, canMessage, REPORT_HINTS, REPORT_TYPES, REPORTS, type NewReport } from '../lib/model'
+import { canCreate, has, isLate, isOpen, KIND_LIST, KINDS, activityDate, matches, roleName, canMessage, REPORT_HINTS, REPORT_TYPES, REPORTS, type NewReport } from '../lib/model'
 import { signOut, useStore } from '../lib/store'
 import { GreetPick } from '../Greet'
 import { PushCard } from '../Push'
 import { CalendarCard } from '../Calendar'
 import { FaceCard } from '../Face'
-import { fmtDate, PRESETS, preset, today, type Preset } from '../lib/dates'
+import { fmtDate, today } from '../lib/dates'
 import { canControl } from './Control'
+import { MonthTabs } from './Counts'
 import type { Kind } from '../lib/types'
 import { go } from '../nav'
 import { F, Pick, RecList, useMeta, useName } from '../ui'
@@ -14,7 +15,7 @@ import { F, Pick, RecList, useMeta, useName } from '../ui'
 export function KindList({ kind, initial }: { kind: Kind; initial?: string | null }) {
   const { records } = useStore(), m = useMeta(), name = useName()
   const [q, setQ] = useState(''), [status, setStatus] = useState(initial ?? (kind === 'task' ? 'active' : '')), [team, setTeam] = useState(''), [period, setPeriod] = useState(''), [type, setType] = useState(''), [day, setDay] = useState('')
-  const range = day ? { from: day, to: day } : period ? preset(period as Preset) : null, report = kind === 'report'
+  const range = day ? { from: day, to: day } : period ? { from: period + '-01', to: period + '-31' } : null, report = kind === 'report'
   const st = Object.entries(KINDS[kind].statuses)
   const items = [...records.values()].filter((r) => r.kind === kind && !r.data.routine && (!team || r.team_id === team) && matches(r, q, name)
     && (!range || (r.on_date! >= range.from && r.on_date! <= range.to)) && (!type || r.data.report_type === type)
@@ -23,9 +24,10 @@ export function KindList({ kind, initial }: { kind: Kind; initial?: string | nul
       : kind === 'task' && ['active', 'mine', 'today', 'late'].includes(status) ? (a.due_date ?? '9').localeCompare(b.due_date ?? '9') : activityDate(b).localeCompare(activityDate(a)))
   return <>
     {kind === 'report'
-      ? <div className="reports">{Object.entries(REPORTS).map(([k, t]) => <button key={k} className="btn main" onClick={() => go('new/report?type=' + k)}>{t}</button>)}</div>
+      ? <div className="reports">{Object.entries(REPORTS).map(([k, t]) => <button key={k} className="btn main" onClick={() => go(k === 'tzelem' ? k : 'new/report?type=' + k)}>{t}</button>)}</div>
       : canCreate(m, kind) && <button className="btn main big" onClick={() => go('new/' + kind)}>{KINDS[kind].add}</button>}
     {kind === 'task' && <div className="btns">{canControl(m) && <button className="btn" onClick={() => go('control')}>שליטה</button>}<button className="btn" onClick={() => go('gantt')}>גאנט</button><button className="btn" onClick={() => go('print/plan')}>תוכנית שבועית</button><button className="btn" onClick={() => go('routines')}>פעולות יומיות</button></div>}
+    {report && has(m, 'audit') && <button className="btn" onClick={() => go('report-log')}>מי עשה מה בדוחות</button>}
     <input type="search" aria-label="חיפוש ברשימה" placeholder="חיפוש ברשימה" value={q} onChange={(e) => setQ(e.target.value)} />
     <div className="two">
       {st.length > 1 && <Pick label="סטטוס" value={status} onChange={setStatus} empty="הכול" options={[...(kind === 'task' ? [['active', 'כל הפתוחות'], ['mine', 'שלי'], ['today', 'להיום'], ['late', 'באיחור']] as [string, string][] : []), ...st]} />}
@@ -33,8 +35,8 @@ export function KindList({ kind, initial }: { kind: Kind; initial?: string | nul
     </div>
     {report && <div className="two">
       <Pick label="סוג דוח" value={type} onChange={setType} empty="כל הדוחות" options={Object.entries(REPORTS)} />
-      <Pick label="תקופה" value={period} onChange={(p) => { setPeriod(p); setDay('') }} empty="כל הזמן" options={PRESETS.map((p) => [p, p])} />
       <F label="תאריך מסוים"><input type="date" value={day} onChange={(e) => { setDay(e.target.value); setPeriod('') }} /></F></div>}
+    {report && <MonthTabs all value={period} onChange={(p) => { setPeriod(p); setDay('') }} />}
     {report && <p aria-live="polite"><b>{items.length} דוחות</b>{type && `, ${REPORT_TYPES[type]}`}{day && ` מ-${fmtDate(day)}`}</p>}
     <RecList items={items} empty={`אין כאן ${KINDS[kind].many}.`} showKind={kind === 'report'} />
   </>

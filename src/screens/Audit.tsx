@@ -76,8 +76,9 @@ export function AuditItem({ a, onRestore }: { a: AuditRow; onRestore?: () => voi
   </details>
 }
 
-export function Audit() {
-  const m = useMeta(), empty = { q: '', actor: '', entity: '', action: '', from: '', to: '' }
+/** only: יומן של סוג אחד בלבד */
+export function Audit({ only = '' }: { only?: string }) {
+  const m = useMeta(), empty = { q: '', actor: '', entity: only, action: '', from: '', to: '' }
   const [f, setF] = useState(empty), [rows, setRows] = useState<AuditRow[]>([]), [more, setMore] = useState(false), [err, setErr] = useState(''), [tick, setTick] = useState(0)
   const fetchRows = (before: number | null) => call<AuditRow[]>('search_audit', { p_q: f.q || null, p_actor: f.actor || null, p_entity: f.entity || null, p_action: f.action || null, p_from: f.from || null, p_to: f.to || null, p_before: before })
   useEffect(() => {
@@ -92,7 +93,7 @@ export function Audit() {
     <details><summary>סינון</summary><div className="two">
       <Pick label="מי" value={f.actor} onChange={(actor) => setF({ ...f, actor })} empty="כולם" options={m.people.map((p) => [p.id, p.full_name])} />
       <Pick label="פעולה" value={f.action} onChange={(action) => setF({ ...f, action })} empty="הכול" options={Object.entries(ACTIONS)} />
-      <Pick label="סוג" value={f.entity} onChange={(entity) => setF({ ...f, entity })} empty="הכול" options={Object.entries(ENTITIES)} />
+      {!only && <Pick label="סוג" value={f.entity} onChange={(entity) => setF({ ...f, entity })} empty="הכול" options={Object.entries(ENTITIES)} />}
       <F label="מתאריך"><input type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></F>
       <F label="עד תאריך"><input type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></F>
     </div></details>

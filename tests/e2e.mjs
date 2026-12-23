@@ -192,7 +192,7 @@ try {
     const card = boss.locator('details[open]')
     await card.getByLabel('פריט חדש').fill('רקמה')
     await card.getByRole('button', { name: 'שמור' }).click()
-    await boss.getByText('ההגדרה נשמרה').waitFor()
+    await card.waitFor({ state: 'detached' }) // נסגר אחרי השמירה. הודעה נכנסת יכולה להחליף את "נשמרה".
     await go(soldier, 'sync'); await soldier.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(soldier)
     await go(soldier, 'new/doc')
     await soldier.getByRole('button', { name: 'רקמה' }).waitFor()
@@ -331,11 +331,17 @@ try {
     await soldier.getByLabel('חיפוש ברשימה').fill('ציר'); await soldier.getByText('1 דוחות').waitFor(); await shot(soldier, 'report-list')
   })
   await step('ספירות: חוסר מחושב, והפריטים חוזרים בספירה הבאה', async () => {
-    await go(boss, 'new/report?type=tzelem'); await boss.getByLabel('שם פריט 1').fill('משקפת'); await boss.getByLabel('צריך להיות').fill('10'); await boss.getByRole('button', { name: 'הגש' }).click(); await boss.getByText('הספירה ריקה').waitFor()
-    await boss.getByLabel('נספרו').fill('8'); await boss.getByText('חסר 2').waitFor(); await shot(boss, 'tzelem')
-    await boss.getByRole('button', { name: 'הגש' }).click(); await boss.getByText('חסרים 2 בפריט אחד').waitFor(); await synced(boss); await shot(boss, 'tzelem-view')
+    await go(boss, 'new/report?type=tzelem'); await boss.getByRole('button', { name: 'הדבק מגיליון' }).click()
+    await boss.getByLabel('שורות מהגיליון').fill('פריט\tשם חתום\tמס"ד\tסטטוס\nמשקפת\tחייל לדוגמה\t000111\tבפנים\t\t\n"""כוונת"" א"\t\t222\t\u200b\nאמצעי ג\tמפקד לדוגמה\t\tבלוץ\n\t\t\t\u200b'); await boss.getByRole('button', { name: 'הוסף 3 פריטים' }).click()
+    await boss.getByRole('group', { name: 'סטטוס "כוונת" א' }).getByRole('button', { name: 'בחוץ' }).click(); await shot(boss, 'tzelem')
+    await boss.getByRole('button', { name: 'הגש' }).click(); await boss.getByRole('cell', { name: '000111' }).waitFor(); await synced(boss); await shot(boss, 'tzelem-view')
     const [f] = await Promise.all([boss.waitForEvent('download'), boss.getByRole('button', { name: 'מצגת' }).click()]); assert.equal(readFileSync(await f.path()).subarray(0, 2).toString(), 'PK')
-    await go(boss, 'new/report?type=tzelem'); assert.equal(await boss.getByLabel('שם פריט 1').inputValue(), 'משקפת'); assert.equal(await boss.getByLabel('צריך להיות').inputValue(), '10'); assert.equal(await boss.getByLabel('נספרו').inputValue(), ''); await boss.getByText('כבר הגשת').waitFor()
+    const [x] = await Promise.all([boss.waitForEvent('download'), boss.getByRole('button', { name: 'Excel' }).click()]); assert.equal(readFileSync(await x.path()).subarray(0, 2).toString(), 'PK'); if (shots) await x.saveAs(shots + '/arms.xlsx')
+    await boss.getByRole('button', { name: 'כל הספירות לפי חודשים' }).click(); await boss.getByRole('button', { name: 'בוצע', exact: true }).waitFor(); await shot(boss, 'tzelem-month')
+    const [y] = await Promise.all([boss.waitForEvent('download'), boss.getByRole('button', { name: /^Excel לכל/ }).click()]); assert.equal(readFileSync(await y.path()).subarray(0, 2).toString(), 'PK'); if (shots) await y.saveAs(shots + '/year.xlsx')
+    await boss.getByRole('button', { name: 'השנה הקודמת' }).click(); await boss.getByText('אין ספירות בחודש הזה').waitFor()
+    await go(boss, 'list/report'); await shot(boss, 'report-months'); await boss.getByRole('button', { name: 'מי עשה מה בדוחות' }).click(); await boss.getByText(/יצירה, דוח "סיור בתשתיות אימון/).first().waitFor(); await shot(boss, 'report-log')
+    await go(boss, 'new/report?type=tzelem'); assert.equal(await boss.locator('.arm').count(), 3); assert.equal(await boss.locator('.seg [aria-pressed=true]').count(), 0); await boss.getByText('כבר הגשת').waitFor(); await boss.getByRole('button', { name: 'הגש' }).click(); await boss.getByText('הספירה ריקה').waitFor()
     await go(boss, 'new/report?type=stock'); assert.ok(await boss.locator('.crow').count() >= 1); await shot(boss, 'stock-count')
   })
   await step('מדדים: השוואה ופירוט', async () => {
@@ -583,7 +589,7 @@ try {
   if (PART === 5) await step('פרופיל מלא, בלי עגלה וכרטיס נסיעה', async () => {
     await go(boss, ''); for (const x of ['יציאה לעגלה', 'כרטיס נסיעה', 'בקשות']) assert.equal(await boss.getByRole('button', { name: x, exact: true }).count(), 0)
     await shot(boss, 'home-reports'); await go(boss, 'people'); await boss.getByRole('button', { name: /חייל ב׳/ }).first().click(); await boss.getByText('מסדרים בשנה האחרונה').waitFor()
-    await go(boss, 'settings'); await boss.locator('summary', { hasText: 'פריטים: ספירת צל״ם' }).click(); await shot(boss, 'report-settings')
+    await go(boss, 'settings'); await boss.locator('summary', { hasText: 'פריטים: ספירת מלאי בינוי מבצעי' }).click(); await shot(boss, 'report-settings')
   })
 
   if (PART === 3) await step('בעלים: עריכת האפליקציה', async () => {
@@ -619,7 +625,7 @@ try {
     const wide = await login('0500000001', { viewport: { width: 1280, height: 800 } })
     await shot(wide, 'desktop')
     await boss.setViewportSize({ width: 340, height: 700 })
-    for (const p of [boss, wide]) for (const h of ['', 'add', 'account', 'list/inventory', 'list/textile', 'new/textile', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=infra', 'new/report?type=stock', 'new/task', 'list/task', 'gantt', 'gantt?by=month&g=person', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
+    for (const p of [boss, wide]) for (const h of ['', 'add', 'account', 'list/inventory', 'list/textile', 'new/textile', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=infra', 'new/report?type=stock', 'tzelem', 'report-log', 'new/task', 'list/task', 'gantt', 'gantt?by=month&g=person', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
       await go(p, h); await p.waitForTimeout(120)
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'גלישה במסך ' + h)
     }

@@ -17,7 +17,7 @@ export function SettingsScreen() {
     <SignoutRules key={'o' + s.signouts.version} />
     <Library key={'l' + s.library.version} />
     <Teams />
-    {(['report_infra', 'report_tzelem', 'report_stock', 'report_security', 'work_types', 'inventory_categories', 'file_categories', 'meeting_partners'] as ListKey[]).filter((k) => s[k]).map((k) => <ListEditor key={k + s[k].version} k={k} />)}
+    {(['report_infra', 'report_stock', 'report_security', 'work_types', 'inventory_categories', 'file_categories', 'meeting_partners'] as ListKey[]).filter((k) => s[k]).map((k) => <ListEditor key={k + s[k].version} k={k} />)}
   </>
 }
 
@@ -79,7 +79,7 @@ function SignoutRules() {
     <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => save({ report_to: v })}>שמור</button></div></details>
 }
 
-const COUNTS: ListKey[] = ['report_tzelem', 'report_stock']
+const COUNTS: ListKey[] = ['report_stock']
 function ListEditor({ k }: { k: ListKey }) {
   const { settings } = useMeta(), d = useDraft('set-' + k, () => ({ items: settings[k].value, version: settings[k].version, add: '' })), { items, add, version } = d.value
   const { save, err, busy } = useSave(k, version, d.done)

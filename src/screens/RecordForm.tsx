@@ -6,17 +6,18 @@ import { save, useStore } from '../lib/store'
 import type { Count, Kind, Patch, Rec, RecordData, ReportType } from '../lib/types'
 import { back, go } from '../nav'
 import { PhotoPicker } from '../Photos'
-import { CountEditor } from './Counts'
+import { ArmsEditor, CountEditor } from './Counts'
 import { Check, Chips, DraftNote, Err, F, Pick, toast, toggle, useDraft, useMeta, useName } from '../ui'
 
 type V = Pick<Rec, 'title' | 'body' | 'status' | 'team_id' | 'on_date' | 'due_date' | 'done_date' | 'assignees' | 'shared_with' | 'sensitive' | 'data'> & { id: string; seen: Rec | null }
 
 export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; reportType?: ReportType }) {
   const m = useMeta(), name = useName(), { records } = useStore(), me = m.me
-  const type = rec?.data.report_type ?? reportType, counting = isCount(type)
+  const type = rec?.data.report_type ?? reportType, counting = isCount(type), arms = type === 'tzelem'
   // הפריטים שהוגדרו, ואם לא הוגדרו: מהספירה הקודמת, ובציוד קבוע גם מהמלאי. "נספרו" תמיד מתחיל ריק.
   const firstCount = (): Count[] => {
     const all = [...records.values()], last = all.filter((r) => r.kind === 'report' && r.data.report_type === type && r.data.counts?.length).sort((a, b) => b.on_date!.localeCompare(a.on_date!) || b.created_at.localeCompare(a.created_at))[0]?.data.counts ?? []
+    if (arms) return last.map((c) => ({ ...c, state: '', note: '' }))
     const names = reportList(m, type), blank = (name: string, want: number | null = null): Count => ({ name, want, have: null })
     if (names.length) return names.map((n) => blank(n, last.find((c) => c.name === n)?.want))
     if (last.length) return last.map((c) => blank(c.name, c.want))
@@ -50,9 +51,10 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
     const { seen, ...rest } = v
     const title = kind === 'report' ? `${REPORT_TYPES[type!]} ${short(v.on_date!)}` : v.title.trim()
     if (!title) return setErr('חסרה כותרת. כתוב במשפט קצר במה מדובר.')
-    const counts = counting ? (v.data.counts ?? []).filter((c) => c.name.trim() || c.have != null || c.want != null || c.note?.trim()).map((c) => ({ ...c, name: c.name.trim() })) : []
+    const counts = counting ? (v.data.counts ?? []).filter((c) => c.name.trim() || c.holder || c.serial || c.have != null || c.want != null || c.note?.trim()).map((c) => ({ ...c, name: c.name.trim() })) : []
     if (counting && counts.some((c) => !c.name)) return setErr('יש שורה בלי שם פריט. כתוב מה נספר או הסר אותה.')
-    if (counting && !counts.some((c) => c.have != null)) return setErr('הספירה ריקה. מלא כמה נספרו לפחות בפריט אחד.')
+    if (arms && !counts.some((c) => c.state)) return setErr('הספירה ריקה. סמן סטטוס לפחות בפריט אחד.')
+    if (counting && !arms && !counts.some((c) => c.have != null)) return setErr('הספירה ריקה. מלא כמה נספרו לפחות בפריט אחד.')
     if (kind === 'report' && !counting && !v.body.trim() && !Object.values(v.data.sections ?? {}).some((x) => x.trim())) return setErr('הדוח ריק. מלא לפחות סעיף אחד.')
     const after: Patch = { title, body: rest.body, status: rest.status, team_id: rest.team_id, on_date: rest.on_date, due_date: rest.due_date, done_date: rest.done_date,
       assignees: rest.assignees, shared_with: rest.shared_with, sensitive: rest.sensitive, data: counting ? { ...rest.data, counts } : rest.data }
@@ -88,7 +90,8 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
           <F label="תאריך">
             <input type="date" required value={v.on_date ?? ''} onChange={(e) => d.set({ on_date: e.target.value || null })} /></F>
           {v.seen?.body && <F label="תוכן"><textarea value={v.body} onChange={(e) => d.set({ body: e.target.value })} /></F>}
-          {counting && <CountEditor list={v.data.counts ?? []} onChange={(counts) => data({ counts })} />}
+          {arms && <ArmsEditor list={v.data.counts ?? []} onChange={(counts) => data({ counts })} />}
+          {counting && !arms && <CountEditor list={v.data.counts ?? []} onChange={(counts) => data({ counts })} />}
           {sections.map((s) => <F key={s} label={s}><textarea value={v.data.sections?.[s] ?? ''} onChange={(e) => data({ sections: { ...v.data.sections, [s]: e.target.value } })} /></F>)}
           <PhotoPicker rec={v.id} data={v.data} onData={data} label="תמונות מהשטח" />
         </>}

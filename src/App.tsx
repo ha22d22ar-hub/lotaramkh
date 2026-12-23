@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { configured } from './lib/api'
-import { appCfg, KINDS, REPORTS, type NewReport } from './lib/model'
+import { appCfg, has, KINDS, REPORTS, type NewReport } from './lib/model'
 import { noticeTo, signOut, start, useStore } from './lib/store'
 import type { Kind } from './lib/types'
 import { back, go, useRoute } from './nav'
@@ -22,6 +22,7 @@ import { Login } from './screens/Login'
 import { Home } from './screens/Home'
 import { EditApp } from './screens/EditApp'
 import { Account, Add, KindList } from './screens/Lists'
+import { ArmsScreen } from './screens/Counts'
 import { RecordForm } from './screens/RecordForm'
 import { RecordView } from './screens/RecordView'
 import { SearchScreen } from './screens/Search'
@@ -94,7 +95,7 @@ export function App() {
         if (b === 'file') return [KINDS.file.many, <LibraryScreen key={location.hash} query={query} />]
         if (b === 'routine') return ['פעולות יומיות', <RoutinesScreen query={new URLSearchParams('v=set')} />]
         if (b === 'move') return ['תנועות מלאי', <MovesScreen />]
-        return b in KINDS ? [KINDS[b as Kind].many, <KindList key={location.hash} kind={b as Kind} initial={query.get('s')} />] : missing
+        return b in KINDS ? [KINDS[b as Kind].many, <KindList key={location.hash} kind={b as Kind} initial={query.get('s')}/>] : missing
       case 'add': return ['מה להוסיף?', <Add />]
       case 'new': if (b === 'textile') return ['תיעוד טקסטיל', <TextileForm key={location.hash} copy={s.records.get(query.get('copy') ?? '')} scan={query.has('scan')} />]
         if (b === 'inventory') return ['פריט חדש', <InventoryForm key="new" />]
@@ -106,6 +107,8 @@ export function App() {
       case 'r': return !rec ? missing : c === 'edit' ? ['עריכת ' + KINDS[rec.kind].one, rec.kind === 'textile' ? <TextileForm key={b} rec={rec} /> : rec.kind === 'inventory' ? <InventoryForm key={b} rec={rec} /> : rec.kind === 'file' ? <FileForm key={b} rec={rec} /> : rec.kind === 'routine' ? <RoutineForm key={b} rec={rec} /> : rec.kind === 'task' ? <TaskForm key={b} rec={rec} /> : <RecordForm key={b} kind={rec.kind} rec={rec} />] : rec.kind === 'file' ? ['מסמך', <FileView key={b} r={rec} />] : rec.kind === 'routine' ? ['פעולה חוזרת', <RoutineView key={b} r={rec} />] : rec.data.routine ? ['פעולה יומית', <RunView key={b} r={rec} />] : rec.kind === 'inventory' ? ['פריט מלאי', <ItemView key={b} r={rec} />] : rec.kind === 'task' ? ['משימה', <TaskView key={b + query.get('ack')} r={rec} ack={query.has('ack')} />] : [KINDS[rec.kind].one, <RecordView key={b} r={rec} />]
       case 'library': return b === 'log' ? ['יומן ייצוא', <ExportLog />] : b === 'trash' ? ['סל מחזור', <TrashScreen />] : b === 'links' ? ['קישורים פעילים', <LinksScreen />] : missing
       case 'routines': return ['פעולות יומיות', <RoutinesScreen key={query.get('v')} query={query} />]
+      case 'report-log': return has(s.meta!, 'audit') ? ['פעולות בדוחות', <Audit only="report" />] : missing
+      case 'tzelem': return ['ספירת צל״ם', <ArmsScreen />]
       case 'export': return ['ייצוא נתונים', <ExportScreen />]
       case 'messages': return b === 'new' ? ['הודעה חדשה', <MessageForm />] : ['הודעות', <Messages />]
       case 'signouts': return ['חתימה על ציוד', <SignoutsScreen />]

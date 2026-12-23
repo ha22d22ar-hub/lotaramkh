@@ -70,6 +70,7 @@ export function RecordView({ r }: { r: Rec }) {
     {asking === 'delete' && <div className="note bad"><span>למחוק את "{r.title}"? המחיקה תירשם ביומן הביקורת, והמנהל יוכל לשחזר.</span>
       <div className="btns"><button className="btn danger" onClick={() => { void put({ deleted: true }, 'נמחק'); go('list/' + r.kind, true) }}>מחק</button><button className="btn" onClick={() => setAsking('')}>השאר</button></div></div>}
 
+    {d.report_type === 'tzelem' && <button className="btn" onClick={() => go('tzelem')}>כל הספירות לפי חודשים</button>}
     {['report', 'doc', 'meeting'].includes(r.kind) && <ReportExport r={r} />}
     <LinkedFiles id={r.id} />
     <p className="sub">נוצר על ידי {name(r.created_by)}, {fmtTime(r.created_at)}. עודכן על ידי {name(r.updated_by)}, {fmtTime(r.updated_at)}.</p>

@@ -5,7 +5,7 @@ import { Section, useMeta } from '../ui'
 import { canControl } from './Control'
 
 const ICONS: Record<string, string> = {
-  'new/report?type=infra': 'M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6', 'new/report?type=tzelem': 'M6 4h12v17H6zM9 2h6v4H9zM9 11h1M12 11h3M9 15h1M12 15h3', 'new/report?type=stock': 'M4 21V10l8-6 8 6v11zM8 21v-8h8v8M8 17h8', 'new/report?type=security': 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4',
+  'new/report?type=infra': 'M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6', tzelem: 'M6 4h12v17H6zM9 2h6v4H9zM9 11h1M12 11h3M9 15h1M12 15h3', 'new/report?type=stock': 'M4 21V10l8-6 8 6v11zM8 21v-8h8v8M8 17h8', 'new/report?type=security': 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4',
   signouts: 'M3 20h18M5 16l1-4L16 2l3 3L9 15zM14 4l3 3', messages: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', 'messages/new': 'M4 10v4h3l8 5V5l-8 5zM18 9a4 4 0 0 1 0 6',
   'list/file': 'M3 6h6l2 3h10v10H3z', 'list/inventory': 'M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8', routines: 'M4 6l2 2 3-3M4 15l2 2 3-3M13 7h7M13 16h7',
   people: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 3.500a4 4 0 0 1 0 7M19 14.500a5 5 0 0 1 3 4.500v2',
@@ -23,7 +23,7 @@ export function allLinks(m: Meta): Group[] {
     ['יום יום', [...on(inside, ['signouts', 'חתימה על ציוד', m.signouts?.mine]),
       ['messages', 'הודעות'], ...on(canMessage(m), ['messages/new', 'הודעה לחיילים']), ['list/file', 'מסמכים'], ['list/inventory', 'מלאי'], ['routines', 'פעולות יומיות'], ['people', 'אנשים']]],
     ['משימות ותכנון', [...on(canControl(m), ['control', 'שליטה']), ['list/meeting', KINDS.meeting.many], ...on(boss || !!m.musters?.some((x) => x.mark), ['musters', 'מסדרים']), ['gantt', 'גאנט'], ['print/plan', 'תוכנית שבועית']]],
-    ['דוחות', [...Object.entries(REPORTS).map(([k, t]): Link => ['new/report?type=' + k, t]), ['list/report', 'דוחות שהוגשו']]],
+    ['דוחות', [...Object.entries(REPORTS).map(([k, t]): Link => [k === 'tzelem' ? k : 'new/report?type=' + k, t]), ['list/report', 'דוחות שהוגשו']]],
     ['תיעוד ונתונים', [['list/doc', KINDS.doc.many], ['list/textile', KINDS.textile.many], ['metrics', 'מדדים'], ['history', 'היסטוריה'], ['export', 'ייצוא נתונים']]],
     ['ניהול וחשבון', [...on(!!m.me.owner, ['edit', 'עריכת האפליקציה']), ...on(has(m, 'users'), ['users', 'משתמשים']), ...on(boss, ['safe', 'כספת סיסמאות']), ...on(has(m, 'settings'), ['settings', 'הגדרות']), ...on(has(m, 'audit'), ['audit', 'יומן ביקורת']), ...on(boss, ['library/log', 'יומן ייצוא']), ['account', 'החשבון שלי']]],
   ]

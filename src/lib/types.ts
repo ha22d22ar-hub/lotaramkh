@@ -70,7 +70,9 @@ export interface Extras { ack?: true; log_add?: { id: string; text: string; phot
 /** daily ו-weekly הוחלפו, ונשארו רק כדי להציג רשומות ישנות */
 export type ReportType = 'infra' | 'tzelem' | 'stock' | 'security' | 'daily' | 'weekly'
 /** שורת ספירה: want כמה צריך להיות, have כמה נספרו */
-export interface Count { name: string; want: number | null; have: number | null; note?: string }
+export interface Count { name: string; want: number | null; have: number | null; note?: string
+  /** צל״ם: שם חתום, מס״ד וסטטוס, במקום כמויות */
+  holder?: string; serial?: string; state?: string }
 
 export interface SettingsMap {
   alerts: { daily_report_time: string; daily_report_deadline: string; daily_report_days: number[]; daily_report_people: string[]; due_soon_days: number; meetings_ahead_days: number }

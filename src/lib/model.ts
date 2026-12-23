@@ -47,7 +47,10 @@ export const isCount = (t?: string) => t === 'tzelem' || t === 'stock'
 export const reportList = (m: Meta, t?: string): string[] => (m.settings as unknown as Record<string, { value: string[] } | undefined>)['report_' + t]?.value ?? []
 /** כמה חסר בשורת ספירה. עודף לא מקזז חוסר של פריט אחר. */
 export const missing = (c: Count) => (c.want != null && c.have != null ? Math.max(0, c.want - c.have) : 0)
-export const countText = (c: Count) => [c.want != null && `צריך ${c.want}`, c.have != null ? `נספרו ${c.have}` : 'לא נספר', missing(c) > 0 && `חסר ${missing(c)}`, c.note].filter(Boolean).join(', ')
+/** הסטטוסים מהגיליון של המחלקה */
+export const ARM_STATES = ['בפנים', 'בחוץ', 'באפסון']
+export const armTotals = (l: Count[]): [string, number][] => [...new Set([...ARM_STATES, ...l.map((c) => c.state ?? '')])].map((s): [string, number] => [s || 'לא סומן', l.filter((c) => (c.state ?? '') === s).length]).filter(([s, n]) => n || s === 'בפנים' || s === 'בחוץ')
+export const countText = (c: Count) => c.state !== undefined ? [c.holder && `חתום: ${c.holder}`, c.serial && `מס״ד ${c.serial}`, c.state || 'לא סומן', c.note].filter(Boolean).join(', ') : [c.want != null && `צריך ${c.want}`, c.have != null ? `נספרו ${c.have}` : 'לא נספר', missing(c) > 0 && `חסר ${missing(c)}`, c.note].filter(Boolean).join(', ')
 /** תוכן הדוח כזוגות כותרת ותוכן, לייצוא */
 export const reportParts = (r: Rec): [string, string][] => [...(r.body ? [['תוכן', r.body] as [string, string]] : []), ...(r.data.counts ?? []).map((c): [string, string] => [c.name, countText(c)]), ...Object.entries(r.data.sections ?? {}).filter(([, t]) => t.trim())]
 export const PRIORITIES: Record<string, string> = { normal: 'רגילה', high: 'גבוהה', urgent: 'דחופה' }
@@ -119,7 +122,7 @@ export function matches(r: Rec, q: string, name: (id: string) => string) {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return true
   const d = r.data
-  const hay = [r.title, r.body, d.result, ...(d.log ?? []).map((x) => x.text), ...(d.checklist ?? []).map((x) => x.text), d.work_type, d.partner, d.category, d.sku, ...(d.tags ?? []), d.versions?.find((x) => x.id === d.cur)?.name, place(d), r.kind === 'inventory' && KINDS.inventory.statuses[r.status], r.kind === 'move' && MOVES[d.type!], d.notes, ...(d.materials ?? []).map((x) => x.name), ...Object.values(d.sections ?? {}), ...(d.counts ?? []).flatMap((c) => [c.name, c.note]), r.kind === 'report' && REPORT_TYPES[d.report_type!], ...r.assignees.map(name), name(r.created_by)]
+  const hay = [r.title, r.body, d.result, ...(d.log ?? []).map((x) => x.text), ...(d.checklist ?? []).map((x) => x.text), d.work_type, d.partner, d.category, d.sku, ...(d.tags ?? []), d.versions?.find((x) => x.id === d.cur)?.name, place(d), r.kind === 'inventory' && KINDS.inventory.statuses[r.status], r.kind === 'move' && MOVES[d.type!], d.notes, ...(d.materials ?? []).map((x) => x.name), ...Object.values(d.sections ?? {}), ...(d.counts ?? []).flatMap((c) => [c.name, c.note, c.holder, c.serial]), r.kind === 'report' && REPORT_TYPES[d.report_type!], ...r.assignees.map(name), name(r.created_by)]
     .join(' ').toLowerCase()
   return words.every((w) => hay.includes(w))
 }

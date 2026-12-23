@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { fmtDate } from '../lib/dates'
-import { exportEverything, exportModule, MODULES, reportSheet } from '../lib/exportAll'
+import { exportEverything, exportModule, MODULES, armsSheet, reportSheet } from '../lib/exportAll'
 import { exportSheets } from '../lib/inventory'
 import { KINDS, REPORT_TYPES, reportList, reportParts } from '../lib/model'
 import { loadPhoto } from '../lib/photos'
@@ -33,7 +33,7 @@ async function reportDeck(r: Rec, name: string) {
 }
 export function ReportExport({ r }: { r: Rec }) {
   const name = useName(), [err, setErr] = useState(''), run = (f: () => Promise<unknown>) => { setErr(''); f().catch((e) => { console.error(e); setErr('הייצוא נכשל. אם יש בדוח תמונות, בדוק שיש חיבור ונסה שוב.') }) }
-  return <><div className="btns"><button className="btn" onClick={() => go('print/rec?id=' + r.id)}>PDF או הדפסה</button>{r.kind === 'report' && <><button className="btn" onClick={() => run(() => exportSheets(`${r.title}.xlsx`, [reportSheet([r], name)]))}>Excel</button><button className="btn" onClick={() => run(() => reportDeck(r, name(r.created_by)))}>מצגת</button></>}</div><Err>{err}</Err></>
+  return <><div className="btns"><button className="btn" onClick={() => go('print/rec?id=' + r.id)}>PDF או הדפסה</button>{r.kind === 'report' && <><button className="btn" onClick={() => run(() => exportSheets(`${r.title}.xlsx`, [r.data.report_type === 'tzelem' && r.data.counts?.length ? armsSheet(r, name) : reportSheet([r], name)]))}>Excel</button><button className="btn" onClick={() => run(() => reportDeck(r, name(r.created_by)))}>מצגת</button></>}</div><Err>{err}</Err></>
 }
 export function RecPrint({ id }: { id: string }) {
   const r = useStore().records.get(id), name = useName(), m = useMeta(), order = reportList(m, r?.data.report_type)

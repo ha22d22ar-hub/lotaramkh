@@ -2,7 +2,7 @@ import { DAYS, runs } from './routines.ts'
 import { date, exportSheets, num, stockSheets, text, type Sheet } from './inventory'
 import { clock, today } from './dates'
 import { isTask } from './metrics.ts'
-import { KINDS, PRIORITIES, REPORT_TYPES, reportParts } from './model'
+import { armTotals, KINDS, PRIORITIES, REPORT_TYPES, reportParts } from './model'
 import { cur, pathName } from './library'
 import { runSheet } from '../screens/Routines'
 import type { Meta, Rec } from './types'
@@ -34,3 +34,17 @@ export const reportSheet = (list: Rec[], name: (id: string) => string): Sheet =>
 
 export const exportModule = (k: string, all: Rec[], m: Meta, name: (id: string) => string) => exportSheets(`${MODULES.find(([x]) => x === k)![1]} ${today()}.xlsx`, sheetsOf(k, all, m, name))
 export const exportEverything = (all: Rec[], m: Meta, name: (id: string) => string) => exportSheets(`כל הנתונים ${today()}.xlsx`, MODULES.flatMap(([k]) => sheetsOf(k, all, m, name)))
+
+/** ספירת צל״ם באותן עמודות כמו הגיליון של המחלקה */
+export const armsSheet = (r: Rec, name: (id: string) => string): Sheet => ['ספירת צל״ם', [['פריט', 28], ['שם חתום', 20], ['מס"ד', 16], ['סטטוס', 12], ['תאריך תיקוף', 13], ['שם מתקף', 20], ['הערה', 30]],
+  [...r.data.counts!.map((c) => [text(c.name), text(c.holder), text(c.serial), text(c.state), date(r.on_date), text(name(r.created_by)), text(c.note)]), [], ...armTotals(r.data.counts!).map(([s, n]) => [text(`סה"כ ${s}`), num(n)])]]
+
+/** כל ימי החודש, עם הספירה האחרונה שהוגשה בכל יום. הרשימה ממוינת מהישן לחדש. */
+export const armDays = (list: Rec[], month: string) => Array.from({ length: new Date(+month.slice(0, 4), +month.slice(5), 0).getDate() }, (_, i) => { const day = `${month}-${String(i + 1).padStart(2, '0')}`; return { day, r: list.findLast((x) => x.on_date === day) } })
+/** לשונית של חודש, באותו מבנה כמו הגיליון של המחלקה */
+export function armsMonthSheet(title: string, days: ReturnType<typeof armDays>, name: (id: string) => string): Sheet {
+  const last = days.findLast((d) => d.r)?.r, l = last?.data.counts ?? [], n = (s: string) => l.filter((c) => c.state === s).length
+  return [title, [['פריט', 28], ['שם חתום', 20], ['מס"ד', 16], ['סטטוס', 12], ['תאריך תיקוף', 13], ['שם מתקף', 20], ['סה"כ בפנים', 12], ['סה"כ בחוץ', 12], [' ', 4], ['תאריך', 13], ['תיקוף', 12], ['שם מתקף', 20]],
+    Array.from({ length: Math.max(l.length, days.length) }, (_, i) => { const c = l[i], d = days[i]
+      return [text(c?.name), text(c?.holder), text(c?.serial), text(c?.state), c ? date(last!.on_date) : null, c ? text(name(last!.created_by)) : null, i ? null : num(n('בפנים')), i ? null : num(n('בחוץ')), null, date(d?.day), text(d?.r && 'בוצע'), text(d?.r && name(d.r.created_by))] })]
+}
