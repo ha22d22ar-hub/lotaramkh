@@ -548,7 +548,7 @@ try {
     const text = sol.locator('main textarea').first(); await text.fill('באמצע כתיבה')
     await go(boss, 'messages/new'); await boss.getByLabel('מה ההודעה?').fill('מסדר מחר בשמונה בבוקר.\nלהגיע עם ציוד מלא.'); await boss.getByRole('button', { name: 'כל המחלקה' }).click(); await shot(boss, 'msg-new')
     await boss.getByRole('button', { name: /^שלח ל/ }).click(); await boss.getByText(/אישרו 0 מתוך/).waitFor()
-    await sol.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await sol.getByRole('alertdialog').getByText('מסדר מחר').waitFor(); await shot(sol, 'msg-popup')
+    await sol.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await sol.getByRole('alertdialog').getByText('מסדר מחר').waitFor(); await sol.getByRole('alertdialog').getByRole('heading', { name: 'פקודה!' }).waitFor(); await shot(sol, 'msg-popup')
     await sol.keyboard.press('Escape'); assert.ok(await sol.evaluate(() => document.querySelector('.shell').inert && !!document.querySelector('.popup')), 'שאר המסך חסום')
     await sol.context().setOffline(true); await sol.getByRole('button', { name: 'קראתי ואישרתי' }).click(); await sol.getByRole('alertdialog').waitFor({ state: 'detached' }); assert.equal(await text.inputValue(), 'באמצע כתיבה')
     await sol.context().setOffline(false); await synced(sol)
@@ -560,6 +560,17 @@ try {
     const p = await login('0500000005'); assert.match(await p.locator('.clock').innerText(), /^\d\d:\d\d$/); await shot(p, 'greet-ask')
     await p.getByRole('button', { name: 'נסיכה' }).click(); await p.getByText('מה קורה נסיכה?').waitFor(); await p.getByText('איך לפנות אליך?').waitFor({ state: 'detached' }); await shot(p, 'greet')
     await go(p, 'more'); await shot(p, 'more-soldier'); await p.locator('summary', { hasText: 'החשבון שלי' }).click(); await shot(p, 'more-account'); await p.getByRole('button', { name: 'מלך', exact: true }).click(); await synced(p); await go(p, ''); await p.getByText('מה קורה יא מלך?').waitFor(); await p.context().close()
+  })
+
+  if (PART === 6) await step('חיבור Google Calendar: דילוג, חיבור וניתוק', async () => {
+    const api = (q = '') => fetch(`http://localhost:${BACK}/dev/calendar${q}`).then((r) => r.json()); await api('?site=' + FRONT)
+    const p = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem' }).then((c) => c.newPage()); p.setDefaultTimeout(8000); p.on('dialog', (d) => d.accept()); p.on('pageerror', (e) => errors.push(e.message))
+    await p.goto(URL_); await p.getByLabel('שם פרטי').fill('0500000005'); await p.getByRole('button', { name: 'שלח לי קוד' }).click(); await p.getByLabel(/הקוד שנשלח/).fill('123456'); await p.getByRole('button', { name: 'כניסה' }).click()
+    await p.getByRole('button', { name: 'המשך בלי עדכונים הפעם' }).click(); await p.getByRole('heading', { name: 'חיבור ליומן שלך' }).waitFor(); await shot(p, 'cal-gate'); await p.getByRole('button', { name: 'לא עכשיו' }).click(); await p.getByText('שלום').waitFor()
+    await go(p, 'more'); await p.locator('summary', { hasText: 'החשבון שלי' }).click(); await shot(p, 'cal-card'); await p.getByRole('button', { name: 'חבר יומן' }).click(); await p.getByRole('heading', { name: 'היומן מחובר' }).waitFor(); await shot(p, 'cal-ok')
+    const [mine] = await api(); assert.ok(mine.length > 0 && mine.every((x) => x.summary && !x.description))
+    await p.getByRole('link', { name: 'חזרה לאפליקציה' }).click(); await p.getByText('שלום').waitFor(); await go(p, 'sync'); await p.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(p); await go(p, 'more'); await p.locator('summary', { hasText: 'החשבון שלי' }).click()
+    await p.getByRole('button', { name: 'נתק את היומן' }).click(); await p.getByRole('button', { name: 'חבר יומן' }).waitFor(); assert.deepEqual(await api(), []); await p.context().close()
   })
 
   if (PART === 2) await step('עוד: כל המסכים נפתחים מהתפריט', async () => {

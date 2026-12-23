@@ -15,7 +15,7 @@ export function Popup() {
   if (!x) return null
   const ok = async () => { setBusy(true); setErr(''); try { await ackPopup(x.id) } catch (e) { console.error(e); setErr('לא הצלחנו לשמור את האישור במכשיר. נסה שוב.') } finally { setBusy(false) } }
   return <div className="popup"><div key={x.id} role="alertdialog" aria-modal="true" aria-labelledby="popup-t" aria-describedby="popup-b">
-    <h2 id="popup-t">הודעה מ{x.from}</h2><p className="sub">{fmtTime(x.at)}{list.length > 1 && ` · עוד ${list.length - 1} אחריה`}</p>
+    <h2 id="popup-t">פקודה!</h2><p><b>הודעה מ{x.from}</b></p><p className="sub">{fmtTime(x.at)}{list.length > 1 && ` · עוד ${list.length - 1} אחריה`}</p>
     <p id="popup-b" className="pre">{x.body}</p><Err>{err}</Err>
     <button className="btn main big" autoFocus disabled={busy} onClick={ok}>קראתי ואישרתי</button></div></div>
 }
@@ -44,7 +44,7 @@ export function MessageForm() {
 function Item({ x, reload }: { x: Msg; reload: () => void }) {
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false), wait = x.people?.filter((p) => !p.acked_at && p.active) ?? [], done = x.people?.filter((p) => p.acked_at) ?? []
   const run = async (fn: string, msg: string) => { setBusy(true); setErr(''); try { await call(fn, { p_id: x.id }); toast(msg); void sync(); reload() } catch (e) { setErr(message(e)) } finally { setBusy(false) } }
-  return <div className="card pad"><div><p className="pre"><b>{x.body}</b></p><p className="sub">{x.from}, {fmtTime(x.at)}{x.audience && ` · אל: ${x.audience}`}</p></div>
+  return <div className="card pad"><div><p className="cmd">פקודה!</p><p className="pre"><b>{x.body}</b></p><p className="sub">{x.from}, {fmtTime(x.at)}{x.audience && ` · אל: ${x.audience}`}</p></div>
     {x.mine && <p className="sub">{x.mine.acked_at ? `אישרת ב-${fmtTime(x.mine.acked_at)}` : 'עוד לא אישרת'}</p>}
     {x.people && <>
       <p className="chips"><span className={'tag ' + (wait.length ? 'bad' : 'ok')}>{wait.length ? `אישרו ${done.length} מתוך ${done.length + wait.length}` : 'כולם אישרו'}</span>{x.ended_at && <span className="tag">הופסקה</span>}</p>

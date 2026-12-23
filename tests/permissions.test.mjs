@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import pptx from 'pptxgenjs'
 import { metrics } from '../src/lib/metrics.ts'
 import { sendWeek } from '../supabase/functions/jobs/core.ts'
+import { finish, startUrl, work } from '../supabase/functions/calendar/core.ts'
 import { addPhoto, claimsFor, createDb, dropFile, rpc, seed, seePhoto } from '../dev/db.mjs'
 
 let db, s, U
@@ -902,5 +903,62 @@ describe('ביקורת', () => {
   test('היומן והפריטים חסינים ממחיקה', async () => {
     for (const q of ['delete from app.audit_log', `update app.audit_log set actor_name='x'`, 'truncate app.audit_log', 'delete from app.records'])
       await expect(db.query(q)).rejects.toThrow()
+  })
+})
+
+describe('Google Calendar', () => {
+  test('חיבור, סנכרון של שינויים בלבד, מידע רגיש, תקלות וניתוק', async () => {
+    const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created', key = (await db.query(`select value v from app.private where key = 'cron_key'`)).rows[0].v
+    const cals = new Map(); let log = [], down = 0, revoked = false, scope = SCOPE, n = 0
+    const e = { rpc: (f, a) => rpc(db, {}, f, a, 'service_role'), client: 'cid', secret: 'sec', self: 'https://x.test/functions/v1/calendar', fetch: async (u, i = {}) => {
+      const x = new URL(u), p = x.pathname.split('/').slice(4), j = (s, b) => new Response(b === undefined ? null : JSON.stringify(b), { status: s }), b = typeof i.body === 'string' ? JSON.parse(i.body) : null
+      log.push(`${i.method} ${x.pathname}`)
+      if (x.pathname === '/token') return revoked ? j(400, { error: 'invalid_grant' }) : j(200, { access_token: 'at', refresh_token: 'RT-SECRET', scope })
+      if (x.pathname === '/revoke') return j(200, {})
+      if (down) return j(down, {})
+      if (!p[0]) { cals.set('c' + ++n, new Map()); return j(200, { id: 'c' + n }) }
+      const c = cals.get(p[0]); if (!c) return j(404, {})
+      if (!p[1]) { if (i.method === 'DELETE') { cals.delete(p[0]); return j(204) } return j(200, { id: p[0] }) }
+      if (i.method === 'POST') { if (c.has(b.id)) return j(409, {}); expect(b.id).toMatch(/^[a-v0-9]{5,}$/); c.set(b.id, b); return j(200, b) }
+      if (!c.has(p[2])) return j(i.method === 'DELETE' ? 410 : 404, {})
+      if (i.method === 'DELETE') { c.delete(p[2]); return j(204) } c.set(p[2], b); return j(200, b) } }
+    const meta = async (u) => (await pull(u)).meta.calendar, start = (u) => rpc(db, U[u].claims, 'calendar_start', {}), go = async (u, q = { code: 'k' }) => finish(e, new URLSearchParams({ state: await start(u), ...q })), names = (c) => [...cals.get(c).values()].map((x) => x.summary)
+    expect(await meta('soldier')).toEqual({ ready: false, state: 'none' }); expect(await code(start('soldier'))).toBe('INVALID')
+    await expect(work(e, 'bad')).rejects.toThrow(); await work({ ...e, secret: '' }, key); expect((await meta('soldier')).ready).toBe(false); await work(e, key); expect((await meta('soldier')).ready).toBe(true)
+    for (const f of ['calendar_work', 'calendar_claim', 'calendar_link', 'calendar_done']) await expect(rpc(db, U.manager.claims, f, {})).rejects.toThrow()
+    const u = new URL(startUrl(e, 'st')); expect(u.searchParams.get('scope')).toBe(SCOPE); expect(u.searchParams.get('access_type')).toBe('offline')
+    // משימה עם שעה, רגישה, ופגישה
+    const t = randomUUID(), hid = randomUUID(), meet = randomUUID()
+    await save('manager', t, 0, { kind: 'task', title: 'בדיקת יומן', body: 'פרטים פנימיים', assignees: [U.soldier.id], due_date: s.day(2), data: { due_time: '14:30' } })
+    await save('manager', hid, 0, { kind: 'task', title: 'סודי ליומן', body: 'סוד', assignees: [U.soldier.id], due_date: s.day(2), sensitive: true })
+    await save('manager', meet, 0, { kind: 'meeting', title: 'פגישת יומן', on_date: s.day(3), assignees: [U.soldier.id], data: {} })
+    await rpc(db, U.manager.claims, 'save_muster', { p_id: randomUUID(), p_base: 0, p_title: 'מסדר יומן', p_dow: 4, p_at: '09:00', p_remind: '08:00', p_takers: [U.lead.id], p_report_to: U.manager.id, p_active: true })
+    // ביטול, קישור משומש, הרשאה חסרה
+    expect(await go('soldier', { error: 'access_denied' })).toBe('no'); const once = await start('soldier'); expect(await finish(e, new URLSearchParams({ state: 'nope', code: 'k' }))).toBe('bad')
+    scope = 'openid'; expect(await finish(e, new URLSearchParams({ state: once, code: 'k' }))).toBe('no'); scope = SCOPE; expect(await finish(e, new URLSearchParams({ state: once, code: 'k' }))).toBe('bad'); expect(cals.size).toBe(0)
+    expect(await go('soldier')).toBe('ok'); expect(await meta('soldier')).toEqual({ ready: true, state: 'on' })
+    const all = names('c1'); expect(all).toEqual(expect.arrayContaining(['משימה: בדיקת יומן', 'פגישה: פגישת יומן', 'מסדר יומן'])); expect(all.join()).not.toMatch('סודי'); expect(JSON.stringify([...cals.get('c1').values()])).not.toMatch('פרטים פנימיים')
+    const by = (x) => [...cals.get('c1').values()].find((y) => y.summary.includes(x)); expect(by('בדיקת יומן').start).toEqual({ dateTime: s.day(2) + 'T14:30:00', timeZone: 'Asia/Jerusalem' })
+    expect(by('פגישת יומן')).toMatchObject({ start: { date: s.day(3) }, end: { date: s.day(4) } }); expect(by('מסדר יומן')).toMatchObject({ recurrence: ['RRULE:FREQ=WEEKLY'], start: { dateTime: '2026-12-24T09:00:00' } })
+    // בלי שינוי לא פונים ל-Google בכלל
+    log = []; await work(e, key); expect(log).toEqual([])
+    const rec = async (id) => (await pull('manager')).records.find((r) => r.id === id)
+    await save('manager', t, (await rec(t)).version, { title: 'שם חדש', due_date: s.day(5) }); down = 503; expect((await work(e, key)).failed).toBe(1); down = 0
+    log = []; await work(e, key); expect(log).toEqual([]) // ממתין לפני ניסיון חוזר
+    await db.query('update app.calendar_links set retry_at = now()'); await work(e, key); expect(by('שם חדש').start.dateTime).toBe(s.day(5) + 'T14:30:00'); expect(all.length).toBe(names('c1').length)
+    await save('manager', meet, (await rec(meet)).version, { sensitive: true }); await save('manager', t, (await rec(t)).version, { status: 'cancelled' }); await work(e, key); expect(names('c1').join()).not.toMatch(/שם חדש|פגישת יומן/)
+    // הרשאה שבוטלה, וחיבור מחדש לאותו יומן
+    await db.query(`update app.calendar_events set hash = 'x' where profile_id = $1`, [U.soldier.id]); revoked = true; await work(e, key); revoked = false; expect((await meta('soldier')).state).toBe('lost')
+    expect((await db.query(`select 1 from app.notices where key like 'callost:%' and profile_id = $1`, [U.soldier.id])).rows.length).toBe(1)
+    expect(await go('soldier')).toBe('ok'); expect(cals.size).toBe(1)
+    // ניתוק מוחק את היומן, ומחיקה ידנית מנתקת
+    await rpc(db, U.soldier.claims, 'calendar_off', {}); await work(e, key); expect(cals.has('c1')).toBe(false); expect((await meta('soldier')).state).toBe('off')
+    expect(await go('soldier')).toBe('ok'); cals.delete('c2'); await db.query(`update app.calendar_events set hash = 'x' where profile_id = $1`, [U.soldier.id]); await work(e, key); expect((await meta('soldier')).state).toBe('off')
+    // מי שהושבת מאבד את היומן, ודילוג לא מנתק
+    await rpc(db, U.soldier2.claims, 'calendar_skip', {}); expect((await meta('soldier2')).state).toBe('skip'); expect(await go('soldier2')).toBe('ok'); await rpc(db, U.soldier2.claims, 'calendar_skip', {}); expect((await meta('soldier2')).state).toBe('on')
+    await db.query('update app.profiles set active = false where id = $1', [U.soldier2.id]); await work(e, key); expect(cals.size).toBe(0); await db.query('update app.profiles set active = true where id = $1', [U.soldier2.id])
+    expect((await db.query('select count(*)::int n from app.calendar_links where token is not null')).rows[0].n).toBe(0)
+    for (const x of ['audit_log', 'notices']) expect((await db.query(`select count(*)::int n from app.${x} y where to_jsonb(y)::text like '%RT-SECRET%'`)).rows[0].n).toBe(0)
+    await db.query(`update app.musters set active = false where title = 'מסדר יומן'`)
   })
 })

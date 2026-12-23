@@ -88,6 +88,14 @@ export async function readForm(image: string): Promise<FormRead> {
   throw new ApiError(body?.message ?? 'אין חיבור לקריאת הטופס. הצילום נשמר, אפשר למלא ידנית.', body?.hint ?? 'NETWORK')
 }
 
+/** כתובת האישור של Google. החיבור עצמו נשמר בשרת כשהמשתמש חוזר משם. */
+export async function calendarUrl(): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('calendar', { body: {} })
+  if (!error) return (data as { url: string }).url
+  const body = await (error.context as Response | undefined)?.json?.().catch(() => null)
+  throw new ApiError(body?.message ?? OFFLINE, body?.hint ?? 'NETWORK')
+}
+
 /** שליחת הסיכום השבועי עכשיו, דרך אותה פונקציה שהתזמון משתמש בה */
 export async function sendWeek(id: string): Promise<void> {
   const { error } = await supabase.functions.invoke('jobs', { body: { id }, timeout: 90_000 })
