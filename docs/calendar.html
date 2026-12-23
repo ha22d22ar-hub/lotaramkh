@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta name="theme-color" content="#c8102e" /><title>חיבור היומן</title>
+<style>body{margin:0;min-height:100dvh;display:grid;place-content:center;justify-items:center;gap:16px;padding:24px;text-align:center;font:18px/1.5 system-ui,sans-serif;color:#fff;background:linear-gradient(135deg,#e3203a,#c8102e 50%,#7a0618)}h1{margin:0;font-size:2rem}p{margin:0;max-width:26em}a{padding:16px 28px;border-radius:16px;background:#fff;color:#97091f;font-weight:700;text-decoration:none}a:focus-visible{outline:3px solid #ffcf33;outline-offset:3px}</style></head>
+<body><h1 id="t"></h1><p id="p"></p><a href="./">חזרה לאפליקציה</a>
+<script>
+var m = { ok: ['היומן מחובר', 'המשימות, הפגישות והמסדרים שלך יופיעו ב-Google Calendar, ביומן בשם "המחלקה". אפשר לחזור לאפליקציה.'], no: ['היומן לא חובר', 'לא אושרה הגישה. אפשר לנסות שוב מתוך האפליקציה, ובמסך של Google לאשר את כל מה שמבוקש.'], bad: ['החיבור לא הושלם', 'אולי עבר יותר מדי זמן. חזור לאפליקציה ונסה שוב.'] }[location.hash.slice(1)] || ['חיבור היומן', 'חזור לאפליקציה כדי לחבר את היומן.']
+document.getElementById('t').textContent = m[0]; document.getElementById('p').textContent = m[1]
+</script></body></html>
