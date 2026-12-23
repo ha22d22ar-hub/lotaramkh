@@ -66,7 +66,7 @@ export const REQ_STATES = { asked: ['ממתין לתשובה', 'warn'], approved
 /** שייך לצוות, גם כמפקד שזה צוות נוסף שלו. מראה של app.mine בשרת. */
 export const inTeam = (p: Person, t: string | null) => !!t && (p.team_id === t || !!p.extra_teams?.includes(t))
 export const GREETS = { king: { pick: 'מלך', say: 'מה קורה יא מלך?' }, princess: { pick: 'נסיכה', say: 'מה קורה נסיכה?' }, name: { pick: 'רק בשם', say: 'מה קורה?' } }
-export const canMessage = (m: Meta) => m.me.role === 'manager'
+export const canMessage = (m: Meta) => m.me.role === 'manager' || m.me.role === 'team_lead'
 export const leads = (m: Meta, t: string | null) => m.me.role === 'team_lead' && inTeam(m.me, t)
 /** הצוותים שמותר לבחור לפריט. ריק כשאין בחירה. */
 export const teamChoice = (m: Meta, admin: boolean, now: string | null) => admin || (m.me.role === 'team_lead' && !!m.me.extra_teams?.length) ? m.teams.filter((t) => (t.active && (admin || inTeam(m.me, t.id))) || t.id === now).map((t): [string, string] => [t.id, t.name]) : []

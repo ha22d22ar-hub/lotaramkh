@@ -23,7 +23,7 @@ export function allLinks(m: Meta): Group[] {
   const boss = m.me.role === 'manager', inside = m.me.role !== 'reservist', on = (ok: boolean, ...l: Link[]) => (ok ? l : [])
   return [
     ['יום יום', [...on(inside, ['signouts', 'חתימה על ציוד', m.signouts?.mine]),
-      ['messages', 'הודעות'], ...on(canMessage(m), ['messages/new', 'הודעה לחיילים']), ['list/file', 'מסמכים'], ['list/inventory', 'מלאי'], ['routines', 'פעולות יומיות'], ['people', 'אנשים']]],
+      ['messages', 'הודעות'], ...on(canMessage(m), ['messages/new', boss ? 'הודעה לחיילים' : 'שליחת הודעה']), ['list/file', 'מסמכים'], ['list/inventory', 'מלאי'], ['routines', 'פעולות יומיות'], ['people', 'אנשים']]],
     ['משימות ותכנון', [...on(canControl(m), ['control', 'שליטה']), ['list/meeting', KINDS.meeting.many], ...on(inside, ['musters', 'מסדרים'], ['week-plan', 'לו״ז שבועי']), ...on(boss, ['releases', 'שחרור וימי הולדת']), ['gantt', 'גאנט'], ['print/plan', 'תוכנית שבועית']]],
     ['דוחות', [...Object.entries(REPORTS).map(([k, t]): Link => [k === 'tzelem' ? k : 'new/report?type=' + k, t]), ['list/report', 'דוחות שהוגשו']]],
     ['תיעוד ונתונים', [['list/doc', KINDS.doc.many], ['list/textile', KINDS.textile.many], ['metrics', 'מדדים'], ['history', 'היסטוריה'], ['export', 'ייצוא נתונים']]],

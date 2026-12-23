@@ -101,7 +101,7 @@ export interface SettingsMap {
 }
 export interface CleanDay { kind: 'small' | 'big'; who: 'girls' | 'boys' | 'all'; place: string; remind: string; due: string }
 export type Settings = { [K in keyof SettingsMap]: { value: SettingsMap[K]; version: number } }
-export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; popups?: PopupMsg[]; cleaning?: { day: string; mark: boolean; done: { items: { t: string; ok: boolean }[]; note: string; by: string; at: string } | null } | null; calendar?: { ready: boolean; state: 'none' | 'skip' | 'on' | 'lost' | 'drop' | 'off' }; signouts?: { mine: number; confirm: number }; requests?: { drive: boolean; wait: number }; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
+export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; popups?: PopupMsg[]; /** מנהל המחלקה */ head?: string | null; cleaning?: { day: string; mark: boolean; done: { items: { t: string; ok: boolean }[]; note: string; by: string; at: string } | null } | null; calendar?: { ready: boolean; state: 'none' | 'skip' | 'on' | 'lost' | 'drop' | 'off' }; signouts?: { mine: number; confirm: number }; requests?: { drive: boolean; wait: number }; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
 /** הודעת מנהל שמחכה לאישור */
 export interface PopupMsg { id: string; body: string; at: string; from: string }
 

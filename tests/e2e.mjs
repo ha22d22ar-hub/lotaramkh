@@ -564,6 +564,12 @@ try {
     boss.once('dialog', () => {}); await boss.getByRole('button', { name: 'הפסק הודעה' }).click(); await boss.getByText('הופסקה', { exact: true }).waitFor(); await sol.context().close()
   })
 
+  if (PART === 3) await step('מפקד צוות שולח הודעה לצוות שלו ולמנהל המחלקה בלבד', async () => {
+    const p = await login('0500000003'); await go(p, 'messages/new'); await p.getByLabel('מה ההודעה?').fill('חסר לנו בד'); const g = p.getByRole('group', { name: 'למי לשלוח?' })
+    assert.deepEqual(await g.getByRole('button').allInnerTexts(), ['צוות טקסטיל', 'צוות סדנה', 'מנהל לדוגמה'], 'שני הצוותים שלו, בלי כל המחלקה'); await g.getByRole('button', { name: 'מנהל לדוגמה' }).click(); await shot(p, 'msg-lead'); await p.getByRole('button', { name: 'שלח לאדם אחד' }).click(); await p.getByText(/אישרו 0 מתוך 1/).waitFor()
+    await boss.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await boss.getByRole('alertdialog').getByText('חסר לנו בד').waitFor(); await boss.getByRole('button', { name: 'קראתי ואישרתי' }).click(); await boss.getByRole('alertdialog').waitFor({ state: 'detached' }); await synced(boss); await p.context().close()
+  })
+
   if (PART === 3) await step('שעון וברכה אישית במסך הבית', async () => {
     const p = await login('0500000005'); assert.match(await p.locator('.clock').innerText(), /^\d\d:\d\d$/); await shot(p, 'greet-ask')
     await p.getByRole('button', { name: 'נסיכה' }).click(); await p.getByText('מה קורה נסיכה?').waitFor(); await p.getByText('איך לפנות אליך?').waitFor({ state: 'detached' }); await shot(p, 'greet')

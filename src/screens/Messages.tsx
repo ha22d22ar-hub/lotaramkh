@@ -22,8 +22,8 @@ export function Popup() {
 
 export function MessageForm() {
   const m = useMeta(), boss = m.me.role === 'manager', [id] = useState(() => crypto.randomUUID()), [body, setBody] = useState(''), [to, setTo] = useState<string[]>([]), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
-  if (!canMessage(m)) return <Err>רק מנהלי המחלקה יכולים לשלוח הודעות.</Err>
-  const teams = m.teams.filter((t) => t.active && (boss || leads(m, t.id))), people = m.people.filter((p) => p.active && p.id !== m.me.id && (boss || leads(m, p.team_id)))
+  if (!canMessage(m)) return <Err>רק מנהלים ומפקדי צוותים יכולים לשלוח הודעות.</Err>
+  const teams = m.teams.filter((t) => t.active && (boss || leads(m, t.id))), people = m.people.filter((p) => p.active && p.id !== m.me.id && (boss || leads(m, p.team_id))), head = boss ? undefined : m.people.find((p) => p.id === m.head && p.active)
   const all = to.includes('all'), n = people.filter((p) => to.includes('p:' + p.id)).length
   const reach = m.people.filter((p) => p.active && p.id !== m.me.id && (to.includes('p:' + p.id) || (p.role !== 'reservist' && (all || teams.some((t) => to.includes('t:' + t.id) && inTeam(p, t.id)))))).length
   const flip = (k: string) => setTo(k === 'all' ? (all ? [] : ['all']) : to.includes(k) ? to.filter((x) => x !== k) : [...to.filter((x) => x !== 'all'), k])
@@ -34,7 +34,7 @@ export function MessageForm() {
   }
   return <form className="card pad" onSubmit={(e) => { e.preventDefault(); void send() }}>
     <F label="מה ההודעה?" hint="ההודעה תקפוץ על המסך של כל נמען, ולא תיעלם עד שיאשר."><textarea rows={5} maxLength={1000} value={body} onChange={(e) => setBody(e.target.value)} /></F>
-    <Chips label="לאיזה צוות?" options={[...(boss ? [['all', 'כל המחלקה']] as [string, string][] : []), ...teams.map((t): [string, string] => ['t:' + t.id, t.name])]} value={to} onChange={flip} />
+    <Chips label={boss ? 'לאיזה צוות?' : 'למי לשלוח?'} options={[...(boss ? [['all', 'כל המחלקה']] as [string, string][] : []), ...teams.map((t): [string, string] => ['t:' + t.id, t.name]), ...(head ? [['p:' + head.id, head.full_name]] as [string, string][] : [])]} value={to} onChange={flip} />
     {!all && people.length > 0 && <details open={n > 0 || undefined}><summary>לבחור אנשים בשם{n > 0 && ` (${n})`}</summary><Chips label="אנשים" options={people.map((p) => ['p:' + p.id, p.full_name + (p.role === 'reservist' ? ' (מילואים)' : '')])} value={to} onChange={flip} /></details>}
     <Err>{err}</Err>
     <button className="btn main big" disabled={busy || !body.trim() || !reach}>{busy ? 'שולח…' : reach === 1 ? 'שלח לאדם אחד' : reach ? `שלח ל-${reach} אנשים` : 'שלח הודעה'}</button>

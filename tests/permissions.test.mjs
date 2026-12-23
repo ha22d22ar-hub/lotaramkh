@@ -1004,8 +1004,12 @@ describe('הודעות מנהלים', () => {
     for (const u of ['soldier', 'lead']) expect(await code(act(u, 'end_message', id))).toBe('DENIED')
     await act('manager', 'end_message', id); expect(await pop('soldier2')).toEqual([])
   })
-  test('רק מנהל שולח', async () => {
-    for (const u of ['soldier', 'lead', 'deputy', 'reservist']) expect(await code(send(u, { p_people: [U.soldier.id] }))).toBe('DENIED')
+  test('מנהל שולח לכולם, מפקד רק לצוות שלו או למנהל המחלקה', async () => {
+    const id = (n) => teams.find((t) => t.name === n).id, { teams, head } = (await pull('lead')).meta; expect(head).toBe((await db.query('select app.manager() m')).rows[0].m)
+    for (const x of [{ p_all: true }, { p_teams: [id('צוות סדנה')] }, { p_people: [U.soldier2.id] }, { p_people: [U.deputy.id] }, { p_people: [head, U.soldier2.id] }]) expect(await code(send('lead', x))).toBe('DENIED')
+    const b = await send('lead', { p_teams: [id('צוות טקסטיל')], p_people: [head] }); for (const u of ['soldier', 'manager']) { expect((await pop(u)).map((x) => x.id)).toEqual([b]); await act(u, 'ack_message', b, { p_at: null }) }
+    expect(await pop('soldier2')).toEqual([])
+    for (const u of ['soldier', 'deputy', 'reservist']) expect(await code(send(u, { p_people: [U.soldier.id] }))).toBe('DENIED')
     expect(await code(send('manager', {}))).toBe('INVALID'); expect(await code(send('manager', { p_people: [U.soldier.id], p_body: '  ' }))).toBe('INVALID')
     const a = await send('manager', { p_people: [U.soldier.id] })
     expect((await pop('soldier')).map((x) => x.id)).toEqual([a]); expect(await pop('soldier2')).toEqual([])
