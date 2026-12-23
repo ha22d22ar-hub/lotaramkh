@@ -782,6 +782,42 @@ describe('כספת', () => {
   })
 })
 
+describe('חתימה על ציוד', () => {
+  test('חתימה, הודעה למפקד ולאחראי, והחזרה באישור מפקד', async () => {
+    const team = (await db.query('select team_id t from app.profiles where id = $1', [U.lead.id])).rows[0].t, ink = 'M10 10L50 60L90 20L140 80', lead = (await db.query('select full_name n from app.profiles where id = $1', [U.lead.id])).rows[0].n
+    const sign = (u, x = {}) => rpc(db, U[u].claims, 'sign_equipment', { p_id: randomUUID(), p_team: team, p_items: [{ title: 'מכשיר קשר', qty: 1, serial: 'K-77' }, { title: 'סוללה', qty: 4, serial: '' }], p_note: '', p_signature: ink, ...x })
+    const back = (u, id, items, ok) => rpc(db, U[u].claims, 'return_equipment', { p_signout: id, p_items: items, p_ok: ok }), list = (u) => rpc(db, U[u].claims, 'list_signouts', {})
+    let seen = []; const fresh = async () => { const r = (await db.query(`select key, profile_id p, title, body from app.notices where key like 'signout:%'`)).rows.filter((x) => !seen.includes(x.key)); seen.push(...r.map((x) => x.key)); return r }
+    const who = (r) => r.map((x) => Object.keys(U).find((k) => U[k].id === x.p)).sort()
+    for (const x of [{ p_items: [] }, { p_items: null }, { p_items: [{ title: ' ', qty: 1 }] }, { p_items: [{ title: 'קסדה', qty: 0 }] }, { p_items: [{ title: 'קסדה', qty: 1.5 }] }, { p_signature: '' }, { p_signature: ink + '"><script>' }, { p_team: null }, { p_team: randomUUID() }]) expect(await code(sign('soldier', x))).toBe('INVALID')
+    expect(await code(sign('reservist'))).toBe('DENIED'); expect(await code(list('reservist'))).toBe('DENIED'); expect(await fresh()).toEqual([])
+    const managers = (await db.query(`select id from app.profiles where active and role = 'manager'`)).rows.length
+    await sign('soldier'); expect((await fresh()).length).toBe(1 + managers) // בלי הגדרה: כל המנהלים
+    const set = (await db.query(`select version v from app.settings where key = 'signouts'`)).rows[0].v
+    await rpc(db, U.manager.claims, 'save_setting', { p_key: 'signouts', p_base: set, p_value: { report_to: [U.manager.id] } })
+    const id = randomUUID(); await sign('soldier', { p_id: id }); await sign('soldier', { p_id: id }); let n = await fresh()
+    expect(who(n)).toEqual(['lead', 'manager']); expect(n[0].body).toBe('מכשיר קשר (K-77), סוללה ×4'); expect(n[0].title).toMatch('חתימה על ציוד של')
+    expect(await code(sign('soldier2', { p_id: id }))).toBe('CONFLICT')
+    const one = async (u) => (await list(u)).signouts.find((x) => x.id === id), s0 = await one('soldier'), [a, b] = s0.items.map((x) => x.id)
+    expect(s0).toMatchObject({ signature: ink, confirm: false }); expect((await one('lead')).confirm).toBe(true); expect(await one('soldier2')).toBeUndefined()
+    expect((await list('soldier')).teams.find((t) => t.id === team).leads).toContain(lead); expect((await list('soldier2')).known.some((k) => k.title === 'מכשיר קשר')).toBe(false)
+    expect((await pull('soldier')).meta.signouts).toEqual({ mine: 4, confirm: 0 })
+    expect(await code(back('soldier2', id, [a], null))).toBe('DENIED'); expect(await code(back('soldier', id, [a], true))).toBe('DENIED'); expect(await code(back('lead', id, [a], null))).toBe('DENIED')
+    expect(await code(back('lead', id, [a], false))).toBe('CONFLICT'); expect(await code(back('soldier', id, [randomUUID()], null))).toBe('CONFLICT'); expect(await code(back('soldier', id, [], null))).toBe('CONFLICT')
+    await back('soldier', id, [a], null); expect(who(await fresh())).toEqual(['lead', 'manager']); expect(await code(back('soldier', id, [a, b], null))).toBe('CONFLICT')
+    expect((await pull('lead')).meta.signouts.confirm).toBe(1); expect((await pull('soldier')).meta.signouts).toEqual({ mine: 4, confirm: 0 })
+    await back('lead', id, [a], false); n = await fresh(); expect(who(n)).toEqual(['soldier']); expect(n[0].title).toBe('ההחזרה לא אושרה')
+    await back('soldier', id, [a], null); await fresh(); await back('lead', id, [a, b], true); n = await fresh(); expect(who(n)).toEqual(['manager', 'soldier'])
+    expect((await one('soldier')).items.every((x) => x.state === 'back' && x.back_by === lead)).toBe(true); expect(await code(back('manager', id, [a], true))).toBe('CONFLICT')
+    expect((await pull('soldier')).meta.signouts.mine).toBe(2)
+    const own = randomUUID(); await sign('lead', { p_id: own }); expect(who(await fresh())).toEqual(['manager']); const mine = (await list('lead')).signouts.find((x) => x.id === own)
+    expect(mine.confirm).toBe(false); expect(await code(back('lead', own, [mine.items[0].id], true))).toBe('DENIED'); await back('manager', own, mine.items.map((x) => x.id), true)
+    expect((await fresh()).filter((x) => x.p === U.lead.id).length).toBe(1)
+    const log = JSON.stringify(await audit('manager', { p_entity: 'signouts' })); expect(log).toMatch('סוללה ×4'); expect(log).not.toMatch('L50 60')
+    await expect(db.query('delete from app.signouts')).rejects.toThrow(); await expect(db.query(`update app.signouts set note = 'x'`)).rejects.toThrow()
+  })
+})
+
 describe('מסדר שבועי', () => {
   test('תזכורת לכולם, סימון של מי שנבחר, ותוצאה לאחראי', async () => {
     const id = randomUUID(), dow = new Date(s.today + 'T12:00').getDay(), list = async (u) => (await rpc(db, U[u].claims, 'list_musters', {})), one = async (u) => (await list(u)).musters.find((x) => x.id === id)

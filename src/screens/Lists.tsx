@@ -51,7 +51,7 @@ export function Add() {
 export function More() {
   const m = useMeta(), { pending } = useStore()
   const links: [string, string][] = [
-    ...(canControl(m) ? [['control', 'שליטה במשימות']] as [string, string][] : []), ['messages', 'הודעות'], ['list/file', 'ספריית מסמכים'], ['routines', 'פעולות יומיות'], ...(m.me.role === 'manager' || m.musters?.some((x) => x.mark) ? [['musters', 'מסדרים']] as [string, string][] : []), ['gantt', 'גאנט'], ['print/plan', 'תוכנית עבודה שבועית'], ['people', 'אנשים'], ['metrics', 'מדדים'], ...KIND_LIST.filter((k) => !['task', 'move', 'file', 'routine'].includes(k)).map((k): [string, string] => ['list/' + k, KINDS[k].many]),
+    ...(canControl(m) ? [['control', 'שליטה במשימות']] as [string, string][] : []), ['messages', 'הודעות'], ...(m.me.role !== 'reservist' ? [['signouts', 'חתימה על ציוד']] as [string, string][] : []), ['list/file', 'ספריית מסמכים'], ['routines', 'פעולות יומיות'], ...(m.me.role === 'manager' || m.musters?.some((x) => x.mark) ? [['musters', 'מסדרים']] as [string, string][] : []), ['gantt', 'גאנט'], ['print/plan', 'תוכנית עבודה שבועית'], ['people', 'אנשים'], ['metrics', 'מדדים'], ...KIND_LIST.filter((k) => !['task', 'move', 'file', 'routine'].includes(k)).map((k): [string, string] => ['list/' + k, KINDS[k].many]),
     ['shortages', 'חוסרים'], ['history', 'היסטוריה וחקירה לאחור'], ['export', 'ייצוא נתונים'],
     ...(m.me.role === 'manager' ? [['safe', 'כספת סיסמאות'], ['library/log', 'יומן ייצוא']] as [string, string][] : []),
     ...(has(m, 'users') ? [['users', 'משתמשים']] as [string, string][] : []),

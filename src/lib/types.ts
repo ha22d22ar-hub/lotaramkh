@@ -72,13 +72,15 @@ export interface SettingsMap {
   textile: { stale_days: number }
   library: { max_mb: number }
   inventory: { check_days: number }
+  /** מי מקבל כל חתימה והחזרה. ריק: כל המנהלים */
+  signouts: { report_to: string[] }
   weekly: { day: number; prepare: string; time: string; send: boolean; deck: boolean; greeting: string; site: string }
   daily_template: string[]; weekly_template: string[]
   presentation_template: Record<'open' | 'metrics' | 'photos' | 'done' | 'problems' | 'moves' | 'routines' | 'plan', string>
   work_types: string[]; inventory_categories: string[]; file_categories: string[]; meeting_partners: string[]
 }
 export type Settings = { [K in keyof SettingsMap]: { value: SettingsMap[K]; version: number } }
-export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; popups?: PopupMsg[]; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
+export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; popups?: PopupMsg[]; signouts?: { mine: number; confirm: number }; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
 /** הודעת מנהל שמחכה לאישור */
 export interface PopupMsg { id: string; body: string; at: string; from: string }
 

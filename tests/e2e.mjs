@@ -562,6 +562,18 @@ try {
     await go(p, 'more'); await p.getByRole('button', { name: 'מלך', exact: true }).click(); await synced(p); await go(p, ''); await p.getByText('מה קורה יא מלך?').waitFor(); await p.context().close()
   })
 
+  if (PART === 2) await step('חתימה על ציוד והחזרה', async () => {
+    const p = await login('0500000005'); await go(p, ''); await p.getByRole('button', { name: /^חתימה על ציוד/ }).click(); await p.getByRole('button', { name: 'חתימה חדשה' }).click()
+    await p.getByLabel('איזה ציוד').fill('מכשיר קשר לבדיקה'); await p.getByLabel('מספר סידורי').fill('K-77'); await p.getByRole('button', { name: 'עוד פריט' }).click(); await p.getByLabel('ציוד 2').fill('סוללה לבדיקה'); await p.getByLabel('כמות').nth(1).fill('4')
+    await p.getByLabel('הציוד שייך למחלקה').selectOption({ index: 1 }); await p.getByRole('button', { name: 'חתום ושלח' }).click(); await p.getByText('חסרה חתימה').waitFor()
+    const pad = p.getByLabel('מקום לחתימה'); await pad.scrollIntoViewIfNeeded(); const b = await pad.boundingBox(); await p.mouse.move(b.x + 60, b.y + 80); await p.mouse.down(); for (let i = 1; i <= 24; i++) await p.mouse.move(b.x + 60 + i * 9, b.y + 60 + 30 * Math.sin(i / 2)); await p.mouse.up()
+    await shot(p, 'sign-new'); await p.getByRole('button', { name: 'חתום ושלח' }).click(); await p.getByText('סוללה לבדיקה ×4').waitFor(); await p.getByText('הצג חתימה').first().click(); await shot(p, 'sign-mine')
+    await p.getByRole('button', { name: 'החזרתי: סוללה לבדיקה' }).click(); await p.getByText('ממתין לאישור החזרה').waitFor()
+    await go(boss, 'sync'); await boss.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(boss); await go(boss, ''); await boss.getByText('פריט אחד ממתין').waitFor(); await shot(boss, 'sign-home'); await boss.getByRole('button', { name: 'בדוק ואשר' }).click(); await shot(boss, 'sign-boss')
+    await boss.getByRole('button', { name: 'אישור, הציוד אצלי' }).click(); await boss.getByText(/אישר קבלה: מנהל/).waitFor(); await boss.getByRole('button', { name: 'הוחזר: מכשיר קשר לבדיקה' }).click(); await boss.getByText('חתימות שנסגרו').waitFor()
+    await go(boss, 'settings'); await boss.locator('summary', { hasText: 'חתימה על ציוד' }).click(); await shot(boss, 'sign-settings'); await p.context().close()
+  })
+
   if (PART === 3) await step('מסדר: הגדרה, סימון מי לא הגיע ותיקון', async () => {
     await go(boss, 'musters'); await boss.getByRole('button', { name: 'מסדר חדש' }).click(); await boss.getByLabel('שם המסדר').fill('מסדר ציוד'); await boss.getByLabel(/^יום/).selectOption(String(await boss.evaluate(() => new Date().getDay())))
     await boss.getByRole('group', { name: 'מי מסמן' }).getByRole('button', { name: 'מנהל לדוגמה' }).click(); await boss.getByLabel('למי נשלחת התוצאה').selectOption({ label: 'סגנית לדוגמה' }); await shot(boss, 'muster-edit'); await boss.getByRole('button', { name: 'שמור מסדר' }).click()

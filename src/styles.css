@@ -212,7 +212,7 @@ nav .plus:active svg { rotate: 90deg; }
 /* ───────────── מלאי, מדדים וסיכום ───────────── */
 .search-row { display: flex; gap: 8px; align-items: end; } .search-row > :first-child { flex: 1; min-width: 0; } .search-row .btn { flex: none; }
 .tiles.light .tile { background: #fff; color: var(--ink); box-shadow: 0 8px 24px #7a061614; border: 0; } .tiles.light .tile b { color: var(--brand); } .tiles.light .tile.hot { background: var(--sun); } .tiles.light .tile.hot b { color: var(--ink); }
-.tag.ok { background: #d9f2e3; color: #14532d; } .tag.repair, .tag.worn, .tag.requested { background: #ffe9a8; color: #4d3500; } .tag.missing, .tag.rejected { background: #2a1015; color: #fff; } .tag.retired { background: #e8e2e3; color: #4a3f41; }
+.tag.warn { background: #ffe9a8; color: #4d3500; } .tag.ok { background: #d9f2e3; color: #14532d; } .tag.repair, .tag.worn, .tag.requested { background: #ffe9a8; color: #4d3500; } .tag.missing, .tag.rejected { background: #2a1015; color: #fff; } .tag.retired { background: #e8e2e3; color: #4a3f41; }
 .three { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; }
 .step { display: grid; grid-template-columns: 64px 1fr 64px; gap: 8px; } .step input { text-align: center; font-size: 1.5rem; font-weight: 800; } .step .btn { font-size: 1.6rem; padding: 0; }
 .order { display: grid; grid-template-columns: 1fr auto; } .order .sub { grid-row: 2; } .order > label:last-child { grid-row: 1 / 3; grid-column: 2; display: flex; align-items: center; gap: 6px; } .order input[type=number] { width: 84px; text-align: center; }
@@ -296,3 +296,6 @@ a.btn { text-decoration: none; display: grid; place-content: center; text-align:
 .popup > div { width: min(440px, 100%); display: grid; gap: 14px; padding: 26px 22px 22px; border-radius: 28px; background: #fff; border-top: 10px solid var(--brand); box-shadow: 0 30px 80px #000a; animation: rise .45s var(--ease); }
 .popup h2 { font-size: 1.5rem; font-weight: 900; color: var(--brand); } .popup .pre { font-size: 1.25rem; line-height: 1.5; overflow-wrap: anywhere; }
 .hero .say { font-size: 1.15rem; font-weight: 700; opacity: 1; } .clock { display: block; margin-top: 8px; font-size: 3rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+
+.sign { display: block; width: 100%; height: auto; aspect-ratio: 600 / 220; border-radius: 16px; background: #fff; border: 1px solid #eadcde; } .sign path { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.sign.pad-in { border: 3px dashed #c8102e88; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; } .sign line { stroke: #dcc5c9; stroke-width: 2; } .sign text { font-size: 28px; fill: var(--muted); }

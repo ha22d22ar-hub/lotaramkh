@@ -6,7 +6,7 @@ import { Check, Chips, DraftNote, Err, F, toast, toggle, useDraft, useMeta } fro
 import { SETTING_NAMES } from './Audit'
 
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת']
-type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'library' | 'weekly' | 'presentation_template'>
+type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'library' | 'weekly' | 'presentation_template'>
 
 export function SettingsScreen() {
   const { settings: s } = useMeta()
@@ -16,6 +16,7 @@ export function SettingsScreen() {
     <TextileRules key={'t' + s.textile.version} />
     <Weekly key={'w' + s.weekly.version} />
     <Checks key={'i' + s.inventory.version} />
+    <SignoutRules key={'o' + s.signouts.version} />
     <Library key={'l' + s.library.version} />
     <Teams />
     {(['daily_template', 'weekly_template', 'work_types', 'inventory_categories', 'file_categories', 'meeting_partners'] as ListKey[]).map((k) => <ListEditor key={k + s[k].version} k={k} />)}
@@ -93,6 +94,13 @@ function Checks() {
   const { settings: s } = useMeta(), d = useDraft('set-inventory', () => ({ ...s.inventory.value, version: s.inventory.version })), { save, err, busy } = useSave('inventory', d.value.version, d.done)
   return <details className="card pad"><summary>בדיקות ציוד</summary><div className="sec" style={{ gap: 16 }}><F label="להציג בדיקות כמה ימים מראש"><input type="number" min={1} max={365} value={d.value.check_days} onChange={(e) => d.set({ check_days: +e.target.value })} /></F>
     <Err>{err}</Err><button className="btn main" disabled={busy || d.value.check_days < 1} onClick={() => save({ check_days: d.value.check_days })}>שמור</button></div></details>
+}
+
+function SignoutRules() {
+  const { settings: s, people } = useMeta(), d = useDraft('set-signouts', () => ({ ...s.signouts.value, version: s.signouts.version })), { save, err, busy } = useSave('signouts', d.value.version, d.done), v = d.value.report_to
+  return <details className="card pad"><summary>חתימה על ציוד</summary><div className="sec" style={{ gap: 16 }}><p className="sub">מפקדי המחלקה שהציוד שייך לה מקבלים הודעה תמיד. כאן בוחרים מי עוד מקבל. אם לא נבחר אף אחד, כל המנהלים מקבלים.</p>
+    <Chips label="מי עוד מקבל הודעה על כל חתימה" options={people.filter((p) => p.active || v.includes(p.id)).map((p) => [p.id, p.full_name])} value={v} onChange={(x) => d.set({ report_to: toggle(v, x) })} />
+    <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => save({ report_to: v })}>שמור</button></div></details>
 }
 
 function ListEditor({ k }: { k: ListKey }) {
