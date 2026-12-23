@@ -342,7 +342,14 @@ try {
     await boss.getByRole('button', { name: 'השנה הקודמת' }).click(); await boss.getByText('אין ספירות בחודש הזה').waitFor()
     await go(boss, 'list/report'); await shot(boss, 'report-months'); await boss.getByRole('button', { name: 'מי עשה מה בדוחות' }).click(); await boss.getByText(/יצירה, דוח "סיור בתשתיות אימון/).first().waitFor(); await shot(boss, 'report-log')
     await go(boss, 'new/report?type=tzelem'); assert.equal(await boss.locator('.arm').count(), 3); assert.equal(await boss.locator('.seg [aria-pressed=true]').count(), 0); await boss.getByText('כבר הגשת').waitFor(); await boss.getByRole('button', { name: 'הגש' }).click(); await boss.getByText('הספירה ריקה').waitFor()
-    await go(boss, 'new/report?type=stock'); assert.ok(await boss.locator('.crow').count() >= 1); await shot(boss, 'stock-count')
+    await go(boss, 'new/report?type=stock'); assert.ok(await boss.locator('.arm').count() >= 1)
+    await go(boss, 'settings'); await boss.locator('summary', { hasText: 'רשימת הציוד של בינוי מבצעי' }).click(); const box = boss.locator('details[open]')
+    for (const [n, w, g] of [['פטיש', '4', 'כלי יד'], ['מברגה', '2', 'כלי יד'], ['ברגים', '100', 'חיבור']]) { await box.getByRole('button', { name: 'הוסף פריט', exact: true }).click(); await box.getByLabel('שם הפריט').fill(n); await box.getByLabel('צריך להיות').fill(w); await box.getByLabel('קבוצה').fill(g) }
+    await shot(boss, 'stock-setup'); await box.getByRole('button', { name: 'שמור' }).click(); await box.waitFor({ state: 'detached' })
+    await go(boss, 'new/report?type=stock'); await boss.getByRole('button', { name: 'הכול קיים: פטיש' }).click(); await boss.getByLabel('נספרו: מברגה').fill('1'); await boss.getByText('חסר 1').waitFor(); await shot(boss, 'stock-count')
+    await boss.getByRole('button', { name: 'הגש' }).click(); await boss.getByText('חסר 1 בפריט אחד').waitFor(); await boss.getByText('פריט אחד לא נספר').waitFor(); await synced(boss); await shot(boss, 'stock-view')
+    const [z] = await Promise.all([boss.waitForEvent('download'), boss.getByRole('button', { name: 'Excel' }).click()]); assert.equal(readFileSync(await z.path()).subarray(0, 2).toString(), 'PK')
+    await go(boss, 'new/report?type=stock'); assert.equal(await boss.getByLabel('נספרו: פטיש').inputValue(), '')
   })
   await step('מדדים: השוואה ופירוט', async () => {
     await go(boss, 'sync'); await boss.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(boss)
@@ -589,10 +596,10 @@ try {
   if (PART === 5) await step('פרופיל מלא, בלי עגלה וכרטיס נסיעה', async () => {
     await go(boss, ''); for (const x of ['יציאה לעגלה', 'כרטיס נסיעה', 'בקשות']) assert.equal(await boss.getByRole('button', { name: x, exact: true }).count(), 0)
     await shot(boss, 'home-reports'); await go(boss, 'people'); await boss.getByRole('button', { name: /חייל ב׳/ }).first().click(); await boss.getByText('מסדרים בשנה האחרונה').waitFor()
-    await go(boss, 'settings'); await boss.locator('summary', { hasText: 'פריטים: ספירת מלאי בינוי מבצעי' }).click(); await shot(boss, 'report-settings')
+    await go(boss, 'settings'); await boss.locator('summary', { hasText: 'רשימת הציוד של בינוי מבצעי' }).click(); await shot(boss, 'report-settings')
   })
 
-  if (PART === 3) await step('בעלים: עריכת האפליקציה', async () => {
+  if (PART === 5) await step('בעלים: עריכת האפליקציה', async () => {
     await go(boss, 'edit'); await boss.getByText('העריכה פתוחה לבעלים בלבד').waitFor(); await fetch(`http://localhost:${BACK}/dev/owner`)
     await go(boss, 'sync'); await boss.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(boss); await go(boss, ''); await boss.getByRole('button', { name: 'עריכת האפליקציה' }).click()
     await boss.getByLabel('שם האפליקציה').fill('המחלקה שלי'); await boss.getByLabel('הודעה קבועה במסך הבית').fill('ברוכים הבאים'); await boss.getByLabel('שם הכפתור (אנשים)').fill('החיילים שלנו'); await boss.getByRole('button', { name: 'הזז למעלה: אנשים' }).click()
@@ -601,7 +608,7 @@ try {
     const p = await login('0500000005'); await go(p, ''); await p.getByRole('button', { name: 'החיילים שלנו' }).waitFor(); await p.getByText('ברוכים הבאים').waitFor(); assert.equal(await p.getByRole('button', { name: 'מדדים' }).count(), 0); assert.equal(await p.getByRole('button', { name: 'עריכת האפליקציה' }).count(), 0); await p.context().close()
   })
 
-  if (PART === 3) await step('מסדר: הגדרה, סימון מי לא הגיע ותיקון', async () => {
+  if (PART === 1) await step('מסדר: הגדרה, סימון מי לא הגיע ותיקון', async () => {
     await go(boss, 'musters'); await boss.getByRole('button', { name: 'מסדר חדש' }).click(); await boss.getByLabel('שם המסדר').fill('מסדר ציוד'); await boss.getByLabel(/^יום/).selectOption(String(await boss.evaluate(() => new Date().getDay())))
     await boss.getByRole('group', { name: 'מי מסמן' }).getByRole('button', { name: 'מנהל לדוגמה' }).click(); await boss.getByLabel('למי נשלחת התוצאה').selectOption({ label: 'סגנית לדוגמה' }); await shot(boss, 'muster-edit'); await boss.getByRole('button', { name: 'שמור מסדר' }).click()
     await boss.getByText('לחץ רק על מי שלא הגיע').waitFor(); await go(boss, 'sync'); await synced(boss); await go(boss, ''); await boss.getByText('צריך לסמן מי לא הגיע').waitFor(); await shot(boss, 'muster-home'); await boss.getByRole('button', { name: 'סמן מי לא הגיע' }).click()

@@ -304,8 +304,6 @@ a.btn { text-decoration: none; display: grid; place-content: center; text-align:
 .popup #popup-t { font-size: 2.4rem; line-height: 1.1; }
 .cmd { font-size: 1.3rem; font-weight: 900; color: var(--brand); }
 .reports { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .reports .btn { min-height: 68px; line-height: 1.25; }
-.crow { display: grid; gap: 8px; padding: 12px; border: 1px solid #f1e4e6; border-radius: 14px; } .crow.short { border-color: var(--brand); }
-.crow .cname { display: flex; gap: 8px; } .crow .cname input { flex: 1; min-width: 0; } .crow .nums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .crow label { display: grid; gap: 4px; font-size: .88rem; color: var(--muted); }
 .count { display: grid; gap: 8px; justify-items: start; } .count .sub { display: block; }
 .totals { display: flex; flex-wrap: wrap; gap: 4px 18px; padding-block: 4px 8px; } .arms th, .arms td { padding: 9px 6px; }
 .count:has(.arms) { justify-items: stretch; }
@@ -313,3 +311,6 @@ a.btn { text-decoration: none; display: grid; place-content: center; text-align:
 .seg { display: flex; border: 1.5px solid #9a7f83; border-radius: 12px; overflow: hidden; } .seg button { flex: 1; min-height: 44px; font-weight: 600; } .seg button + button { border-inline-start: 1.5px solid #9a7f83; } .seg [aria-pressed=true] { background: var(--brand); color: #fff; }
 .armedit { display: grid; gap: 8px; }
 .months { display: flex; gap: 8px; overflow-x: auto; padding-block: 2px 8px; scrollbar-width: none; } .months .chip { flex: none; } .months .chip:disabled { opacity: .4; }
+.cline { display: flex; align-items: center; gap: 8px; } .cline .armname { flex: 1; min-width: 0; } .cline input { width: 84px; flex: none; text-align: center; padding: 8px 4px; } .arm.short .cline input { border-color: var(--brand); }
+.same { flex: none; width: 46px; height: 46px; border: 1.5px solid #9a7f83; border-radius: 12px; font-size: 1.2rem; font-weight: 700; } .same[aria-pressed=true] { background: var(--brand); border-color: var(--brand); color: #fff; } .same:disabled { opacity: .35; }
+.cgroup { border-top: 1.5px solid #e6d3d6; } .cgroup > .btn { width: 100%; margin-bottom: 12px; } .ghead { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 54px; text-align: start; } .count tbody th { color: var(--brand); padding-top: 16px; }

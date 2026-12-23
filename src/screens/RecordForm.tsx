@@ -14,20 +14,22 @@ type V = Pick<Rec, 'title' | 'body' | 'status' | 'team_id' | 'on_date' | 'due_da
 export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; reportType?: ReportType }) {
   const m = useMeta(), name = useName(), { records } = useStore(), me = m.me
   const type = rec?.data.report_type ?? reportType, counting = isCount(type), arms = type === 'tzelem'
+  const building = m.teams.find((t) => t.name === 'בינוי מבצעי')?.id
   // הפריטים שהוגדרו, ואם לא הוגדרו: מהספירה הקודמת, ובציוד קבוע גם מהמלאי. "נספרו" תמיד מתחיל ריק.
   const firstCount = (): Count[] => {
     const all = [...records.values()], last = all.filter((r) => r.kind === 'report' && r.data.report_type === type && r.data.counts?.length).sort((a, b) => b.on_date!.localeCompare(a.on_date!) || b.created_at.localeCompare(a.created_at))[0]?.data.counts ?? []
     if (arms) return last.map((c) => ({ ...c, state: '', note: '' }))
-    const names = reportList(m, type), blank = (name: string, want: number | null = null): Count => ({ name, want, have: null })
-    if (names.length) return names.map((n) => blank(n, last.find((c) => c.name === n)?.want))
-    if (last.length) return last.map((c) => blank(c.name, c.want))
-    const team = m.teams.find((t) => t.name === 'בינוי מבצעי')?.id
+    const blank = (name: string, want: number | null = null): Count => ({ name, want, have: null })
+    const set = m.settings.stock_list?.value ?? []
+    if (type === 'stock' && set.length) return set.map((c) => ({ ...c, have: null }))
+    if (last.length) return last.map(({ note: _, ...c }) => ({ ...c, have: null }))
+    const team = building
     const fixed = type === 'stock' ? all.filter((r) => r.kind === 'inventory' && r.data.type === 'fixed' && (!team || r.team_id === team)).sort((a, b) => a.title.localeCompare(b.title, 'he')).map((r) => blank(r.title, r.data.qty ?? null)) : []
     return fixed.length ? fixed : [blank('')]
   }
   const d = useDraft<V>(rec ? 'edit-' + rec.id : `new-${kind}${kind === 'report' ? '-' + type : ''}`, () => rec ? { ...rec, seen: rec } : {
     id: crypto.randomUUID(), seen: null, title: '', body: '', status: { task: 'open', doc: 'recorded', textile: 'in_progress', report: 'submitted', meeting: 'planned', inventory: 'ok', move: 'applied', file: 'active', routine: 'active' }[kind],
-    team_id: me.team_id, on_date: ['doc', 'report', 'meeting'].includes(kind) ? today() : null, due_date: null, done_date: null,
+    team_id: type === 'stock' && building && has(m, 'report') ? building : me.team_id, on_date: ['doc', 'report', 'meeting'].includes(kind) ? today() : null, due_date: null, done_date: null,
     assignees: kind === 'doc' ? [me.id] : [], shared_with: [], sensitive: false,
     data: kind === 'report' ? { report_type: type, ...(counting && { counts: firstCount() }) } : {},
   })

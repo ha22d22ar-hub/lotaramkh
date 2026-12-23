@@ -4,8 +4,9 @@ import { sync } from '../lib/store'
 import type { SettingsMap, Team } from '../lib/types'
 import { Chips, DraftNote, Err, F, toast, toggle, useDraft, useMeta } from '../ui'
 import { SETTING_NAMES } from './Audit'
+import { CountEditor } from './Counts'
 
-type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'app' | 'library' | 'weekly' | 'presentation_template'>
+type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'app' | 'stock_list' | 'library' | 'weekly' | 'presentation_template'>
 
 export function SettingsScreen() {
   const { settings: s } = useMeta()
@@ -17,7 +18,8 @@ export function SettingsScreen() {
     <SignoutRules key={'o' + s.signouts.version} />
     <Library key={'l' + s.library.version} />
     <Teams />
-    {(['report_infra', 'report_stock', 'report_security', 'work_types', 'inventory_categories', 'file_categories', 'meeting_partners'] as ListKey[]).filter((k) => s[k]).map((k) => <ListEditor key={k + s[k].version} k={k} />)}
+    {s.stock_list && <StockList key={'sl' + s.stock_list.version} />}
+    {(['report_infra', 'report_security', 'work_types', 'inventory_categories', 'file_categories', 'meeting_partners'] as ListKey[]).filter((k) => s[k]).map((k) => <ListEditor key={k + s[k].version} k={k} />)}
   </>
 }
 
@@ -79,20 +81,25 @@ function SignoutRules() {
     <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => save({ report_to: v })}>שמור</button></div></details>
 }
 
-const COUNTS: ListKey[] = ['report_stock']
+function StockList() {
+  const { settings: s } = useMeta(), d = useDraft('set-stock', () => ({ list: s.stock_list.value.map((c) => ({ ...c, have: null })), version: s.stock_list.version })), { save, err, busy } = useSave('stock_list', d.value.version, d.done), list = d.value.list
+  return <details className="card pad"><summary>{SETTING_NAMES.stock_list}</summary><div className="sec" style={{ gap: 12 }}><DraftNote d={d} /><p className="sub">הפריטים והכמויות שיופיעו בכל ספירה חדשה. ספירות שכבר הוגשו לא משתנות.</p>
+    <CountEditor setup list={list} onChange={(l) => d.set({ list: l.map((c) => ({ ...c, have: null })) })} />
+    <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => save(list.filter((c) => c.name.trim()).map((c) => ({ name: c.name.trim(), want: c.want, ...(c.group?.trim() && { group: c.group.trim() }) })))}>שמור</button></div></details>
+}
+
 function ListEditor({ k }: { k: ListKey }) {
   const { settings } = useMeta(), d = useDraft('set-' + k, () => ({ items: settings[k].value, version: settings[k].version, add: '' })), { items, add, version } = d.value
   const { save, err, busy } = useSave(k, version, d.done)
   const all = add.trim() ? [...items, add.trim()] : items
   return <details className="card pad"><summary>{SETTING_NAMES[k]}</summary><div className="sec" style={{ gap: 12 }}>
     <DraftNote d={d} />
-    {COUNTS.includes(k) && <p className="sub">הפריטים שיופיעו בכל ספירה חדשה. רשימה ריקה: הפריטים מהספירה הקודמת.</p>}
     {items.map((x, i) => <div key={i} style={{ display: 'flex', gap: 8 }}>
       <input aria-label={`פריט ${i + 1}`} value={x} onChange={(e) => d.set({ items: items.map((y, j) => (j === i ? e.target.value : y)) })} />
       <button className="btn danger" aria-label={'הסר את ' + x} onClick={() => d.set({ items: items.filter((_, j) => j !== i) })}>הסר</button></div>)}
     <div style={{ display: 'flex', gap: 8 }}><input aria-label="פריט חדש" placeholder="פריט חדש" value={add} onChange={(e) => d.set({ add: e.target.value })} />
       <button className="btn" disabled={!add.trim()} onClick={() => d.set({ items: all, add: '' })}>הוסף</button></div>
-    <Err>{err}</Err><button className="btn main" disabled={busy || (!all.length && !COUNTS.includes(k))} onClick={() => save([...new Set(all.map((x) => x.trim()).filter(Boolean))])}>שמור</button>
+    <Err>{err}</Err><button className="btn main" disabled={busy || !all.length} onClick={() => save([...new Set(all.map((x) => x.trim()).filter(Boolean))])}>שמור</button>
   </div></details>
 }
 

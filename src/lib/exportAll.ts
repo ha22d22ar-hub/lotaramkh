@@ -2,7 +2,7 @@ import { DAYS, runs } from './routines.ts'
 import { date, exportSheets, num, stockSheets, text, type Sheet } from './inventory'
 import { clock, today } from './dates'
 import { isTask } from './metrics.ts'
-import { armTotals, KINDS, PRIORITIES, REPORT_TYPES, reportParts } from './model'
+import { armTotals, KINDS, missing, PRIORITIES, REPORT_TYPES, reportParts } from './model'
 import { cur, pathName } from './library'
 import { runSheet } from '../screens/Routines'
 import type { Meta, Rec } from './types'
@@ -34,6 +34,10 @@ export const reportSheet = (list: Rec[], name: (id: string) => string): Sheet =>
 
 export const exportModule = (k: string, all: Rec[], m: Meta, name: (id: string) => string) => exportSheets(`${MODULES.find(([x]) => x === k)![1]} ${today()}.xlsx`, sheetsOf(k, all, m, name))
 export const exportEverything = (all: Rec[], m: Meta, name: (id: string) => string) => exportSheets(`כל הנתונים ${today()}.xlsx`, MODULES.flatMap(([k]) => sheetsOf(k, all, m, name)))
+
+/** ספירת כמויות: שורה לפריט */
+export const countSheet = (r: Rec, name: (id: string) => string): Sheet => ['ספירת מלאי', [['קבוצה', 20], ['פריט', 40], ['צריך', 10], ['נספרו', 10], ['חסר', 10], ['הערה', 30], ['תאריך', 13], ['ספר', 20]],
+  r.data.counts!.map((c) => [text(c.group), text(c.name), num(c.want), num(c.have), num(missing(c) || null), text(c.note), date(r.on_date), text(name(r.created_by))])]
 
 /** ספירת צל״ם באותן עמודות כמו הגיליון של המחלקה */
 export const armsSheet = (r: Rec, name: (id: string) => string): Sheet => ['ספירת צל״ם', [['פריט', 28], ['שם חתום', 20], ['מס"ד', 16], ['סטטוס', 12], ['תאריך תיקוף', 13], ['שם מתקף', 20], ['הערה', 30]],

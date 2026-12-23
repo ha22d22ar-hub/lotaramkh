@@ -70,7 +70,7 @@ export interface Extras { ack?: true; log_add?: { id: string; text: string; phot
 /** daily ו-weekly הוחלפו, ונשארו רק כדי להציג רשומות ישנות */
 export type ReportType = 'infra' | 'tzelem' | 'stock' | 'security' | 'daily' | 'weekly'
 /** שורת ספירה: want כמה צריך להיות, have כמה נספרו */
-export interface Count { name: string; want: number | null; have: number | null; note?: string
+export interface Count { name: string; want: number | null; have: number | null; note?: string; group?: string
   /** צל״ם: שם חתום, מס״ד וסטטוס, במקום כמויות */
   holder?: string; serial?: string; state?: string }
 
@@ -89,6 +89,8 @@ export interface SettingsMap {
   weekly: { day: number; prepare: string; time: string; send: boolean; deck: boolean; greeting: string; site: string }
   daily_template: string[]; weekly_template: string[]
   /** סעיפי הטופס, ובספירות: הפריטים שסופרים */
+  /** הציוד הקבוע שסופרים, עם הכמות שצריכה להיות */
+  stock_list: { name: string; want: number | null; group?: string }[]
   report_infra: string[]; report_tzelem: string[]; report_stock: string[]; report_security: string[]
   presentation_template: Record<'open' | 'metrics' | 'photos' | 'done' | 'problems' | 'moves' | 'routines' | 'plan', string>
   work_types: string[]; inventory_categories: string[]; file_categories: string[]; meeting_partners: string[]

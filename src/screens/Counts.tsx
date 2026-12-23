@@ -12,22 +12,33 @@ const num = (s: string) => (s === '' ? null : Math.max(0, Math.round(+s)))
 export function CountTable({ list }: { list?: Count[] }) {
   if (!list?.length) return null
   if (list.some((c) => c.state !== undefined)) return <ArmsTable list={list} />
-  const short = list.filter((c) => missing(c)), sum = short.reduce((n, c) => n + missing(c), 0)
-  return <div className="count"><p className={'tag ' + (short.length ? 'bad' : 'ok')}>{short.length ? `חסרים ${sum} ${short.length === 1 ? 'בפריט אחד' : `ב-${short.length} פריטים`}` : 'אין חוסרים'}</p>
-    <table><thead><tr><th>פריט</th><th>צריך</th><th>נספרו</th><th>חסר</th></tr></thead><tbody>{list.map((c, i) => <tr key={i}><td>{c.name}{c.note && <span className="sub">{c.note}</span>}</td><td>{c.want ?? ''}</td><td>{c.have ?? ''}</td><td className={missing(c) ? 'late' : ''}>{missing(c) || ''}</td></tr>)}</tbody></table></div>
+  const short = list.filter((c) => missing(c)), sum = short.reduce((n, c) => n + missing(c), 0), left = list.filter((c) => c.have == null).length
+  return <div className="count"><p className="chips"><span className={'tag ' + (short.length ? 'bad' : left ? 'warn' : 'ok')}>{short.length ? `${sum === 1 ? 'חסר' : 'חסרים'} ${sum} ${short.length === 1 ? 'בפריט אחד' : `ב-${short.length} פריטים`}` : left ? 'לא נמצאו חוסרים במה שנספר' : 'אין חוסרים'}</span>{left > 0 && <span className="tag warn">{left === 1 ? 'פריט אחד לא נספר' : `${left} פריטים לא נספרו`}</span>}</p>
+    <table className="arms"><thead><tr><th>פריט</th><th>צריך</th><th>נספרו</th><th>חסר</th></tr></thead>{groupsOf(list).map(([g, l]) => <tbody key={g}>{g && <tr><th colSpan={4}>{g}</th></tr>}{l.map(({ c, i }) => <tr key={i}><td>{c.name}{c.note && <span className="sub">{c.note}</span>}</td><td>{c.want ?? ''}</td><td>{c.have ?? ''}</td><td className={missing(c) ? 'late' : ''}>{missing(c) || ''}</td></tr>)}</tbody>)}</table></div>
 }
 
-/** עריכת ספירה: שורה לכל פריט */
-export function CountEditor({ list, onChange }: { list: Count[]; onChange: (l: Count[]) => void }) {
+/** לפי קבוצות, בסדר ההופעה, עם המקום ברשימה המלאה */
+function groupsOf(list: Count[]) {
+  const m = new Map<string, { c: Count; i: number }[]>()
+  list.forEach((c, i) => { const g = c.group ?? ''; if (!m.has(g)) m.set(g, []); m.get(g)!.push({ c, i }) })
+  return [...m]
+}
+/** ספירת כמויות לפי קבוצות. setup: עריכת הרשימה הקבועה, בלי לספור. */
+export function CountEditor({ list, onChange, setup }: { list: Count[]; onChange: (l: Count[]) => void; setup?: boolean }) {
+  const [open, setOpen] = useState(-1), groups = groupsOf(list), done = (l: { c: Count }[]) => l.filter(({ c }) => c.have != null).length
+  const [shown, setShown] = useState<string[]>(() => (setup ? [] : [groups[0]?.[0] ?? '']))
   const put = (i: number, p: Partial<Count>) => onChange(list.map((c, j) => (j === i ? { ...c, ...p } : c)))
-  return <fieldset className="f"><legend>מה נספר</legend><div className="sec" style={{ gap: 12 }}>
-    {list.map((c, i) => <div key={i} className={'crow' + (missing(c) ? ' short' : '')}>
-      <div className="cname"><input aria-label={`שם פריט ${i + 1}`} placeholder="שם הפריט" value={c.name} maxLength={120} onChange={(e) => put(i, { name: e.target.value })} /><button type="button" className="btn danger" aria-label={`הסר פריט ${i + 1}`} onClick={() => onChange(list.filter((_, j) => j !== i))}>הסר</button></div>
-      <div className="nums"><label>צריך להיות<input type="number" inputMode="numeric" min={0} value={c.want ?? ''} onChange={(e) => put(i, { want: num(e.target.value) })} /></label>
-        <label>נספרו<input type="number" inputMode="numeric" min={0} value={c.have ?? ''} onChange={(e) => put(i, { have: num(e.target.value) })} /></label></div>
-      <input aria-label={`הערה לפריט ${i + 1}`} placeholder="הערה (לא חובה)" value={c.note ?? ''} maxLength={300} onChange={(e) => put(i, { note: e.target.value })} />
-      {missing(c) > 0 && <b className="late">חסר {missing(c)}</b>}</div>)}
-    <button type="button" className="btn" onClick={() => onChange([...list, { name: '', want: null, have: null }])}>הוסף פריט</button></div></fieldset>
+  const add = (group: string) => { onChange([...list, { name: '', want: null, have: null, ...(group && { group }) }]); setOpen(list.length); setShown((x) => [...x, group]) }
+  const row = ({ c, i }: { c: Count; i: number }) => { const edit = open === i || !c.name && !setup
+    return <div key={i} className={'arm' + (missing(c) ? ' short' : '')}><div className="cline"><button type="button" className="armname" aria-expanded={edit} onClick={() => setOpen(open === i ? -1 : i)}><b>{c.name || 'פריט חדש'}</b><span className="sub">{[c.want != null ? `צריך ${c.want}` : 'בלי כמות', c.note].filter(Boolean).join(' · ')}{missing(c) > 0 && <b className="late"> · חסר {missing(c)}</b>}</span></button>
+      {!setup && <><input type="number" inputMode="numeric" min={0} aria-label={`נספרו: ${c.name}`} placeholder="נספרו" value={c.have ?? ''} onChange={(e) => put(i, { have: num(e.target.value) })} />
+        <button type="button" className="same" aria-label={`הכול קיים: ${c.name}`} aria-pressed={c.have != null && c.have === c.want} disabled={c.want == null} onClick={() => put(i, { have: c.have === c.want ? null : c.want })}>✓</button></>}</div>
+      {edit && <div className="armedit"><input aria-label="שם הפריט" placeholder="שם הפריט" value={c.name} maxLength={200} onChange={(e) => put(i, { name: e.target.value })} /><input type="number" inputMode="numeric" min={0} aria-label="צריך להיות" placeholder="צריך להיות" value={c.want ?? ''} onChange={(e) => put(i, { want: num(e.target.value) })} />
+        {setup ? <input aria-label="קבוצה" placeholder="קבוצה" value={c.group ?? ''} maxLength={60} onChange={(e) => { put(i, { group: e.target.value }); setShown((x) => [...x, e.target.value]) }} /> : <input aria-label="הערה" placeholder="הערה (לא חובה)" value={c.note ?? ''} maxLength={300} onChange={(e) => put(i, { note: e.target.value })} />}
+        <button type="button" className="btn danger" onClick={() => { onChange(list.filter((_, j) => j !== i)); setOpen(-1) }}>הסר מהרשימה</button></div>}</div> }
+  return <fieldset className="f"><legend>{setup ? `פריטים (${list.length})` : `נספרו ${done(list.map((c) => ({ c })))} מתוך ${list.length}`}</legend>{!setup && <p className="sub">✓ מסמן שהכמות מלאה. אם חסר, כתוב כמה נספרו.</p>}
+    {groups.map(([g, l]) => g ? <div key={g} className="cgroup"><button type="button" className="ghead" aria-expanded={shown.includes(g)} onClick={() => setShown(shown.includes(g) ? shown.filter((x) => x !== g) : [...shown, g])}><b>{g}</b><span className={'tag' + (!setup && done(l) === l.length ? ' ok' : '')}>{setup ? l.length : `${done(l)}/${l.length}`}</span></button>{shown.includes(g) && <>{l.map(row)}<button type="button" className="btn" onClick={() => add(g)}>הוסף ל{g}</button></>}</div> : <div key="">{l.map(row)}</div>)}
+    <button type="button" className="btn" style={{ marginTop: 12 }} onClick={() => add('')}>הוסף פריט</button></fieldset>
 }
 
 const Totals = ({ list }: { list: Count[] }) => <p className="totals">{armTotals(list).map(([s, n]) => <span key={s}>{s} <b>{n}</b></span>)}</p>

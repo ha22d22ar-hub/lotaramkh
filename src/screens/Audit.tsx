@@ -11,7 +11,7 @@ import { Err, F, Pick, toast, useMeta } from '../ui'
 
 const ACTIONS: Record<string, string> = { create: 'יצירה', update: 'עדכון', delete: 'מחיקה', restore: 'שחזור', approve: 'אישור', login: 'כניסה', disable: 'השבתה', enable: 'הפעלה מחדש', disconnect: 'ניתוק מכשירים', invite: 'קישור אישי', face_on: 'הפעלת זיהוי במכשיר', face_off: 'ביטול זיהוי במכשיר', code_set: 'בחירת קוד כניסה', code_reset: 'איפוס קוד כניסה' }
 const ENTITIES: Record<string, string> = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.one])), profiles: 'משתמש', teams: 'צוות', folders: 'תיקייה', musters: 'מסדר', signouts: 'חתימה על ציוד', requests: 'בקשה', settings: 'הגדרה' }
-export const SETTING_NAMES: Record<string, string> = { alerts: 'התראות', tasks: 'תזכורות ועומס במשימות', textile: 'תזכורות טקסטיל', inventory: 'בדיקות ציוד', signouts: 'חתימה על ציוד', requests: 'בקשות', report_infra: 'סעיפים: סיור בתשתיות אימון', report_tzelem: 'פריטים: ספירת צל״ם', report_stock: 'פריטים: ספירת מלאי בינוי מבצעי, ציוד קבוע', report_security: 'סעיפים: ניהול אבטחה', app: 'עריכת האפליקציה', library: 'ספריית מסמכים', file_categories: 'קטגוריות מסמכים', weekly: 'סיכום שבועי במייל', daily_template: 'תבנית דוח יומי', weekly_template: 'תבנית סיכום שבועי', presentation_template: 'תבנית מצגת', work_types: 'סוגי עבודה', inventory_categories: 'קטגוריות מלאי', meeting_partners: 'עם מי נפגשים' }
+export const SETTING_NAMES: Record<string, string> = { alerts: 'התראות', tasks: 'תזכורות ועומס במשימות', textile: 'תזכורות טקסטיל', inventory: 'בדיקות ציוד', signouts: 'חתימה על ציוד', requests: 'בקשות', stock_list: 'רשימת הציוד של בינוי מבצעי', report_infra: 'סעיפים: סיור בתשתיות אימון', report_tzelem: 'פריטים: ספירת צל״ם', report_stock: 'פריטים: ספירת מלאי בינוי מבצעי, ציוד קבוע', report_security: 'סעיפים: ניהול אבטחה', app: 'עריכת האפליקציה', library: 'ספריית מסמכים', file_categories: 'קטגוריות מסמכים', weekly: 'סיכום שבועי במייל', daily_template: 'תבנית דוח יומי', weekly_template: 'תבנית סיכום שבועי', presentation_template: 'תבנית מצגת', work_types: 'סוגי עבודה', inventory_categories: 'קטגוריות מלאי', meeting_partners: 'עם מי נפגשים' }
 
 /** ערך טכני לטקסט קריא */
 export function show(m: Meta, field: string, v: unknown, entity: string): string {
@@ -33,6 +33,7 @@ export function show(m: Meta, field: string, v: unknown, entity: string): string
   if (field === 'data.acks') return Object.keys(v).map(person).join(', ') || 'ריק'
   if (field === 'data.checklist') return (v as CheckItem[]).map((x) => (x.ok === false ? 'תקול: ' : x.done ? '✓ ' : '') + x.text + (x.note ? `, ${x.note}` : '')).join('\n')
   if (field === 'data.counts') return (v as Count[]).map((x) => `${x.name}: ${countText(x)}`).join('\n')
+  if (field === 'value' && Array.isArray(v) && typeof v[0] === 'object') return (v as Count[]).map((x) => `${x.group ? x.group + ': ' : ''}${x.name}${x.want != null ? ` (${x.want})` : ''}`).join('\n')
   if (field === 'data.files') return (v as FileRef[]).map((x) => x.name).join(', ')
   if (field === 'data.links') return (v as string[]).length === 1 ? 'פריט אחד' : `${(v as string[]).length} פריטים`
   if (field === 'data.repeat') return REPEATS[String(v)] ?? String(v)
