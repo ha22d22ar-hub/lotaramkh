@@ -608,6 +608,12 @@ try {
     const p = await login('0500000005'); await go(p, ''); await p.getByRole('button', { name: 'החיילים שלנו' }).waitFor(); await p.getByText('ברוכים הבאים').waitFor(); assert.equal(await p.getByRole('button', { name: 'מדדים' }).count(), 0); assert.equal(await p.getByRole('button', { name: 'עריכת האפליקציה' }).count(), 0); await p.context().close()
   })
 
+  if (PART === 1) await step('תאריכי שחרור: מילוי, שמירה ופתיחה מחדש', async () => {
+    await go(boss, ''); await boss.getByRole('button', { name: 'תאריכי שחרור' }).click(); const f = boss.getByLabel('תאריך שחרור: חייל ב׳'); await f.fill('2027-08-15')
+    await go(boss, ''); await go(boss, 'releases'); assert.equal(await f.inputValue(), '2027-08-15'); await boss.getByRole('button', { name: 'שמור (1)' }).click(); await boss.getByRole('button', { name: 'שמור', exact: true }).waitFor()
+    await boss.reload(); await f.waitFor(); assert.equal(await f.inputValue(), '2027-08-15'); await shot(boss, 'releases')
+    const p = await login('0500000005'); assert.equal(await p.getByRole('button', { name: 'תאריכי שחרור' }).count(), 0); await go(p, 'releases'); await p.getByText('המסך פתוח למנהלים').waitFor(); await p.context().close()
+  })
   if (PART === 1) await step('מסדר: הגדרה, סימון מי לא הגיע ותיקון', async () => {
     await go(boss, 'musters'); await boss.getByRole('button', { name: 'מסדר חדש' }).click(); await boss.getByLabel('שם המסדר').fill('מסדר ציוד'); await boss.getByLabel(/^יום/).selectOption(String(await boss.evaluate(() => new Date().getDay())))
     await boss.getByRole('group', { name: 'מי מסמן' }).getByRole('button', { name: 'מנהל לדוגמה' }).click(); await boss.getByLabel('למי נשלחת התוצאה').selectOption({ label: 'סגנית לדוגמה' }); await shot(boss, 'muster-edit'); await boss.getByRole('button', { name: 'שמור מסדר' }).click()
@@ -632,7 +638,7 @@ try {
     const wide = await login('0500000001', { viewport: { width: 1280, height: 800 } })
     await shot(wide, 'desktop')
     await boss.setViewportSize({ width: 340, height: 700 })
-    for (const p of [boss, wide]) for (const h of ['', 'add', 'account', 'list/inventory', 'list/textile', 'new/textile', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=infra', 'new/report?type=stock', 'tzelem', 'report-log', 'new/task', 'list/task', 'gantt', 'gantt?by=month&g=person', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
+    for (const p of [boss, wide]) for (const h of ['', 'add', 'account', 'list/inventory', 'list/textile', 'new/textile', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=infra', 'new/report?type=stock', 'tzelem', 'report-log', 'releases', 'new/task', 'list/task', 'gantt', 'gantt?by=month&g=person', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
       await go(p, h); await p.waitForTimeout(120)
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'גלישה במסך ' + h)
     }

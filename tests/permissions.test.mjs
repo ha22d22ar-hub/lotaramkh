@@ -900,6 +900,20 @@ describe('חתימה על ציוד', () => {
   })
 })
 
+describe('תאריכי שחרור', () => {
+  test('רק מנהל ממלא ורואה, בלי דריסה, עם תיעוד', async () => {
+    const save = (u, ...rows) => rpc(db, U[u].claims, 'save_releases', { p_rows: rows }), list = () => rpc(db, U.manager.claims, 'list_releases', {}), id = U.soldier.id
+    for (const u of ['soldier', 'lead', 'reservist']) { expect(await code(rpc(db, U[u].claims, 'list_releases', {}))).toBe('DENIED'); expect(await code(save(u, { id, day: '2027-05-01', was: '' }))).toBe('DENIED') }
+    await save('manager', { id, day: '2027-05-01', was: '' }); expect((await list()).find((x) => x.id === id).day).toBe('2027-05-01')
+    expect(await code(save('manager', { id, day: '2027-06-01', was: '' }))).toBe('CONFLICT')
+    for (const day of ['1990-01-01', '2027-02-31', 'x']) expect(await code(save('manager', { id, day, was: '2027-05-01' }))).toBe('INVALID')
+    expect(await code(save('manager', { id: randomUUID(), day: '2027-05-01', was: '' }))).toBe('INVALID')
+    await save('manager', { id, day: '', was: '2027-05-01' }); expect((await list()).find((x) => x.id === id).day).toBe(null)
+    await save('manager', { id, day: '2027-07-01', was: '' })
+    expect(JSON.stringify(await audit('manager', { p_entity: 'releases' }))).toMatch('2027-05-01'); expect(JSON.stringify(await pull('soldier'))).not.toMatch('2027-07-01')
+  })
+})
+
 describe('מסדר שבועי', () => {
   test('תזכורת לכולם, סימון של מי שנבחר, ותוצאה לאחראי', async () => {
     const id = randomUUID(), dow = new Date(s.today + 'T12:00').getDay(), list = async (u) => (await rpc(db, U[u].claims, 'list_musters', {})), one = async (u) => (await list(u)).musters.find((x) => x.id === id)

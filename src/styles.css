@@ -314,3 +314,4 @@ a.btn { text-decoration: none; display: grid; place-content: center; text-align:
 .cline { display: flex; align-items: center; gap: 8px; } .cline .armname { flex: 1; min-width: 0; } .cline input { width: 84px; flex: none; text-align: center; padding: 8px 4px; } .arm.short .cline input { border-color: var(--brand); }
 .same { flex: none; width: 46px; height: 46px; border: 1.5px solid #9a7f83; border-radius: 12px; font-size: 1.2rem; font-weight: 700; } .same[aria-pressed=true] { background: var(--brand); border-color: var(--brand); color: #fff; } .same:disabled { opacity: .35; }
 .cgroup { border-top: 1.5px solid #e6d3d6; } .cgroup > .btn { width: 100%; margin-bottom: 12px; } .ghead { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 54px; text-align: start; } .count tbody th { color: var(--brand); padding-top: 16px; }
+.row input.reldate { width: 160px; flex: none; }
