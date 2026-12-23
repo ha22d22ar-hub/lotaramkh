@@ -43,7 +43,7 @@ export interface RecordData {
   // סיכום שבועי מחלקתי
   dept?: boolean; greeting?: string; titles?: Partial<SettingsMap['presentation_template']>; deck_photos?: string[]; sent_at?: string; sent_to?: string[]; snapshot?: unknown
   photos?: Photo[]; thumb?: string; materials?: Material[]; notes?: string; exception?: boolean
-  priority?: string; result?: string; work_type?: string; report_type?: 'daily' | 'weekly'
+  priority?: string; result?: string; work_type?: string; report_type?: ReportType; counts?: Count[]
   sections?: Record<string, string>; partner?: string; time?: string
   category?: string; qty?: number | null; min_qty?: number | null; unit?: string
   url?: string; review_note?: string | null
@@ -67,6 +67,11 @@ export type Patch = Partial<Pick<Rec, 'kind' | 'title' | 'body' | 'status' | 'te
 /** תוספות של מבצע משימה: לא דורסות דבר, ולכן לא מתנגשות */
 export interface Extras { ack?: true; log_add?: { id: string; text: string; photos: Photo[] }[]; checks?: Record<string, boolean>; run?: Run }
 
+/** daily ו-weekly הוחלפו, ונשארו רק כדי להציג רשומות ישנות */
+export type ReportType = 'infra' | 'tzelem' | 'stock' | 'security' | 'daily' | 'weekly'
+/** שורת ספירה: want כמה צריך להיות, have כמה נספרו */
+export interface Count { name: string; want: number | null; have: number | null; note?: string }
+
 export interface SettingsMap {
   alerts: { daily_report_time: string; daily_report_deadline: string; daily_report_days: number[]; daily_report_people: string[]; due_soon_days: number; meetings_ahead_days: number }
   tasks: { morning: string; before_days: number; day_time: string; near_hours: number; day_end: string; ack_hours: number; max_per_day: number }
@@ -81,6 +86,8 @@ export interface SettingsMap {
   app: { title: string; banner: string; names: Record<string, string>; who: Record<string, 'lead' | 'manager' | 'owner'>; order: string[] }
   weekly: { day: number; prepare: string; time: string; send: boolean; deck: boolean; greeting: string; site: string }
   daily_template: string[]; weekly_template: string[]
+  /** סעיפי הטופס, ובספירות: הפריטים שסופרים */
+  report_infra: string[]; report_tzelem: string[]; report_stock: string[]; report_security: string[]
   presentation_template: Record<'open' | 'metrics' | 'photos' | 'done' | 'problems' | 'moves' | 'routines' | 'plan', string>
   work_types: string[]; inventory_categories: string[]; file_categories: string[]; meeting_partners: string[]
 }

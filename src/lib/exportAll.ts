@@ -2,11 +2,10 @@ import { DAYS, runs } from './routines.ts'
 import { date, exportSheets, num, stockSheets, text, type Sheet } from './inventory'
 import { clock, today } from './dates'
 import { isTask } from './metrics.ts'
-import { KINDS, PRIORITIES, REPORT_TYPES } from './model'
+import { KINDS, PRIORITIES, REPORT_TYPES, reportParts } from './model'
 import { cur, pathName } from './library'
-import { runSheet, weekSheet } from '../screens/Routines'
+import { runSheet } from '../screens/Routines'
 import type { Meta, Rec } from './types'
-import type { Snapshot } from './week.ts'
 
 export const MODULES: [string, string][] = [['task', 'משימות'], ['routine', 'פעולות יומיות'], ['inventory', 'מלאי ותנועות'], ['textile', 'טקסטיל'], ['report', 'דוחות וסיכומים'], ['doc', 'תיעודי ביצוע'], ['meeting', 'פגישות'], ['file', 'רשימת המסמכים']]
 const st = (r: Rec) => text(KINDS[r.kind].statuses[r.status])
@@ -31,14 +30,7 @@ export function sheetsOf(k: string, all: Rec[], m: Meta, name: (id: string) => s
 }
 /** שורה לכל סעיף בדוח */
 export const reportSheet = (list: Rec[], name: (id: string) => string): Sheet => ['דוחות', [['תאריך', 13], ['סוג', 14], ['כותרת', 28], ['מגיש', 20], ['סטטוס', 12], ['סעיף', 24], ['תוכן', 60]],
-  list.flatMap((r) => { const s = [...(r.body ? [['תוכן', r.body]] : []), ...Object.entries(r.data.sections ?? {}).filter(([, t]) => t.trim())]; return (s.length ? s : [['', '']]).map(([k, t]) => [date(r.on_date), text(REPORT_TYPES[r.data.report_type!]), text(r.title), text(name(r.created_by)), st(r), text(k), text(t)]) })]
+  list.flatMap((r) => { const s = reportParts(r); return (s.length ? s : [['', '']]).map(([k, t]) => [date(r.on_date), text(REPORT_TYPES[r.data.report_type!]), text(r.title), text(name(r.created_by)), st(r), text(k), text(t)]) })]
 
 export const exportModule = (k: string, all: Rec[], m: Meta, name: (id: string) => string) => exportSheets(`${MODULES.find(([x]) => x === k)![1]} ${today()}.xlsx`, sheetsOf(k, all, m, name))
 export const exportEverything = (all: Rec[], m: Meta, name: (id: string) => string) => exportSheets(`כל הנתונים ${today()}.xlsx`, MODULES.flatMap(([k]) => sheetsOf(k, all, m, name)))
-
-export function exportWeek(s: Snapshot) {
-  const lines: [string, Snapshot['done']][] = [['דוחות', s.reports], ['הושלמו', s.done], ['עוברות לשבוע הבא', s.open], ['חוסרים', s.shortages], ['תקלות ובעיות', s.problems], ['תנועות מלאי', s.moves], ['תוכנית', s.plan]]
-  return exportSheets(`סיכום שבוע ${s.from}.xlsx`, [['מדדים', [['מדד', 32], ['ערך', 12], ['שבוע קודם', 12], ['הערה', 32]], s.metrics.map((x) => [text(x.label), num(x.value), num(x.prev), text(x.note)])],
-    ['פירוט', [['נושא', 22], ['פריט', 44], ['פרטים', 40]], [...s.sections.map(([k, t]) => [text(k), text(t), null]), ...lines.flatMap(([k, l]) => l.map((x) => [text(k), text(x.title), text(x.note)]))]],
-    ...(s.routines?.rows.length ? [weekSheet(s.routines, s.from)] : [])])
-}

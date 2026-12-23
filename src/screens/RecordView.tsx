@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ApiError, call, message } from '../lib/api'
 import { fmtDate, fmtTime, today } from '../lib/dates'
-import { access, awaitingAccess, canDelete, has, REPORT_TYPES } from '../lib/model'
+import { access, awaitingAccess, canDelete, has, REPORT_TYPES, reportList } from '../lib/model'
 import { save, useStore } from '../lib/store'
 import type { AuditRow, Patch, Rec } from '../lib/types'
 import { go } from '../nav'
@@ -10,6 +10,7 @@ import { isComplete } from '../lib/textile'
 import { Photos } from './Textile'
 import { AuditItem } from './Audit'
 import { ReportExport } from './Export'
+import { CountTable } from './Counts'
 import { LinkedFiles } from './Library'
 
 export function RecordView({ r }: { r: Rec }) {
@@ -18,7 +19,7 @@ export function RecordView({ r }: { r: Rec }) {
   const put = async (patch: Patch, msg: string) => {
     try { await save(r.id, patch, r); toast(navigator.onLine ? msg : msg + '. יישלח כשיחזור החיבור.') } catch { toast('לא הצלחנו לשמור במכשיר. נסה שוב.') }
   }
-  const order = [...m.settings[d.report_type === 'daily' ? 'daily_template' : 'weekly_template'].value]
+  const order = reportList(m, d.report_type)
   const waiting = has(m, r.kind) ? awaitingAccess(m, r) : []
   const facts: [string, React.ReactNode][] = ([
     ['סוג', r.kind === 'report' && REPORT_TYPES[d.report_type!]],
@@ -38,6 +39,7 @@ export function RecordView({ r }: { r: Rec }) {
     <div className="card pad">
       <div><h1>{r.title}</h1><p style={{ marginTop: 8 }} className="chips"><Status r={r} />{r.sensitive && <span className="tag bad">מידע רגיש</span>}</p></div>
       {r.body && <p className="pre">{r.body}</p>}
+      <CountTable list={d.counts} />
       {Object.entries(d.sections ?? {}).filter(([, t]) => t.trim()).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b)).map(([k, t]) => <div key={k}><h2>{k}</h2><p className="pre">{t}</p></div>)}
       {d.url && (safeUrl ? <a href={safeUrl} target="_blank" rel="noreferrer noopener" className="ltr">{safeUrl}</a> : <span className="ltr">{d.url}</span>)}
       {d.result && <div><h2>תוצאה</h2><p className="pre">{d.result}</p></div>}

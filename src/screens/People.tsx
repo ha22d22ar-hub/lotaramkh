@@ -7,7 +7,6 @@ import { availOn, byDue, load, perf } from '../lib/tasks'
 import { isTask } from '../lib/metrics.ts'
 import type { Avail, Person } from '../lib/types'
 import { go } from '../nav'
-import { ReqCard, type Req } from './Requests'
 import { Chips, Err, F, Pick, RecList, Section, toast, useMeta } from '../ui'
 
 const phone = (p: Person) => p.phone?.replace('+972', '0')
@@ -58,8 +57,8 @@ export function PersonCard({ p }: { p: Person }) {
   </>
 }
 
-interface Extra { gear: { id: string; title: string; qty: number; serial: string; asked: boolean; at: string }[]; musters: { total: number; absent: { title: string; day: string }[] }; requests: Req[] }
-/** ציוד, מסדרים ובקשות. נטען מהשרת ולא נשמר במכשיר. */
+interface Extra { gear: { id: string; title: string; qty: number; serial: string; asked: boolean; at: string }[]; musters: { total: number; absent: { title: string; day: string }[] } }
+/** ציוד ומסדרים. נטען מהשרת ולא נשמר במכשיר. */
 function More({ p }: { p: Person }) {
   const [d, setD] = useState<Extra>(), [err, setErr] = useState('')
   const load = () => call<Extra>('person_more', { p_id: p.id }).then((x) => { setD(x); setErr('') }, (e) => setErr(message(e)))
@@ -68,7 +67,6 @@ function More({ p }: { p: Person }) {
   return <><Err>{err}</Err>
     <Section title={`ציוד חתום (${d.gear.length})`}><div className="card">{d.gear.map((g) => <div key={g.id} className="row"><span className="grow"><b>{g.title}{g.qty > 1 && ` ×${g.qty}`}</b><span className="sub">{g.serial && <>מספר <bdi>{g.serial}</bdi> · </>}מ-{fmtDate(g.at.slice(0, 10))}</span></span>{g.asked && <span className="tag warn">ממתין לאישור החזרה</span>}</div>)}{!d.gear.length && <p className="empty">אין ציוד חתום.</p>}</div></Section>
     <Section title="מסדרים בשנה האחרונה"><div className="card pad"><p>{!d.musters.total ? 'עוד לא היו מסדרים.' : !d.musters.absent.length ? 'לא נרשם חיסור.' : `חיסורים: ${d.musters.absent.length} מתוך ${d.musters.total}`}</p>{d.musters.absent.slice(0, 8).map((x) => <p key={x.title + x.day} className="sub">{x.title}, {fmtDate(x.day)}</p>)}</div></Section>
-    <Section title="בקשות אחרונות">{d.requests.map((r) => <ReqCard key={r.id} r={r} reload={load} />)}{!d.requests.length && <p className="empty">אין בקשות.</p>}</Section>
   </>
 }
 

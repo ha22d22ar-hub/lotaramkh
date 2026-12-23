@@ -11,7 +11,6 @@ import { Clock, GreetPick } from '../Greet'
 import { PushCard } from '../Push'
 import { Menu } from './Menu'
 import { MoveRow } from './Inventory'
-import { canWeek } from './Week'
 import { runs } from '../lib/routines.ts'
 import { myRuns } from './Routines'
 import { go } from '../nav'
@@ -40,13 +39,7 @@ export function Home() {
   const toApprove = has(m, 'approve') ? all.filter((r) => r.kind === 'report' && r.status === 'submitted' && !r.data.dept) : []
   const access = has(m, 'task') ? all.filter((r) => isOpen(r) && awaitingAccess(m, r).length) : []
 
-  const needsDaily = alerts.daily_report_people.includes(me) && alerts.daily_report_days.includes(new Date().getDay())
-    && !all.some((r) => r.kind === 'report' && r.data.report_type === 'daily' && r.created_by === me && r.on_date === now)
-  const clock = new Date().toTimeString().slice(0, 5), dailyDue = clock >= alerts.daily_report_deadline
-  const notSent = m.me.role === 'manager' && clock >= alerts.daily_report_deadline && alerts.daily_report_days.includes(new Date().getDay())
-    ? alerts.daily_report_people.filter((p) => p !== me && !all.some((r) => r.kind === 'report' && r.data.report_type === 'daily' && r.created_by === p && r.on_date === now)) : []
-  const summary = canWeek(m) ? all.find((r) => r.data.dept && !r.data.sent_at && r.on_date! >= weekStart(now)) : undefined
-
+  const clock = new Date().toTimeString().slice(0, 5)
   const duty = myRuns(all, m), todays = has(m, 'task') ? runs(all, now, now, () => '', now, clock) : [], count = (s: string) => todays.filter((x) => x.state === s).length
   const open = all.filter(isOpen), late = open.filter(isLate).length
   const doneWeek = all.filter((r) => isTask(r) && r.status === 'done' && r.done_date! >= weekStart(now)).length
@@ -76,10 +69,9 @@ export function Home() {
     <div className="quick">
       {canCreate(m, 'task') && <button className="btn main" onClick={() => go('new/task')}>משימה חדשה</button>}
       <button className="btn main" onClick={() => go(textileTeam ? 'new/textile' : 'new/doc')}>תיעוד חדש</button>
-      <button className="btn main" onClick={() => go('new/report?type=daily')}>דוח יומי</button>
+      <button className="btn main" onClick={() => go('list/report')}>דוחות</button>
     </div>
     {!m.me.greet && <GreetPick />}
-    {!!m.requests?.wait && <div className="ask"><b>בקשות</b><span>{m.requests.wait === 1 ? 'בקשה אחת מחכה' : `${m.requests.wait} בקשות מחכות`} לתשובה שלך.</span><button className="btn main" onClick={() => go('requests')}>ענה</button></div>}
     {!!m.signouts?.confirm && <div className="ask"><b>החזרת ציוד</b><span>{m.signouts.confirm === 1 ? 'פריט אחד ממתין' : `${m.signouts.confirm} פריטים ממתינים`} לאישור שלך.</span><button className="btn main" onClick={() => go('signouts')}>בדוק ואשר</button></div>}
     {m.musters?.map((x) => x.mark && !x.sent ? <div key={x.id} className="ask"><b>{x.title}</b><span>היום{x.at && ` בשעה ${x.at}`}. צריך לסמן מי לא הגיע.</span><button className="btn main" onClick={() => go('musters')}>סמן מי לא הגיע</button></div>
       : <div key={x.id} className="note"><span><b>היום יש {x.title}</b>{x.at && ` בשעה ${x.at}`}.{x.mark && ' הדיווח נשלח.'}</span></div>)}
@@ -90,17 +82,10 @@ export function Home() {
     <PushCard quiet />
     <Menu />
     {checkDone.length > 0 && <Section title={`ביצועים שממתינים לאישורך (${checkDone.length})`}><RecList items={checkDone} empty="" max={5} /></Section>}
-    {m.me.role === 'manager' && !alerts.daily_report_people.length && <div className="note"><span>עוד לא נבחר מי אחראי על הדוח היומי.</span><button className="btn" onClick={() => go('settings')}>בחר אחראי</button></div>}
-    {notSent.length > 0 && <div className="note bad"><span><b>הדוח היומי לא הוגש:</b> {notSent.map((p) => m.people.find((x) => x.id === p)?.full_name).join(', ')}</span></div>}
-    {summary && <div className="note"><span><b>הסיכום השבועי מוכן.</b> אפשר לערוך ולשלוח.</span><button className="btn" onClick={() => go('r/' + summary.id)}>פתח</button></div>}
     {(has(m, 'textile') || textileTeam) && <Section title="טקסטיל השבוע"><button className="week" onClick={() => go('list/textile')}>
       <span><b>{week.made}</b>פריטים יוצרו</span><span><b>{week.fixed}</b>תיקונים</span><span><b>{week.jobs}</b>משימות</span></button></Section>}
     {textileApprove.length > 0 && <Section title={`תיעודי טקסטיל שממתינים לאישור (${textileApprove.length})`}><RecList items={textileApprove} empty="" max={5} /></Section>}
     {stale.length > 0 && <Section title="עבודות שעדיין בביצוע: הושלמו?"><RecList items={stale} empty="" max={5} /></Section>}
-    {needsDaily && <div className={'note' + (dailyDue ? ' bad' : '')}>
-      <span><b>הדוח היומי עוד לא מולא.</b> {dailyDue ? `היה צריך להגיש עד ${alerts.daily_report_deadline}.` : `להגשה עד ${alerts.daily_report_deadline}.`}</span>
-      <button className="btn" onClick={() => go('new/report?type=daily')}>מלא עכשיו</button>
-    </div>}
     {returned.length > 0 && <Section title="דוחות שהוחזרו אליך לתיקון"><RecList items={returned} empty="" /></Section>}
     {lateMine.length > 0 && <Section title={`באיחור (${lateMine.length})`}><RecList items={lateMine} empty="" max={5} /></Section>}
     <Section title="המשימות שלי להיום"><RecList items={soon} empty="אין משימות פתוחות להיום." max={8} /></Section>

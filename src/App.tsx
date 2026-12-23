@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { configured } from './lib/api'
-import { appCfg, KINDS } from './lib/model'
+import { appCfg, KINDS, REPORTS, type NewReport } from './lib/model'
 import { noticeTo, signOut, start, useStore } from './lib/store'
 import type { Kind } from './lib/types'
 import { back, go, useRoute } from './nav'
@@ -15,7 +15,6 @@ import { ExportLog, FilePrint, FileView, LinksScreen, SharePage, TrashScreen } f
 import { RoutineForm, RoutinesPrint, RoutinesScreen, RoutineView, RunView } from './screens/Routines'
 import { MustersScreen } from './screens/Musters'
 import { SignoutsScreen } from './screens/Signouts'
-import { RequestsScreen } from './screens/Requests'
 import { MessageForm, Messages, Popup, usePopups } from './screens/Messages'
 import { ExportScreen, RecPrint } from './screens/Export'
 import { Bell, Inbox } from './screens/Inbox'
@@ -31,7 +30,6 @@ import { PrintView, TextileScreen } from './screens/Textile'
 import { TextileForm } from './screens/TextileForm'
 import { ChecksScreen, InventoryForm, InventoryScreen, ItemView, MovesScreen, ShortScreen, StockPrint } from './screens/Inventory'
 import { MetricsScreen } from './screens/Metrics'
-import { DeckPrint, WeekView } from './screens/Week'
 import { TaskForm } from './screens/TaskForm'
 import { TaskView } from './screens/TaskView'
 import { GanttScreen } from './screens/Gantt'
@@ -86,7 +84,7 @@ export function App() {
   const [a, b, c] = parts
   const rec = b ? s.records.get(b) : undefined
   const missing: [string, ReactNode] = ['לא נמצא', <div className="card"><p className="empty">הפריט לא נמצא. ייתכן שנמחק או שאין לך הרשאה לראות אותו.</p></div>]
-  if (a === 'print' && b) return b === 'deck' ? <DeckPrint id={query.get('id') ?? ''} /> : b === 'file' ? <FilePrint id={query.get('id') ?? ''} /> : b === 'rec' ? <RecPrint id={query.get('id') ?? ''} /> : b === 'routines' ? <RoutinesPrint from={query.get('d') ?? ''} /> : b === 'plan' ? <PlanPrint query={query} /> : <StockPrint what={b} />
+  if (a === 'print' && b) return b === 'file' ? <FilePrint id={query.get('id') ?? ''} /> : b === 'rec' ? <RecPrint id={query.get('id') ?? ''} /> : b === 'routines' ? <RoutinesPrint from={query.get('d') ?? ''} /> : b === 'plan' ? <PlanPrint query={query} /> : <StockPrint what={b} />
   if (a === 'print') return <PrintView query={query} />
   const [title, body]: [string, ReactNode] = (() => {
     switch (a) {
@@ -103,14 +101,13 @@ export function App() {
         if (b === 'file') return ['העלאה לספרייה', <FileForm key="new" folder={query.get('f')} />]
         if (b === 'routine') return ['פעולה חוזרת חדשה', <RoutineForm key="new" />]
         if (b === 'task') return ['משימה חדשה', <TaskForm key={location.hash} who={query.get('who')} day={query.get('day')} />]
-        return b in KINDS && b !== 'move' ? [b === 'report' ? (query.get('type') === 'weekly' ? 'סיכום שבועי' : 'דוח יומי') : KINDS[b as Kind].add,
-        <RecordForm key={location.hash} kind={b as Kind} reportType={query.get('type') === 'weekly' ? 'weekly' : 'daily'} />] : missing
-      case 'r': return !rec ? missing : c === 'edit' ? ['עריכת ' + KINDS[rec.kind].one, rec.kind === 'textile' ? <TextileForm key={b} rec={rec} /> : rec.kind === 'inventory' ? <InventoryForm key={b} rec={rec} /> : rec.kind === 'file' ? <FileForm key={b} rec={rec} /> : rec.kind === 'routine' ? <RoutineForm key={b} rec={rec} /> : rec.kind === 'task' ? <TaskForm key={b} rec={rec} /> : <RecordForm key={b} kind={rec.kind} rec={rec} />] : rec.kind === 'file' ? ['מסמך', <FileView key={b} r={rec} />] : rec.kind === 'routine' ? ['פעולה חוזרת', <RoutineView key={b} r={rec} />] : rec.data.routine ? ['פעולה יומית', <RunView key={b} r={rec} />] : rec.kind === 'inventory' ? ['פריט מלאי', <ItemView key={b} r={rec} />] : rec.kind === 'report' && rec.data.dept ? ['סיכום שבועי', <WeekView key={b} r={rec} />] : rec.kind === 'task' ? ['משימה', <TaskView key={b + query.get('ack')} r={rec} ack={query.has('ack')} />] : [KINDS[rec.kind].one, <RecordView key={b} r={rec} />]
+        if (b === 'report') { const t = query.get('type') as NewReport; return t in REPORTS ? [REPORTS[t], <RecordForm key={location.hash} kind="report" reportType={t} />] : missing }
+        return b in KINDS && b !== 'move' ? [KINDS[b as Kind].add, <RecordForm key={location.hash} kind={b as Kind} />] : missing
+      case 'r': return !rec ? missing : c === 'edit' ? ['עריכת ' + KINDS[rec.kind].one, rec.kind === 'textile' ? <TextileForm key={b} rec={rec} /> : rec.kind === 'inventory' ? <InventoryForm key={b} rec={rec} /> : rec.kind === 'file' ? <FileForm key={b} rec={rec} /> : rec.kind === 'routine' ? <RoutineForm key={b} rec={rec} /> : rec.kind === 'task' ? <TaskForm key={b} rec={rec} /> : <RecordForm key={b} kind={rec.kind} rec={rec} />] : rec.kind === 'file' ? ['מסמך', <FileView key={b} r={rec} />] : rec.kind === 'routine' ? ['פעולה חוזרת', <RoutineView key={b} r={rec} />] : rec.data.routine ? ['פעולה יומית', <RunView key={b} r={rec} />] : rec.kind === 'inventory' ? ['פריט מלאי', <ItemView key={b} r={rec} />] : rec.kind === 'task' ? ['משימה', <TaskView key={b + query.get('ack')} r={rec} ack={query.has('ack')} />] : [KINDS[rec.kind].one, <RecordView key={b} r={rec} />]
       case 'library': return b === 'log' ? ['יומן ייצוא', <ExportLog />] : b === 'trash' ? ['סל מחזור', <TrashScreen />] : b === 'links' ? ['קישורים פעילים', <LinksScreen />] : missing
       case 'routines': return ['פעולות יומיות', <RoutinesScreen key={query.get('v')} query={query} />]
       case 'export': return ['ייצוא נתונים', <ExportScreen />]
       case 'messages': return b === 'new' ? ['הודעה חדשה', <MessageForm />] : ['הודעות', <Messages />]
-      case 'requests': return ['בקשות', <RequestsScreen />]
       case 'signouts': return ['חתימה על ציוד', <SignoutsScreen />]
       case 'musters': return ['מסדרים', <MustersScreen />]
       case 'inbox': return ['התראות', <Inbox />]

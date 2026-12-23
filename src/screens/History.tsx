@@ -23,7 +23,7 @@ export function HistoryScreen() {
   return <>
     <Section title="שאלות נפוצות"><div className="chips">
       {textile && <button className="chip" onClick={() => ask('meetings', '3 חודשים אחרונים', { partner: textile })}>פגישות עם טקסטיל ב-3 חודשים אחרונים</button>}
-      <button className="chip" onClick={() => ask('weekly', 'השנה')}>סיכומי שבוע השנה</button>
+      <button className="chip" onClick={() => ask('infra', 'השנה')}>סיורים בתשתיות השנה</button>
       <button className="chip" onClick={() => ask('tasks_done', 'החודש', { by: 'team' })}>משימות שהושלמו החודש לפי צוות</button>
     </div></Section>
     <div className="card pad">

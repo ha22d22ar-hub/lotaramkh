@@ -234,27 +234,21 @@ describe('דוחות וסיכום שבועי', () => {
   const at = async (t) => { await db.query(`select app.tick($1::timestamp)`, [t]); return (await db.query(`select key, profile_id p from app.notices where key ~ '^(daily|week)' order by id`)).rows }
   const thu = '2031-01-09', out = []
   const env = { rpc: (f, a) => rpc(db, {}, f, a, 'service_role'), photo: async () => readFileSync(new URL('../dev/sample.jpg', import.meta.url)), mail: async (m) => { out.push(m) }, push: async () => true, newKeys: () => ({ publicKey: 'a', privateKey: 'b' }), Pptx: pptx }
-  test('תזכורת יומית, תזכורת שנייה והתראה למנהל, בלי כפילויות', async () => {
+  test('אין יותר תזכורת יומית וסיכום אוטומטי, גם אם נשאר אחראי בהגדרות', async () => {
     await setting('alerts', { daily_report_people: [U.soldier.id, U.lead.id] })
-    expect(await at(thu + ' 10:00')).toEqual([])
-    expect((await at(thu + ' 16:31')).map((n) => n.p).sort()).toEqual([U.soldier.id, U.lead.id].sort())
-    expect((await at(thu + ' 16:40')).filter((n) => n.key.startsWith('daily')).length).toBe(2)
-    await create('soldier', { kind: 'report', title: 'יומי', on_date: thu, data: { report_type: 'daily' } })
-    const late = (await at(thu + ' 19:05')).filter((n) => /^daily[23]/.test(n.key)).map((n) => n.p)
-    expect(late).toEqual([U.lead.id, U.manager.id])
-    expect((await at('2031-01-10 19:05')).filter((n) => n.key.includes('2031-01-10'))).toEqual([]) // שישי
+    for (const t of ['12:30', '15:05', '16:31', '19:05']) expect(await at(thu + ' ' + t)).toEqual([])
+    expect((await db.query(`select count(*)::int n from app.records where data->'dept' = 'true'`)).rows[0].n).toBe(0)
   })
-  test('יום חמישי: טיוטה, הודעה, ואז שליחה אחת', async () => {
-    const rows = () => db.query(`select id, data, sensitive from app.records where data->'dept' = 'true' and on_date = $1`, [thu]).then((r) => r.rows)
-    expect((await rows()).length).toBe(1) // נוצר כבר בבדיקה הקודמת, אחרי שעת ההכנה
-    await at(thu + ' 15:05')
-    expect((await db.query('select count(*)::int n from app.week_sends')).rows[0].n).toBe(1)
-    const [w] = await rows()
-    expect(w.sensitive).toBe(true)
-    await sendWeek(env, w.id, null)
-    await at(thu + ' 15:10')
-    expect((await db.query('select count(*)::int n from app.week_sends')).rows[0].n).toBe(0)
-    expect((await rows())[0].data.sent_to).toEqual(['manager@example.com'])
+  test('ארבעת הדוחות: כל חייל מגיש, מנהל מאשר, וסוג לא מוכר נדחה', async () => {
+    const counts = [{ name: 'משקפת', want: 10, have: 8 }]
+    for (const t of ['infra', 'tzelem', 'stock', 'security']) {
+      const r = await create('soldier', { kind: 'report', title: t, on_date: s.today, data: { report_type: t, counts } })
+      expect([r.status, r.data.report_type, r.data.counts]).toEqual(['submitted', t, counts])
+      expect((await pull('soldier2')).records.some((x) => x.id === r.id)).toBe(false)
+      await save('manager', r.id, r.version, { status: 'approved' }); expect((await pull('soldier')).records.find((x) => x.id === r.id).status).toBe('approved')
+      expect((await pull('soldier')).meta.settings['report_' + t].value).toBeInstanceOf(Array)
+    }
+    expect(await code(create('soldier', { kind: 'report', title: 'x', on_date: s.today, data: { report_type: 'other' } }))).not.toBe('OK')
   })
   test('המייל כולל מדדים, קישורים ומצגת, בלי תוכן רגיש', async () => {
     out.length = 0
@@ -1036,41 +1030,13 @@ describe('Google Calendar', () => {
   })
 })
 
-describe('בקשות ופרופיל מלא', () => {
-  const day = async (n = 0) => (await db.query(`select (app.today() + $1::int)::text d`, [n])).rows[0].d
-  const ask = async (u, x = {}) => { const id = x.p_id ?? randomUUID(); await rpc(db, U[u].claims, 'ask_request', { p_id: id, p_kind: 'cart', p_day: await day(), p_at: '10:30', p_place: '', p_note: '', ...x }); return id }
-  const answer = (u, id, from, to, why = '') => rpc(db, U[u].claims, 'answer_request', { p_id: id, p_from: from, p_state: to, p_answer: why })
-  const list = (u) => rpc(db, U[u].claims, 'list_requests', {}), more = (u, p) => rpc(db, U[u].claims, 'person_more', { p_id: U[p].id })
-  let seen = []; const fresh = async () => { const r = (await db.query(`select key, profile_id p, title, body from app.notices where key like 'request:%'`)).rows.filter((x) => !seen.includes(x.key)); seen.push(...r.map((x) => x.key)); return r }
-  const who = (r) => r.map((x) => Object.keys(U).find((k) => U[k].id === x.p)).sort()
-  test('עגלה: כל חייל מבקש, האחראי מקבל התראה ורק מנהל עונה', async () => {
-    const managers = (await db.query(`select id from app.profiles where active and role = 'manager'`)).rows.length
-    expect(await code(ask('reservist'))).toBe('DENIED'); expect(await code(list('reservist'))).toBe('DENIED')
-    for (const x of [{ p_at: '' }, { p_at: '25:00' }, { p_kind: 'x' }, { p_kind: null }]) expect(await code(ask('soldier', x))).toBe('INVALID')
-    const id = await ask('soldier', { p_day: await day(5) }); expect((await fresh()).length).toBe(managers); await ask('soldier', { p_id: id }); expect(await fresh()).toEqual([])
-    expect((await list('soldier')).find((r) => r.id === id)).toMatchObject({ day: await day(), state: 'asked', can: false })
-    expect(await code(ask('soldier'))).toBe('INVALID'); expect(await code(ask('soldier2', { p_id: id }))).toBe('CONFLICT')
-    expect((await list('soldier2')).some((r) => r.id === id)).toBe(false); expect((await list('lead')).some((r) => r.id === id)).toBe(true)
-    expect((await pull('manager')).meta.requests.wait).toBe(1); expect((await pull('soldier')).meta.requests).toEqual({ drive: false, wait: 0 })
-    for (const u of ['soldier', 'soldier2', 'lead', 'deputy']) expect(await code(answer(u, id, 'asked', 'approved'))).toBe('DENIED')
-    expect(await code(answer('lead', id, 'asked', 'canceled'))).toBe('DENIED')
-    await answer('manager', id, 'asked', 'approved'); const n = await fresh(); expect(who(n)).toEqual(['soldier']); expect(n[0].title).toBe('יציאה לעגלה: הבקשה אושרה')
-    expect(await code(answer('manager', id, 'asked', 'denied'))).toBe('CONFLICT'); await answer('manager', id, 'approved', 'denied', 'יש תדריך'); expect((await list('soldier')).find((r) => r.id === id)).toMatchObject({ state: 'denied', answer: 'יש תדריך' })
-    const b = await ask('soldier'); await answer('soldier', b, 'asked', 'canceled'); expect(await code(answer('manager', b, 'canceled', 'approved'))).toBe('CONFLICT')
-    const c = await ask('soldier2'); await db.query('update app.requests set day = day - 1 where id = $1', [c]); expect(await code(answer('manager', c, 'asked', 'approved'))).toBe('CONFLICT'); expect((await pull('manager')).meta.requests.wait).toBe(0)
-    expect(await code(db.query('delete from app.requests'))).not.toBe('OK'); await fresh()
+describe('פרופיל מלא', () => {
+  const more = (u, p) => rpc(db, U[u].claims, 'person_more', { p_id: U[p].id })
+  test('בקשות לעגלה ולכרטיס נסיעה סגורות לכולם', async () => {
+    for (const u of ['soldier', 'manager']) await expect(rpc(db, U[u].claims, 'ask_request', { p_id: randomUUID(), p_kind: 'cart', p_day: s.today, p_at: '10:30', p_place: '', p_note: '' })).rejects.toThrow(/permission denied/)
   })
-  test('כרטיס נסיעה: רק נהגים ומפקדים', async () => {
-    const card = async (x = {}) => ({ p_kind: 'card', p_day: await day(2), p_place: 'תל אביב', ...x })
-    expect(await code(ask('soldier', await card()))).toBe('DENIED'); await ask('lead', await card())
-    const v = (await db.query(`select version v from app.settings where key = 'requests'`)).rows[0].v
-    await rpc(db, U.manager.claims, 'save_setting', { p_key: 'requests', p_base: v, p_value: { drivers: [U.soldier.id, U.reservist.id], report_to: [U.manager.id] } }); await fresh()
-    expect(await code(ask('soldier2', await card()))).toBe('DENIED'); expect(await code(ask('reservist', await card()))).toBe('DENIED'); expect((await pull('soldier')).meta.requests.drive).toBe(true)
-    for (const x of [{ p_place: ' ' }, { p_day: await day(-1) }, { p_day: await day(61) }, { p_day: null }]) expect(await code(ask('soldier', await card(x)))).toBe('INVALID')
-    await ask('soldier', await card()); const n = await fresh(); expect(who(n)).toEqual(['manager']); expect(n[0].title).toMatch(/בקשה לכרטיס נסיעה$/); expect(n[0].body).toMatch(/^תל אביב\. \d\d\/\d\d בשעה 10:30$/)
-  })
-  test('פרופיל מלא: מנהל לכולם, מפקד לצוות שלו, חייל לעצמו', async () => {
-    const x = await more('lead', 'soldier'); expect(x.requests.length).toBeGreaterThan(0); expect(x.gear.length).toBeGreaterThan(0); expect(x.musters).toHaveProperty('absent')
+  test('מנהל לכולם, מפקד לצוות שלו, חייל לעצמו', async () => {
+    const x = await more('lead', 'soldier'); expect(x.gear.length).toBeGreaterThan(0); expect(x.musters).toHaveProperty('absent')
     expect(await code(more('manager', 'soldier2'))).toBe('OK'); expect(await code(more('soldier', 'soldier'))).toBe('OK')
     expect(await code(more('lead', 'soldier2'))).toBe('DENIED'); expect(await code(more('soldier', 'lead'))).toBe('DENIED'); expect(await code(more('reservist', 'soldier'))).toBe('DENIED')
   })

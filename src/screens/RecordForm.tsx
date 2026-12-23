@@ -1,23 +1,34 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { addDays, fmtDate, today, weekStart } from '../lib/dates'
+import { today } from '../lib/dates'
 import { diffPatch } from '../lib/merge'
-import { access, has, KINDS, teamChoice } from '../lib/model'
+import { access, has, isCount, KINDS, REPORT_TYPES, reportList, teamChoice } from '../lib/model'
 import { save, useStore } from '../lib/store'
-import type { Kind, Patch, Rec, RecordData } from '../lib/types'
+import type { Count, Kind, Patch, Rec, RecordData, ReportType } from '../lib/types'
 import { back, go } from '../nav'
 import { PhotoPicker } from '../Photos'
+import { CountEditor } from './Counts'
 import { Check, Chips, DraftNote, Err, F, Pick, toast, toggle, useDraft, useMeta, useName } from '../ui'
 
 type V = Pick<Rec, 'title' | 'body' | 'status' | 'team_id' | 'on_date' | 'due_date' | 'done_date' | 'assignees' | 'shared_with' | 'sensitive' | 'data'> & { id: string; seen: Rec | null }
 
-export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; reportType?: 'daily' | 'weekly' }) {
+export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; reportType?: ReportType }) {
   const m = useMeta(), name = useName(), { records } = useStore(), me = m.me
-  const type = rec?.data.report_type ?? reportType
+  const type = rec?.data.report_type ?? reportType, counting = isCount(type)
+  // הפריטים שהוגדרו, ואם לא הוגדרו: מהספירה הקודמת, ובציוד קבוע גם מהמלאי. "נספרו" תמיד מתחיל ריק.
+  const firstCount = (): Count[] => {
+    const all = [...records.values()], last = all.filter((r) => r.kind === 'report' && r.data.report_type === type && r.data.counts?.length).sort((a, b) => b.on_date!.localeCompare(a.on_date!) || b.created_at.localeCompare(a.created_at))[0]?.data.counts ?? []
+    const names = reportList(m, type), blank = (name: string, want: number | null = null): Count => ({ name, want, have: null })
+    if (names.length) return names.map((n) => blank(n, last.find((c) => c.name === n)?.want))
+    if (last.length) return last.map((c) => blank(c.name, c.want))
+    const team = m.teams.find((t) => t.name === 'בינוי מבצעי')?.id
+    const fixed = type === 'stock' ? all.filter((r) => r.kind === 'inventory' && r.data.type === 'fixed' && (!team || r.team_id === team)).sort((a, b) => a.title.localeCompare(b.title, 'he')).map((r) => blank(r.title, r.data.qty ?? null)) : []
+    return fixed.length ? fixed : [blank('')]
+  }
   const d = useDraft<V>(rec ? 'edit-' + rec.id : `new-${kind}${kind === 'report' ? '-' + type : ''}`, () => rec ? { ...rec, seen: rec } : {
     id: crypto.randomUUID(), seen: null, title: '', body: '', status: { task: 'open', doc: 'recorded', textile: 'in_progress', report: 'submitted', meeting: 'planned', inventory: 'ok', move: 'applied', file: 'active', routine: 'active' }[kind],
     team_id: me.team_id, on_date: ['doc', 'report', 'meeting'].includes(kind) ? today() : null, due_date: null, done_date: null,
     assignees: kind === 'doc' ? [me.id] : [], shared_with: [], sensitive: false,
-    data: kind === 'report' ? { report_type: type } : {},
+    data: kind === 'report' ? { report_type: type, ...(counting && { counts: firstCount() }) } : {},
   })
   const v = d.value, [err, setErr] = useState('')
   // התמונה נשמרת ברקע, והכתיבה נמשכת בינתיים
@@ -31,19 +42,20 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
   const people = m.people.filter((p) => p.active || v.assignees.includes(p.id))
   const canAssign = kind !== 'report' && kind !== 'inventory'
   const teams = teamChoice(m, admin, v.team_id)
-  const sections = [...new Set([...S[type === 'daily' ? 'daily_template' : 'weekly_template'].value, ...Object.keys(v.data.sections ?? {})])]
-  const sameReport = kind === 'report' && [...records.values()].find((r) => r.id !== rec?.id && r.kind === 'report' && r.created_by === me.id && r.data.report_type === type && !r.data.dept && !!v.on_date
-    && (type === 'daily' ? r.on_date === v.on_date : weekStart(r.on_date!) === weekStart(v.on_date)))
+  const sections = [...new Set([...(counting ? ['הערות'] : reportList(m, type)), ...Object.keys(v.data.sections ?? {})])]
+  const sameReport = kind === 'report' && [...records.values()].find((r) => r.id !== rec?.id && r.kind === 'report' && r.created_by === me.id && r.data.report_type === type && r.on_date === v.on_date)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const { seen, ...rest } = v
-    const title = kind === 'report' ? (type === 'weekly' ? `סיכום שבועי ${short(weekStart(v.on_date!))} עד ${short(addDays(weekStart(v.on_date!), 6))}` : `דוח יומי ${short(v.on_date!)}`) : v.title.trim()
+    const title = kind === 'report' ? `${REPORT_TYPES[type!]} ${short(v.on_date!)}` : v.title.trim()
     if (!title) return setErr('חסרה כותרת. כתוב במשפט קצר במה מדובר.')
-    if (type === 'weekly' && kind === 'report' && !Object.values(v.data.sections ?? {}).some((x) => x.trim())) return setErr('הסיכום ריק. מלא לפחות סעיף אחד.')
-    if (type === 'daily' && kind === 'report' && !v.body.trim() && !Object.values(v.data.sections ?? {}).some((x) => x.trim())) return setErr('הדוח ריק. כתוב מה נעשה היום.')
+    const counts = counting ? (v.data.counts ?? []).filter((c) => c.name.trim() || c.have != null || c.want != null || c.note?.trim()).map((c) => ({ ...c, name: c.name.trim() })) : []
+    if (counting && counts.some((c) => !c.name)) return setErr('יש שורה בלי שם פריט. כתוב מה נספר או הסר אותה.')
+    if (counting && !counts.some((c) => c.have != null)) return setErr('הספירה ריקה. מלא כמה נספרו לפחות בפריט אחד.')
+    if (kind === 'report' && !counting && !v.body.trim() && !Object.values(v.data.sections ?? {}).some((x) => x.trim())) return setErr('הדוח ריק. מלא לפחות סעיף אחד.')
     const after: Patch = { title, body: rest.body, status: rest.status, team_id: rest.team_id, on_date: rest.on_date, due_date: rest.due_date, done_date: rest.done_date,
-      assignees: rest.assignees, shared_with: rest.shared_with, sensitive: rest.sensitive, data: rest.data }
+      assignees: rest.assignees, shared_with: rest.shared_with, sensitive: rest.sensitive, data: counting ? { ...rest.data, counts } : rest.data }
     if (kind === 'report' && rest.status === 'returned') after.status = 'submitted'
     const patch = seen ? diffPatch(seen, after) : { ...after, kind }
     if (seen && !Object.keys(patch).length) { d.done(); return back() }
@@ -61,7 +73,7 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
     <form onSubmit={submit} className="sec" style={{ gap: 16 }}>
       <DraftNote d={d} />
       {rec && v.seen && rec.version > v.seen.version && <div className="note">{name(rec.updated_by)} שינה את הפריט מאז שפתחת אותו. אפשר לשמור, ואם שיניתם אותו שדה תתבקש לבחור.</div>}
-      {sameReport && <div className="note"><span>כבר הגשת {type === 'daily' ? 'דוח יומי ליום הזה' : 'סיכום לשבוע הזה'}.</span><button type="button" className="btn" onClick={() => go('r/' + sameReport.id)}>פתח את הקיים</button></div>}
+      {sameReport && <div className="note"><span>כבר הגשת {REPORT_TYPES[type!]} לתאריך הזה.</span><button type="button" className="btn" onClick={() => go('r/' + sameReport.id)}>פתח את הקיים</button></div>}
       <div className="card pad">
         {kind !== 'report' && <F label="כותרת"><input value={v.title} onChange={(e) => d.set({ title: e.target.value })} autoFocus={!rec} maxLength={200} /></F>}
 
@@ -73,9 +85,10 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
         </>}
 
         {kind === 'report' && <>
-          <F label={type === 'weekly' ? 'יום כלשהו בשבוע המסוכם' : 'תאריך'} hint={type === 'weekly' && v.on_date ? `שבוע ${fmtDate(weekStart(v.on_date))}` : undefined}>
+          <F label="תאריך">
             <input type="date" required value={v.on_date ?? ''} onChange={(e) => d.set({ on_date: e.target.value || null })} /></F>
-          {type === 'daily' && v.seen?.body && <F label="תוכן"><textarea value={v.body} onChange={(e) => d.set({ body: e.target.value })} /></F>}
+          {v.seen?.body && <F label="תוכן"><textarea value={v.body} onChange={(e) => d.set({ body: e.target.value })} /></F>}
+          {counting && <CountEditor list={v.data.counts ?? []} onChange={(counts) => data({ counts })} />}
           {sections.map((s) => <F key={s} label={s}><textarea value={v.data.sections?.[s] ?? ''} onChange={(e) => data({ sections: { ...v.data.sections, [s]: e.target.value } })} /></F>)}
           <PhotoPicker rec={v.id} data={v.data} onData={data} label="תמונות מהשטח" />
         </>}

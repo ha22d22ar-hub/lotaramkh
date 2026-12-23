@@ -102,7 +102,7 @@ export async function seed(db) {
   }
   for (const n of [-80, -50, -20, -6]) await save('manager', { kind: 'meeting', title: 'פגישת תיאום טקסטיל', on_date: day(n), status: 'held', team_id: T.textile, assignees: [lead.id], data: { partner: 'מחלקת טקסטיל' } })
   await save('manager', { kind: 'meeting', title: 'פגישת תיאום טקסטיל', on_date: day(2), team_id: T.textile, assignees: [lead.id], data: { partner: 'מחלקת טקסטיל', time: '10:00' } })
-  for (const n of [-21, -14, -7]) await save('deputy', { kind: 'report', title: 'סיכום שבועי', on_date: day(n), data: { report_type: 'weekly', sections: { 'מה בוצע השבוע': 'לדוגמה' } } })
+  for (const n of [-21, -14, -7]) await save('deputy', { kind: 'report', title: 'סיור בתשתיות אימון', on_date: day(n), data: { report_type: 'infra', sections: { 'מה תקין': 'לדוגמה' } } })
   const stock = async (title, data, x = {}) => {
     const id = randomUUID(), photo = randomUUID()
     await addPhoto(db, users.manager.claims, `${id}/${photo}.jpg`)
@@ -121,9 +121,9 @@ export async function seed(db) {
   const daily = async (n, x) => {
     const id = randomUUID(), photo = randomUUID()
     await addPhoto(db, users.lead.claims, `${id}/${photo}.jpg`)
-    return save('lead', { kind: 'report', title: 'דוח יומי', on_date: day(n), data: { report_type: 'daily', photos: [{ id: photo, type: 'product' }], sections: x } }, id)
+    return save('lead', { kind: 'report', title: 'סיור בתשתיות אימון', on_date: day(n), data: { report_type: 'infra', photos: [{ id: photo, type: 'product' }], sections: x } }, id)
   }
-  recs.daily = await daily(0, { 'מה בוצע היום': 'הושלמו אפודים', 'מה לא בוצע ולמה': 'מכונה 2 לא עבדה חצי יום', 'חוסרים ותקלות': 'נגמר חוט שחור', 'מה מתוכנן למחר': 'להתחיל בנרתיקים החדשים' })
+  recs.daily = await daily(0, { 'איפה היה הסיור': 'מתקן לדוגמה א', 'מה תקין': 'תאורה וגידור', 'ליקויים ותקלות': 'דלת לא נסגרת', 'מה צריך לתקן ומי מטפל': 'להחליף ציר בדלת' })
   recs.vests = await textile('soldier', 'תפירת כיסים לאפודים', 'ייצור', 24, 0)
   await textile('soldier', 'החלפת רוכסנים', 'תיקון', 7, 0)
   for (const n of [-9, -16, -24, -40]) { await textile('soldier', 'ייצור נרתיקים', 'ייצור', 12 - n, n); await textile('lead', 'תיקון רצועות', 'תיקון', 4 - Math.round(n / 5), n) }

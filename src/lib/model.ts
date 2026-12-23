@@ -1,6 +1,6 @@
 import { clock, today } from './dates'
 import { isTask, MOVES } from './metrics.ts'
-import type { Acl, Aud, Kind, Meta, Person, Rec, Role } from './types'
+import type { Acl, Aud, Count, Kind, Meta, Person, Rec, Role } from './types'
 
 export const ROLES: Record<Role, string> = {
   manager: 'מנהל מחלקה', deputy: 'סגן / עוזר מנהל', team_lead: 'מפקד צוות', soldier: 'חייל', reservist: 'מילואימניק',
@@ -27,7 +27,7 @@ export const FIELDS: Record<string, string> = {
   title: 'כותרת', body: 'תיאור', status: 'סטטוס', team_id: 'צוות', on_date: 'תאריך', due_date: 'תאריך יעד', done_date: 'תאריך ביצוע',
   assignees: 'אנשים', shared_with: 'פתוח לצפייה', sensitive: 'מידע רגיש', kind: 'סוג', approved_by: 'אושר על ידי', approved_at: 'מועד אישור',
   deleted_at: 'נמחק', created_by: 'נוצר על ידי',
-  'data.priority': 'דחיפות', 'data.result': 'תוצאה', 'data.work_type': 'סוג עבודה', 'data.report_type': 'סוג דוח', 'data.sections': 'תוכן הסיכום',
+  'data.priority': 'דחיפות', 'data.result': 'תוצאה', 'data.work_type': 'סוג עבודה', 'data.report_type': 'סוג דוח', 'data.sections': 'תוכן הדוח', 'data.counts': 'ספירה',
   'data.partner': 'עם מי', 'data.time': 'שעה', 'data.category': 'קטגוריה', 'data.qty': 'כמות', 'data.min_qty': 'כמות מינימום', 'data.unit': 'יחידה',
   'data.type': 'סוג', 'data.sku': 'מק"ט או מספר סידורי', 'data.store': 'מחסן', 'data.shelf': 'מדף', 'data.cabinet': 'ארון', 'data.holder': 'מחזיק', 'data.repair': 'כמות בתיקון', 'data.last_check': 'בדיקה אחרונה', 'data.next_check': 'בדיקה הבאה',
   'data.item': 'פריט', 'data.before': 'לפני', 'data.after': 'אחרי', 'data.condition': 'מצב', 'data.opening': 'פתיחה', 'data.greeting': 'ברכה', 'data.titles': 'כותרות במצגת', 'data.deck_photos': 'תמונות במצגת', 'data.sent_at': 'נשלח', 'data.sent_to': 'נשלח אל', 'data.dept': 'סיכום מחלקתי', 'data.url': 'קישור', 'data.review_note': 'הערת מנהל',
@@ -38,7 +38,18 @@ export const FIELDS: Record<string, string> = {
   full_name: 'שם מלא', role: 'תפקיד', phone: 'טלפון', email: 'מייל', active: 'פעיל', access_until: 'סיום גישה', perms: 'הרשאות',
   owner: 'בעלים', head: 'מנהל המחלקה הראשי', sessions_revoked_at: 'ניתוק מכשירים', auth_user_id: 'חשבון כניסה', name: 'שם', value: 'ערך', key: 'הגדרה', device: 'מכשיר',
 }
-export const REPORT_TYPES: Record<string, string> = { daily: 'דוח יומי', weekly: 'סיכום שבועי' }
+export const REPORTS = { infra: 'סיור בתשתיות אימון', tzelem: 'דוח ספירת צל״ם', stock: 'דוח ספירת מלאי בינוי מבצעי, ציוד קבוע', security: 'דוח ניהול אבטחה' } as const
+export type NewReport = keyof typeof REPORTS
+export const REPORT_HINTS: Record<NewReport, string> = { infra: 'איפה היית, מה תקין ומה צריך לתקן', tzelem: 'כמה צריך להיות וכמה נספרו', stock: 'ספירת המלאי הקבוע של בינוי מבצעי', security: 'מי אחראי, מצב האבטחה וחריגים' }
+/** כולל הסוגים שהוחלפו, להצגת רשומות ויומן */
+export const REPORT_TYPES: Record<string, string> = { ...REPORTS, daily: 'דוח יומי', weekly: 'סיכום שבועי' }
+export const isCount = (t?: string) => t === 'tzelem' || t === 'stock'
+export const reportList = (m: Meta, t?: string): string[] => (m.settings as unknown as Record<string, { value: string[] } | undefined>)['report_' + t]?.value ?? []
+/** כמה חסר בשורת ספירה. עודף לא מקזז חוסר של פריט אחר. */
+export const missing = (c: Count) => (c.want != null && c.have != null ? Math.max(0, c.want - c.have) : 0)
+export const countText = (c: Count) => [c.want != null && `צריך ${c.want}`, c.have != null ? `נספרו ${c.have}` : 'לא נספר', missing(c) > 0 && `חסר ${missing(c)}`, c.note].filter(Boolean).join(', ')
+/** תוכן הדוח כזוגות כותרת ותוכן, לייצוא */
+export const reportParts = (r: Rec): [string, string][] => [...(r.body ? [['תוכן', r.body] as [string, string]] : []), ...(r.data.counts ?? []).map((c): [string, string] => [c.name, countText(c)]), ...Object.entries(r.data.sections ?? {}).filter(([, t]) => t.trim())]
 export const PRIORITIES: Record<string, string> = { normal: 'רגילה', high: 'גבוהה', urgent: 'דחופה' }
 export const REPEATS: Record<string, string> = { daily: 'כל יום', workdays: 'ימים א׳ עד ה׳', weekly: 'כל שבוע', monthly: 'כל חודש' }
 export const AVAIL: Record<string, string> = { available: 'זמין', partial: 'זמין חלקית', away: 'לא זמין' }
@@ -108,7 +119,7 @@ export function matches(r: Rec, q: string, name: (id: string) => string) {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return true
   const d = r.data
-  const hay = [r.title, r.body, d.result, ...(d.log ?? []).map((x) => x.text), ...(d.checklist ?? []).map((x) => x.text), d.work_type, d.partner, d.category, d.sku, ...(d.tags ?? []), d.versions?.find((x) => x.id === d.cur)?.name, place(d), r.kind === 'inventory' && KINDS.inventory.statuses[r.status], r.kind === 'move' && MOVES[d.type!], d.notes, ...(d.materials ?? []).map((x) => x.name), ...Object.values(d.sections ?? {}), ...r.assignees.map(name), name(r.created_by)]
+  const hay = [r.title, r.body, d.result, ...(d.log ?? []).map((x) => x.text), ...(d.checklist ?? []).map((x) => x.text), d.work_type, d.partner, d.category, d.sku, ...(d.tags ?? []), d.versions?.find((x) => x.id === d.cur)?.name, place(d), r.kind === 'inventory' && KINDS.inventory.statuses[r.status], r.kind === 'move' && MOVES[d.type!], d.notes, ...(d.materials ?? []).map((x) => x.name), ...Object.values(d.sections ?? {}), ...(d.counts ?? []).flatMap((c) => [c.name, c.note]), r.kind === 'report' && REPORT_TYPES[d.report_type!], ...r.assignees.map(name), name(r.created_by)]
     .join(' ').toLowerCase()
   return words.every((w) => hay.includes(w))
 }
