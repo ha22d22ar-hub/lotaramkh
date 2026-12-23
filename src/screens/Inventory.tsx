@@ -15,7 +15,10 @@ import { RecHistory } from './RecordView'
 import { Photos } from './Textile'
 
 const TYPES: [string, string][] = [['fixed', 'קבוע'], ['consumable', 'משתנה']]
-const byTitle = (a: Rec, b: Rec) => a.title.localeCompare(b.title, 'he')
+const byTitle = (a: Rec, b: Rec) => a.title.localeCompare(b.title, 'he', { numeric: true })
+const cats = (l: Rec[]) => [...new Set(l.map((r) => r.data.category || 'בלי קטגוריה'))].sort((a, b) => a.localeCompare(b, 'he'))
+/** אילו קטגוריות פתוחות בכל מחלקה, כדי שחזרה מפריט תחזיר לאותו מקום */
+const opened = new Map<string, string[]>()
 const saved = (m: string) => toast(navigator.onLine ? m : m + '. יישלח כשיחזור החיבור.')
 
 export function useStock() {
@@ -24,10 +27,15 @@ export function useStock() {
 }
 
 export function InventoryScreen({ query }: { query: URLSearchParams }) {
-  const { items, moves } = useStock(), m = useMeta(), name = useName()
+  const { items, moves } = useStock(), m = useMeta(), name = useName(), admin = has(m, 'inventory')
   const [f, setF] = useState({ q: '', cat: '', type: '', status: '', store: '', team: '', ...Object.fromEntries(query) }), upd = (p: Partial<typeof f>) => setF({ ...f, ...p })
-  const found = items.filter((r) => (!f.cat || r.data.category === f.cat) && (!f.type || r.data.type === f.type) && (f.status ? r.status === f.status : r.status !== 'retired' || !!f.q)
-    && (!f.store || r.data.store === f.store) && (!f.team || r.team_id === f.team) && matches(r, f.q, name))
+  // מחלקות: מי שאחראי על המלאי רואה את כולן, גם ריקות. כל השאר רואים רק מחלקות שיש להם בהן פריטים.
+  const used = items.filter((r) => r.status !== 'retired'), of = (id: string) => used.filter((r) => (r.team_id ?? 'none') === id)
+  const teams = [...m.teams.filter((t) => t.active || of(t.id).length).map((t) => ({ id: t.id, name: t.name })), { id: 'none', name: 'ללא מחלקה' }].map((t) => ({ ...t, list: of(t.id) })).filter((t) => t.list.length || (admin && t.id !== 'none'))
+  const team = f.team || (!admin && teams.length === 1 ? teams[0].id : ''), here = team === 'all' ? items : team ? items.filter((r) => (r.team_id ?? 'none') === team) : items
+  const flat = !!(f.q || f.cat || f.type || f.status || f.store) || team === 'all'
+  const found = here.filter((r) => (!f.cat || (r.data.category || 'בלי קטגוריה') === f.cat) && (!f.type || r.data.type === f.type) && (f.status ? r.status === f.status : r.status !== 'retired' || !!f.q)
+    && (!f.store || r.data.store === f.store) && matches(r, f.q, name))
   const short = items.filter(isShort).length, asks = moves.filter((r) => r.status === 'requested'), checks = items.filter((r) => isCheckDue(r, addDays(today(), m.settings.inventory.value.check_days))).length
   const scan = (code: string) => { const hit = items.filter((r) => r.data.sku === code); if (hit.length === 1) go('r/' + hit[0].id); else { upd({ q: code }); if (!hit.length) toast('אין פריט עם המספר הזה') } }
   return <>
@@ -37,19 +45,29 @@ export function InventoryScreen({ query }: { query: URLSearchParams }) {
       <button className="tile" onClick={() => go('checks')}><b>{checks}</b>בדיקות קרובות</button>
       <button className="tile" onClick={() => go('list/move')}><b>{asks.length}</b>בקשות פתוחות</button>
     </div>
-    {canCreate(m, 'inventory') && <button className="btn main big" onClick={() => go('new/inventory')}>פריט חדש</button>}
+    {canCreate(m, 'inventory') && <button className="btn main big" onClick={() => go('new/inventory' + (m.teams.some((t) => t.id === team) ? '?team=' + team : ''))}>פריט חדש</button>}
+    {!team && !flat ? <Section title="מחלקות"><div className="card">{teams.map((t) => { const n = t.list.filter(isShort).length
+      return <button key={t.id} className="row" onClick={() => go('list/inventory?team=' + t.id)}><span className="grow"><b>{t.name}</b><span className="sub">{!t.list.length ? 'עוד אין פריטים' : t.list.length === 1 ? 'פריט אחד' : `${t.list.length} פריטים`}</span></span>{n > 0 && <span className="tag bad">{n === 1 ? 'חוסר אחד' : `${n} חוסרים`}</span>}</button> })}
+      {teams.length > 1 && <button className="row" onClick={() => go('list/inventory?team=all')}><span className="grow"><b>כל המלאי</b><span className="sub">{used.length} פריטים</span></span></button>}{!teams.length && <p className="empty">עוד אין פריטים במלאי.</p>}</div></Section> : <>
+    {teams.length > 1 && <Chips label="מחלקה" options={[...teams.map((t): [string, string] => [t.id, t.name]), ['all', 'הכול']]} value={team} onChange={(t) => (f.q ? upd({ team: t, cat: '' }) : go('list/inventory?team=' + t, true))} />}
     <Chips label="סוג ציוד" options={[['', 'הכול'], ...TYPES]} value={f.type} onChange={(type) => upd({ type })} />
-    <details open={!!(f.cat || f.status || f.store || f.team)}><summary>סינון נוסף</summary><div className="two">
-      <Pick label="קטגוריה" value={f.cat} onChange={(cat) => upd({ cat })} empty="הכול" options={m.settings.inventory_categories.value.map((x) => [x, x])} />
+    <details open={!!(f.cat || f.status || f.store)}><summary>סינון נוסף</summary><div className="two">
+      <Pick label="קטגוריה" value={f.cat} onChange={(cat) => upd({ cat })} empty="הכול" options={cats(here).map((x) => [x, x])} />
       <Pick label="מצב" value={f.status} onChange={(status) => upd({ status })} empty="כל מה שבשימוש" options={Object.entries(KINDS.inventory.statuses)} />
       <Pick label="מחסן" value={f.store} onChange={(store) => upd({ store })} empty="כל המחסנים" options={[...new Set(items.map((r) => r.data.store).filter((x): x is string => !!x))].sort().map((x) => [x, x])} />
-      <Pick label="צוות" value={f.team} onChange={(team) => upd({ team })} empty="כל הצוותים" options={m.teams.map((t) => [t.id, t.name])} />
     </div></details>
-    <Section title={`פריטים (${found.length})`}><RecList items={found} empty={items.length ? 'אין פריט שמתאים לחיפוש.' : 'עוד אין פריטים במלאי.'} /></Section>
+    {flat || !found.length ? <Section title={`פריטים (${found.length})`}><RecList items={found} empty={here.length ? 'אין פריט שמתאים לחיפוש.' : 'עוד אין פריטים במחלקה הזאת.'} /></Section>
+      : <Section title={`${teams.find((t) => t.id === team)?.name ?? 'פריטים'} (${found.length})`}><Groups key={team} id={team} items={found} /></Section>}
     {found.length > 0 && <div className="btns">
       <button className="btn" onClick={() => exportStock(found, moves.filter((x) => found.some((r) => r.id === x.data.item)), name, `דוח מלאי ${today()}.xlsx`).catch((e) => { console.error(e); toast('הייצוא נכשל. נסה שוב.') })}>דוח מלאי ל-Excel</button>
-      <button className="btn" onClick={() => go('print/stock')}>דוח מלאי ל-PDF</button></div>}
+      <button className="btn" onClick={() => go('print/stock')}>דוח מלאי ל-PDF</button></div>}</>}
   </>
+}
+
+function Groups({ id, items }: { id: string; items: Rec[] }) {
+  const all = cats(items), [open, setOpen] = useState(() => opened.get(id) ?? (items.length <= 20 ? all : [])), flip = (c: string) => { const x = toggle(open, c); opened.set(id, x); setOpen(x) }
+  return <div className="card pad">{all.map((c) => { const l = items.filter((r) => (r.data.category || 'בלי קטגוריה') === c)
+    return <div key={c} className="cgroup"><button type="button" className="ghead" aria-expanded={open.includes(c)} onClick={() => flip(c)}><b>{c}</b><span className="tag">{l.length}</span></button>{open.includes(c) && <RecList items={l} empty="" />}</div> })}</div>
 }
 
 export function ChecksScreen() {
@@ -164,9 +182,9 @@ function Place({ v, set }: { v: { store: string; shelf: string; cabinet: string 
 }
 
 type V = Pick<Rec, 'title' | 'body' | 'status' | 'team_id' | 'assignees' | 'shared_with' | 'sensitive' | 'data'> & { id: string; seen: Rec | null }
-export function InventoryForm({ rec }: { rec?: Rec }) {
+export function InventoryForm({ rec, team }: { rec?: Rec; team?: string | null }) {
   const m = useMeta(), me = m.me, { items } = useStock(), admin = has(m, 'inventory')
-  const d = useDraft<V>(rec ? 'edit-' + rec.id : 'new-inventory', () => rec ? { ...rec, seen: rec } : { id: crypto.randomUUID(), seen: null, title: '', body: '', status: 'ok', team_id: me.team_id, assignees: [me.id], shared_with: [], sensitive: false, data: { type: 'consumable', qty: null, unit: 'יחידות' } })
+  const d = useDraft<V>(rec ? 'edit-' + rec.id : 'new-inventory', () => rec ? { ...rec, seen: rec } : { id: crypto.randomUUID(), seen: null, title: '', body: '', status: 'ok', team_id: team && teamChoice(m, admin, null).some(([t]) => t === team) ? team : me.team_id, assignees: [me.id], shared_with: [], sensitive: false, data: { type: 'consumable', qty: null, unit: 'יחידות' } })
   const v = d.value, [err, setErr] = useState(''), live = useRef(v.data), data = (p: RecordData) => { live.current = { ...live.current, ...p }; d.set({ data: live.current }) }, fixed = v.data.type === 'fixed'
   live.current = v.data
   if (rec ? access(m, rec) !== 'full' : !canCreate(m, 'inventory')) return <Err>רק מורשה מלאי יכול לערוך פריטים.</Err>
@@ -189,7 +207,7 @@ export function InventoryForm({ rec }: { rec?: Rec }) {
       <Chips label="סוג ציוד" options={[['fixed', 'קבוע: מכשיר או כלי שנשאר'], ['consumable', 'משתנה: נגמר או נשחק']]} value={v.data.type ?? ''} onChange={(type) => data({ type })} />
       <div className="search-row"><F label={'מק"ט או מספר סידורי'}><input className="ltr" value={v.data.sku ?? ''} onChange={(e) => data({ sku: e.target.value })} /></F><ScanButton onCode={(sku) => data({ sku })} /></div>
       {twin && <div className="note"><span>המספר הזה כבר רשום על "{twin.title}".</span><button type="button" className="btn" onClick={() => go('r/' + twin.id)}>פתח אותו</button></div>}
-      <Chips label="קטגוריה" options={m.settings.inventory_categories.value.map((x) => [x, x])} value={v.data.category ?? ''} onChange={(category) => data({ category })} />
+      <Chips label="קטגוריה" options={[...new Set([...items.filter((r) => v.team_id && r.team_id === v.team_id).map((r) => r.data.category), v.data.category, ...m.settings.inventory_categories.value].filter((x): x is string => !!x))].map((x) => [x, x])} value={v.data.category ?? ''} onChange={(category) => data({ category })} />
       <div className="two">
         {!v.seen && <F label="כמות במלאי"><input type="number" inputMode="decimal" min={0} step="any" value={v.data.qty ?? ''} onChange={(e) => data({ qty: e.target.value === '' ? null : +e.target.value })} /></F>}
         <F label="יחידת מידה"><input value={v.data.unit ?? ''} onChange={(e) => data({ unit: e.target.value })} /></F>

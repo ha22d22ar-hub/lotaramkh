@@ -98,7 +98,7 @@ export function App() {
         return b in KINDS ? [KINDS[b as Kind].many, <KindList key={location.hash} kind={b as Kind} initial={query.get('s')}/>] : missing
       case 'add': return ['מה להוסיף?', <Add />]
       case 'new': if (b === 'textile') return ['תיעוד טקסטיל', <TextileForm key={location.hash} copy={s.records.get(query.get('copy') ?? '')} scan={query.has('scan')} />]
-        if (b === 'inventory') return ['פריט חדש', <InventoryForm key="new" />]
+        if (b === 'inventory') return ['פריט חדש', <InventoryForm key={location.hash} team={query.get('team')} />]
         if (b === 'file') return ['העלאה לספרייה', <FileForm key="new" folder={query.get('f')} />]
         if (b === 'routine') return ['פעולה חוזרת חדשה', <RoutineForm key="new" />]
         if (b === 'task') return ['משימה חדשה', <TaskForm key={location.hash} who={query.get('who')} day={query.get('day')} />]

@@ -295,7 +295,12 @@ try {
     await boss.context().setOffline(false); await boss.evaluate(() => dispatchEvent(new Event('online'))); await synced(boss)
     await boss.getByText('מ-20 ל-6').waitFor()
     await shot(boss, 'inv-item')
-    await go(boss, 'list/inventory'); await shot(boss, 'inv-list')
+    await go(boss, 'list/inventory'); await shot(boss, 'inv-teams'); assert.equal(await boss.locator('.row', { hasText: 'ראשי דיסק למשחזת' }).count(), 0)
+    await boss.locator('.row', { hasText: 'צוות טקסטיל' }).click(); await boss.getByRole('heading', { name: /^צוות טקסטיל \(/ }).waitFor(); await shot(boss, 'inv-list')
+    await boss.locator('.ghead').first().click(); assert.equal(await boss.locator('.ghead').first().getAttribute('aria-expanded'), 'false'); await boss.locator('.ghead').first().click()
+    await boss.locator('.cgroup .row').first().click(); await boss.getByRole('button', { name: 'חזרה' }).click(); await boss.getByRole('heading', { name: /^צוות טקסטיל \(/ }).waitFor()
+    await boss.getByRole('button', { name: 'פריט חדש' }).click(); assert.equal(await boss.getByLabel(/^צוות/).evaluate((x) => x.selectedOptions[0].text), 'צוות טקסטיל')
+    await go(boss, 'list/inventory?team=all'); await boss.locator('.row', { hasText: 'ראשי דיסק למשחזת' }).waitFor()
   })
   await step('מלאי: בקשה של לא מורשה ואישור, חוסרים והזמנה', async () => {
     const other = await login('0500000005')
@@ -625,7 +630,7 @@ try {
     const wide = await login('0500000001', { viewport: { width: 1280, height: 800 } })
     await shot(wide, 'desktop')
     await boss.setViewportSize({ width: 340, height: 700 })
-    for (const p of [boss, wide]) for (const h of ['', 'add', 'account', 'list/inventory', 'list/textile', 'new/textile', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=infra', 'new/report?type=stock', 'tzelem', 'report-log', 'releases', 'new/task', 'list/task', 'gantt', 'gantt?by=month&g=person', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
+    for (const p of [boss, wide]) for (const h of ['', 'add', 'account', 'list/inventory', 'list/inventory?team=all', 'list/textile', 'new/textile', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=infra', 'new/report?type=stock', 'tzelem', 'report-log', 'releases', 'new/task', 'list/task', 'gantt', 'gantt?by=month&g=person', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
       await go(p, h); await p.waitForTimeout(120)
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'גלישה במסך ' + h)
     }
