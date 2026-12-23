@@ -1075,3 +1075,32 @@ describe('בקשות ופרופיל מלא', () => {
     expect(await code(more('lead', 'soldier2'))).toBe('DENIED'); expect(await code(more('soldier', 'lead'))).toBe('DENIED'); expect(await code(more('reservist', 'soldier'))).toBe('DENIED')
   })
 })
+
+describe('בעלים', () => {
+  const row = async (id) => (await db.query('select * from app.profiles where id = $1', [id])).rows[0]
+  const v = async () => (await db.query(`select version v from app.settings where key = 'app'`)).rows[0].v
+  const base = { title: 'המחלקה', banner: '', names: { people: 'החיילים' }, who: { gantt: 'manager' }, order: ['people'] }
+  const put = async (u, x) => rpc(db, U[u].claims, 'save_setting', { p_key: 'app', p_base: await v(), p_value: x })
+  test('רק הבעלים משנה מנהלים ועורך את האפליקציה', async () => {
+    // לפני שנקבעו בעלים, כל מנהל ממנה מנהלים, ואף אחד לא עורך את האפליקציה
+    let l = await row(U.lead.id); await saveUser('manager', U.lead.id, l.version, { role: 'manager' }); expect(await code(put('manager', base))).toBe('DENIED')
+    await db.query('select app.make_owner($1)', [U.lead.id]); const boss = await row(U.manager.id); l = await row(U.lead.id)
+    expect((await pull('lead')).meta.me.owner).toBe(true); expect((await pull('soldier')).meta.settings.app.value.names).toEqual({})
+    // מנהל רגיל לא נוגע בבעלים ולא ממנה מנהלים, אבל עורך את עצמו
+    for (const f of ['disconnect_user', 'reset_login_code', 'access_target', 'make_invite']) expect(await code(rpc(db, U.manager.claims, f, { p_id: U.lead.id }))).toBe('DENIED')
+    expect(await code(saveUser('manager', U.lead.id, l.version, { job: 'x' }))).toBe('DENIED')
+    const s2 = await row(U.soldier2.id); expect(await code(saveUser('manager', U.soldier2.id, s2.version, { role: 'manager' }))).toBe('DENIED'); expect(await code(saveUser('manager', U.soldier2.id, s2.version, { owner: true, job: 'נגר' }))).toBe('OK'); expect((await row(U.soldier2.id)).owner).toBe(false)
+    expect(await code(saveUser('manager', randomUUID(), 0, { full_name: 'מנהל חדש', role: 'manager', phone: '0521112233' }))).toBe('DENIED')
+    expect(await code(saveUser('manager', U.manager.id, boss.version, { job: 'מנהל' }))).toBe('OK')
+    // הבעלים כן, אבל לא יכול להוריד את עצמו
+    expect(await code(saveUser('lead', U.manager.id, (await row(U.manager.id)).version, { job: 'ראש' }))).toBe('OK'); expect(await code(rpc(db, U.lead.claims, 'access_target', { p_id: U.manager.id }))).toBe('OK')
+    for (const x of [{ role: 'soldier' }, { active: false }]) expect(await code(saveUser('lead', U.lead.id, l.version, x))).toBe('INVALID')
+    // עריכת האפליקציה
+    for (const u of ['manager', 'soldier']) expect(await code(put(u, base))).toBe('DENIED')
+    for (const x of [{ ...base, names: { people: 'x'.repeat(41) } }, { ...base, who: { gantt: 'all' } }, { ...base, order: [1] }, { ...base, names: [] }, {}]) expect(await code(put('lead', x))).toBe('INVALID')
+    await put('lead', base); expect((await pull('soldier')).meta.settings.app.value).toEqual(base)
+    // התראות שמיועדות למנהל אחד הולכות למנהל המחלקה ולא לבעלים
+    await db.query('update app.profiles set head = true where id = $1', [U.manager.id]); expect((await db.query('select app.manager() m')).rows[0].m).toBe(U.manager.id)
+    expect(await code(rpc(db, U.lead.claims, 'make_owner', { p_id: U.lead.id }))).not.toBe('OK')
+  })
+})

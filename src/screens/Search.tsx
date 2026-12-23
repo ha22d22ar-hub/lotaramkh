@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { call } from '../lib/api'
-import { activityDate, KIND_LIST, KINDS, matches, ROLES, teamNames } from '../lib/model'
+import { activityDate, KIND_LIST, KINDS, matches, roleName, teamNames } from '../lib/model'
 import { PRESETS, preset, type Preset } from '../lib/dates'
 import { useStore } from '../lib/store'
 import { Pick, RecList, Section, useMeta, useName } from '../ui'
@@ -16,7 +16,7 @@ export function SearchScreen() {
   const active = q.trim() || kind || period || who
   const found = active ? [...records.values()].filter((r) => !r.data.routine && (!kind || r.kind === kind) && (!who || r.assignees.includes(who) || r.created_by === who)
     && (!range || (activityDate(r) >= range.from && activityDate(r) <= range.to)) && (hits.includes(r.id) || matches(r, q, name))).sort((a, b) => activityDate(b).localeCompare(activityDate(a))) : []
-  const people = (q.trim() || kind === 'person') && !period && (!kind || kind === 'person') ? m.people.filter((p) => (!who || p.id === who) && [p.full_name, p.phone, p.email, ROLES[p.role]].join(' ').includes(q.trim())) : []
+  const people = (q.trim() || kind === 'person') && !period && (!kind || kind === 'person') ? m.people.filter((p) => (!who || p.id === who) && [p.full_name, p.phone, p.email, roleName(p)].join(' ').includes(q.trim())) : []
   return <>
     <input type="search" aria-label="חיפוש" placeholder="מה לחפש?" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
     <div className="two">
@@ -25,7 +25,7 @@ export function SearchScreen() {
       <Pick label="מבצע" value={who} onChange={setWho} empty="כולם" options={m.people.map((p) => [p.id, p.full_name])} />
     </div>
     {people.length > 0 && <Section title={`אנשים (${people.length})`}><div className="card">{people.map((p) => <div className="row" key={p.id}>
-      <span className="grow"><b>{p.full_name}</b><span className="sub">{[ROLES[p.role], teamNames(m, p)].filter(Boolean).join(' · ')}</span></span>
+      <span className="grow"><b>{p.full_name}</b><span className="sub">{[roleName(p), teamNames(m, p)].filter(Boolean).join(' · ')}</span></span>
       {!p.active ? <span className="tag">מושבת</span> : p.phone && <a className="ltr" href={'tel:' + p.phone}>{p.phone}</a>}</div>)}</div></Section>}
     {active && kind !== 'person' && <Section title={`תוצאות (${found.length})`}><RecList items={found} showKind empty="לא נמצא דבר. נסה מילה אחרת או הסר סינון." /></Section>}
     {!active && <p className="sub">חיפוש במשימות, תיעודים, דוחות, פגישות, מלאי, מסמכים ואנשים.</p>}

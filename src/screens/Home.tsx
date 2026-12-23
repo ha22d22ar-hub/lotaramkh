@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { addDays, fmtDate, today, weekStart } from '../lib/dates'
-import { awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck, leads, teamNames, canMessage, GREETS } from '../lib/model'
+import { appCfg, awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck, leads, teamNames, GREETS } from '../lib/model'
 import { byDue, dueText } from '../lib/tasks'
 import { canControl } from './Control'
 import { call } from '../lib/api'
@@ -9,6 +9,7 @@ import { emptyFilter, isStale, select, totals } from '../lib/textile'
 import { isShort, isTask } from '../lib/metrics.ts'
 import { Clock, GreetPick } from '../Greet'
 import { PushCard } from '../Push'
+import { Menu } from './Menu'
 import { MoveRow } from './Inventory'
 import { canWeek } from './Week'
 import { runs } from '../lib/routines.ts'
@@ -71,6 +72,7 @@ export function Home() {
         <button className={'tile' + (late ? ' hot' : '')} onClick={() => go('list/task?s=late')}><b><Count n={late} /></b>באיחור</button>
       </div>
     </div>
+    {appCfg(m).banner && <div className="note"><span style={{ whiteSpace: 'pre-line' }}>{appCfg(m).banner}</span></div>}
     <div className="quick">
       {canCreate(m, 'task') && <button className="btn main" onClick={() => go('new/task')}>משימה חדשה</button>}
       <button className="btn main" onClick={() => go(textileTeam ? 'new/textile' : 'new/doc')}>תיעוד חדש</button>
@@ -79,8 +81,6 @@ export function Home() {
     {!m.me.greet && <GreetPick />}
     {!!m.requests?.wait && <div className="ask"><b>בקשות</b><span>{m.requests.wait === 1 ? 'בקשה אחת מחכה' : `${m.requests.wait} בקשות מחכות`} לתשובה שלך.</span><button className="btn main" onClick={() => go('requests')}>ענה</button></div>}
     {!!m.signouts?.confirm && <div className="ask"><b>החזרת ציוד</b><span>{m.signouts.confirm === 1 ? 'פריט אחד ממתין' : `${m.signouts.confirm} פריטים ממתינים`} לאישור שלך.</span><button className="btn main" onClick={() => go('signouts')}>בדוק ואשר</button></div>}
-    {m.me.role !== 'reservist' && <div className="btns"><button className="btn" onClick={() => go('requests?new=cart')}>יציאה לעגלה</button>{m.requests?.drive ? <button className="btn" onClick={() => go('requests?new=card')}>כרטיס נסיעה</button> : <button className="btn" onClick={() => go('requests')}>הבקשות שלי</button>}</div>}
-    {m.me.role !== 'reservist' && <button className="btn" onClick={() => go('signouts')}>חתימה על ציוד{m.signouts?.mine ? ` (${m.signouts.mine} ${m.signouts.mine === 1 ? 'חתום' : 'חתומים'} עליך)` : ''}</button>}
     {m.musters?.map((x) => x.mark && !x.sent ? <div key={x.id} className="ask"><b>{x.title}</b><span>היום{x.at && ` בשעה ${x.at}`}. צריך לסמן מי לא הגיע.</span><button className="btn main" onClick={() => go('musters')}>סמן מי לא הגיע</button></div>
       : <div key={x.id} className="note"><span><b>היום יש {x.title}</b>{x.at && ` בשעה ${x.at}`}.{x.mark && ' הדיווח נשלח.'}</span></div>)}
     {duty.map((x) => <div key={x.id} className="ask"><b>{x.state === 'late' ? 'עוד לא אישרת ביצוע' : 'הפעולה שלך להיום'}</b><span>{x.r.title}, {x.state === 'late' ? `היה צריך לבצע עד ${x.r.data.due_time}` : `${x.r.data.start} עד ${x.r.data.due_time}`}</span><button className="btn main" onClick={() => go('r/' + x.id)}>לביצוע ואישור</button></div>)}
@@ -88,8 +88,7 @@ export function Home() {
     {fresh.map((r) => <div key={r.id} className="ask"><b>{r.data.priority === 'urgent' ? 'משימה דחופה' : 'משימה חדשה'}</b><span>{r.title}{r.due_date && `, עד ${dueText(r)}`}</span>
       <div className="btns"><button className="btn main" onClick={() => save(r.id, { ack: true }, r).then(() => toast('הקבלה אושרה'), () => toast('לא הצלחנו לשמור במכשיר. נסה שוב.'))}>אישור קבלה</button><button className="btn" onClick={() => go('r/' + r.id)}>פתח</button></div></div>)}
     <PushCard quiet />
-    {canControl(m) && <div className="quick"><button className="btn" onClick={() => go('control')}>שליטה</button><button className="btn" onClick={() => go('gantt')}>גאנט</button><button className="btn" onClick={() => go('people')}>אנשים</button></div>}
-    {canMessage(m) && <button className="btn" onClick={() => go('messages/new')}>הודעה לחיילים</button>}
+    <Menu />
     {checkDone.length > 0 && <Section title={`ביצועים שממתינים לאישורך (${checkDone.length})`}><RecList items={checkDone} empty="" max={5} /></Section>}
     {m.me.role === 'manager' && !alerts.daily_report_people.length && <div className="note"><span>עוד לא נבחר מי אחראי על הדוח היומי.</span><button className="btn" onClick={() => go('settings')}>בחר אחראי</button></div>}
     {notSent.length > 0 && <div className="note bad"><span><b>הדוח היומי לא הוגש:</b> {notSent.map((p) => m.people.find((x) => x.id === p)?.full_name).join(', ')}</span></div>}

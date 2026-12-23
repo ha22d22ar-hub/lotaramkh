@@ -116,6 +116,7 @@ createServer(async (req, res) => {
       await work(cal, (await db.query(`select value from app.private where key = 'cron_key'`)).rows[0].value)
       return send(200, [...calendars.values()].map((c) => [...c.values()]))
     }
+    if (path === '/dev/owner') { await db.query(`select app.make_owner(id) from app.profiles where full_name = 'מנהל לדוגמה'`); return send(200, {}) }
     if (path === '/dev/outbox') return send(200, { mails, pushes })
     if (path.startsWith('/rest/v1/rpc/') && token === 'service') return send(200, await rpc(db, {}, path.slice(13), body, 'service_role'))
     if (path.startsWith('/rest/v1/rpc/')) return send(200, await rpc(db, claims, path.slice(13), body))

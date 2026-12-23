@@ -6,7 +6,7 @@ import { Check, Chips, DraftNote, Err, F, toast, toggle, useDraft, useMeta } fro
 import { SETTING_NAMES } from './Audit'
 
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת']
-type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'library' | 'weekly' | 'presentation_template'>
+type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'app' | 'library' | 'weekly' | 'presentation_template'>
 
 export function SettingsScreen() {
   const { settings: s } = useMeta()
@@ -24,7 +24,7 @@ export function SettingsScreen() {
   </>
 }
 
-function useSave<K extends keyof SettingsMap>(k: K, version: number, done: () => void) {
+export function useSave<K extends keyof SettingsMap>(k: K, version: number, done: () => void) {
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const save = async (value: SettingsMap[K]) => {
     setBusy(true); setErr('')

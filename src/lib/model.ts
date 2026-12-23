@@ -36,13 +36,16 @@ export const FIELDS: Record<string, string> = {
   job: 'תפקיד בפועל', name_login: 'כניסה עם שם פרטי', extra_teams: 'צוותים נוספים', greet: 'ברכה במסך הבית', signed: 'ציוד', req_kind: 'סוג הבקשה', req_state: 'מצב הבקשה', req_day: 'תאריך', req_at: 'שעה', req_place: 'לאן', sign_state: 'מצב הציוד', dow: 'יום בשבוע', remind: 'שעת התזכורת', takers: 'מי מסמן נוכחות', report_to: 'למי נשלחת התוצאה', absent: 'לא הגיעו', total: 'סך הכול', avail: 'זמינות', avail_until: 'עד תאריך', avail_note: 'הערת זמינות',
   'data.photos': 'תמונות', 'data.materials': 'חומרים', 'data.notes': 'הערות', 'data.exception': 'סגירה חריגה',
   full_name: 'שם מלא', role: 'תפקיד', phone: 'טלפון', email: 'מייל', active: 'פעיל', access_until: 'סיום גישה', perms: 'הרשאות',
-  sessions_revoked_at: 'ניתוק מכשירים', auth_user_id: 'חשבון כניסה', name: 'שם', value: 'ערך', key: 'הגדרה', device: 'מכשיר',
+  owner: 'בעלים', head: 'מנהל המחלקה הראשי', sessions_revoked_at: 'ניתוק מכשירים', auth_user_id: 'חשבון כניסה', name: 'שם', value: 'ערך', key: 'הגדרה', device: 'מכשיר',
 }
 export const REPORT_TYPES: Record<string, string> = { daily: 'דוח יומי', weekly: 'סיכום שבועי' }
 export const PRIORITIES: Record<string, string> = { normal: 'רגילה', high: 'גבוהה', urgent: 'דחופה' }
 export const REPEATS: Record<string, string> = { daily: 'כל יום', workdays: 'ימים א׳ עד ה׳', weekly: 'כל שבוע', monthly: 'כל חודש' }
 export const AVAIL: Record<string, string> = { available: 'זמין', partial: 'זמין חלקית', away: 'לא זמין' }
 
+/** מטמון ישן במכשיר עוד לא מכיל את ההגדרה, עד הסנכרון הראשון */
+export const appCfg = (m: Meta) => m.settings.app?.value ?? { title: '', banner: '', names: {}, who: {}, order: [] }
+export const roleName = (p: Person) => (p.owner ? 'בעלים' : ROLES[p.role])
 export const REQ_KINDS = { cart: 'יציאה לעגלה', card: 'כרטיס נסיעה' } as const
 export const REQ_STATES = { asked: ['ממתין לתשובה', 'warn'], approved: ['אושר', 'ok'], denied: ['נדחה', 'bad'], canceled: ['בוטל', ''] } as const
 

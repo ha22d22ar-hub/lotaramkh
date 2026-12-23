@@ -6,6 +6,7 @@ export interface Person {
   id: string; full_name: string; role: Role; team_id: string | null; active: boolean
   /** צוותים נוספים שבאחריות מפקד */
   extra_teams?: string[]
+  owner?: boolean
   phone?: string; email?: string | null
   job: string; avail: Avail; avail_until: string | null; avail_note?: string; access_until?: string | null
 }
@@ -76,6 +77,8 @@ export interface SettingsMap {
   signouts: { report_to: string[] }
   /** drivers: מי מבקש כרטיס נסיעה חוץ ממפקדים. report_to: מי מקבל את הבקשות, ריק: כל המנהלים */
   requests: { drivers: string[]; report_to: string[] }
+  /** עריכת מסך הבית, לבעלים בלבד. המפתח הוא כתובת המסך; who: ממי ומעלה רואים, חסר: כולם */
+  app: { title: string; banner: string; names: Record<string, string>; who: Record<string, 'lead' | 'manager' | 'owner'>; order: string[] }
   weekly: { day: number; prepare: string; time: string; send: boolean; deck: boolean; greeting: string; site: string }
   daily_template: string[]; weekly_template: string[]
   presentation_template: Record<'open' | 'metrics' | 'photos' | 'done' | 'problems' | 'moves' | 'routines' | 'plan', string>

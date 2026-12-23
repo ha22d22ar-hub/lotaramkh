@@ -12,7 +12,7 @@ function useConnect() {
   return { err, busy, run, connect: () => run(async () => { location.href = await calendarUrl() }) }
 }
 
-/** מוצג פעם אחת לכל משתמש. אפשר לדלג, ולחבר אחר כך מ"עוד". */
+/** מוצג פעם אחת לכל משתמש. אפשר לדלג, ולחבר אחר כך מ"החשבון שלי". */
 export function CalendarGate() {
   const { err, busy, run, connect } = useConnect()
   return <div className="gate"><h1>חיבור ליומן שלך</h1><p>{WHAT}</p><p>{WARN}</p>

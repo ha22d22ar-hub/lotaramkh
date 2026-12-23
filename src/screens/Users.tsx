@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { call, message, userAccess } from '../lib/api'
 import { fmtDate, fmtTime, today, addDays } from '../lib/dates'
-import { PERMS, ROLES, teamNames } from '../lib/model'
+import { PERMS, ROLES, roleName, teamNames } from '../lib/model'
 import { sync } from '../lib/store'
-import type { Role, User } from '../lib/types'
+import type { Meta, Role, User } from '../lib/types'
 import { back, go } from '../nav'
 import { Check, Chips, DraftNote, Err, F, Pick, toast, toggle, useDraft, useMeta } from '../ui'
 
@@ -30,19 +30,22 @@ function Waiting({ users, reload }: { users: User[]; reload: () => void }) {
       {links[u.id] ? <button className="btn main" onClick={() => sendText(linkText(u, links[u.id], FIRST))}>שלח</button> : <button className="btn" disabled={!!busy} onClick={() => make(u)}>{u.invited_until ? 'קישור חדש' : 'הכן קישור'}</button>}</div>)}</details>
 }
 
+/** מראה של app.can_admin בשרת */
+const mayAdmin = (m: Meta, u: User) => m.me.owner || (u.role === 'manager' ? m.me.role === 'manager' && (u.id === m.me.id || !m.people.some((p) => p.owner)) : m.me.role === 'manager' || u.role !== 'deputy')
+
 export function Users() {
   const { users, err, load } = useUsers(), m = useMeta(), [q, setQ] = useState(''), [role, setRole] = useState('')
   const found = users?.filter((u) => (!role || u.role === role) && [u.full_name, u.phone, u.phone?.replace('+972', '0'), u.email].join(' ').includes(q.trim()))
   return <>
     <button className="btn main big" onClick={() => go('users/new')}>הוספת משתמש</button>
-    {users && <Waiting reload={load} users={users.filter((u) => u.active && u.name_login && !u.has_code && !(u.access_until && u.access_until < today()) && (m.me.role === 'manager' || !['manager', 'deputy'].includes(u.role)))} />}
+    {users && <Waiting reload={load} users={users.filter((u) => u.active && u.name_login && !u.has_code && !(u.access_until && u.access_until < today()) && mayAdmin(m, u))} />}
     <input type="search" aria-label="חיפוש משתמש" placeholder="חיפוש לפי שם, טלפון או מייל" value={q} onChange={(e) => setQ(e.target.value)} />
     <Pick label="תפקיד" value={role} onChange={setRole} empty="כל התפקידים" options={Object.entries(ROLES)} />
     <Err>{err}</Err>
     {found && <div className="card">{found.map((u) => {
       const ended = !!u.access_until && u.access_until < today()
       return <button key={u.id} className="row" onClick={() => go('users/' + u.id)}>
-        <span className="grow"><b>{u.full_name}</b><span className="sub">{[ROLES[u.role], teamNames(m, u), u.access_until && `גישה עד ${fmtDate(u.access_until)}`].filter(Boolean).join(' · ')}<br />
+        <span className="grow"><b>{u.full_name}</b><span className="sub">{[roleName(u), teamNames(m, u), u.access_until && `גישה עד ${fmtDate(u.access_until)}`].filter(Boolean).join(' · ')}<br />
           {u.last_seen ? `נכנס לאחרונה ${fmtTime(u.last_seen)}, ${u.device}` : 'עוד לא נכנס'}</span></span>
         {(!u.active || ended) && <span className="tag bad">{u.active ? 'הגישה הסתיימה' : 'מושבת'}</span>}</button>
     })}{!found.length && <p className="empty">לא נמצאו משתמשים.</p>}</div>}
@@ -51,15 +54,15 @@ export function Users() {
 }
 
 export function UserForm({ id }: { id: string }) {
-  const { users, err, load } = useUsers()
+  const { users, err, load } = useUsers(), m = useMeta()
   if (id === 'new') return <Form />
   const u = users?.find((x) => x.id === id)
   if (!users) return <><Err>{err}</Err>{!err && <p className="sub">טוען…</p>}</>
-  return u ? <><Form key={u.version} user={u} /><Access user={u} reload={load} /></> : <Err>המשתמש לא נמצא.</Err>
+  return u ? mayAdmin(m, u) ? <><Form key={u.version} user={u} /><Access user={u} reload={load} /></> : <div className="card pad"><h1>{u.full_name}</h1><p>{roleName(u)}</p><p className="sub">רק הבעלים יכול לשנות מנהלים.</p></div> : <Err>המשתמש לא נמצא.</Err>
 }
 
 function Form({ user }: { user?: User }) {
-  const m = useMeta(), boss = m.me.role === 'manager'
+  const m = useMeta(), boss = m.me.role === 'manager', mayPick = m.me.owner || (boss && !m.people.some((p) => p.owner))
   const d = useDraft(user ? 'user-' + user.id : 'user-new', () => ({
     id: user?.id ?? crypto.randomUUID(), version: user?.version ?? 0, full_name: user?.full_name ?? '', role: user?.role ?? ('soldier' as Role), team_id: user?.team_id ?? '',
     phone: user?.phone?.replace('+972', '0') ?? '', email: user?.email ?? '', access_until: user?.access_until ?? '', perms: user?.perms ?? ['task', 'report'], job: user?.job ?? '', name_login: user?.name_login ?? false, extra_teams: user?.extra_teams ?? [],
@@ -84,7 +87,7 @@ function Form({ user }: { user?: User }) {
       <div className="card pad">
         <F label="שם מלא"><input required value={v.full_name} onChange={(e) => d.set({ full_name: e.target.value })} autoFocus={!user} /></F>
         <F label="טלפון"><input required={!v.name_login} className="ltr" type="tel" value={v.phone} onChange={(e) => d.set({ phone: e.target.value })} /></F>
-        <Chips label="תפקיד" options={Object.entries(ROLES).filter(([r]) => boss || !['manager', 'deputy'].includes(r))} value={v.role}
+        <Chips label="תפקיד" options={Object.entries(ROLES).filter(([r]) => user?.owner ? r === 'manager' : r === 'manager' ? r === user?.role || mayPick : boss || r !== 'deputy')} value={v.role}
           onChange={(r) => d.set({ role: r as Role, ...(r === 'reservist' && !v.access_until && { access_until: addDays(today(), 30) }) })} />
         <Pick label="צוות" value={v.team_id} onChange={(team_id) => d.set({ team_id })} empty="ללא צוות" options={m.teams.filter((t) => t.active || t.id === v.team_id).map((t) => [t.id, t.name])} />
         {v.role === 'team_lead' && m.teams.length > 1 && <Chips label="מפקד גם על" options={m.teams.filter((t) => t.id !== v.team_id && (t.active || v.extra_teams.includes(t.id))).map((t) => [t.id, t.name])} value={v.extra_teams} onChange={(x) => d.set({ extra_teams: toggle(v.extra_teams, x) })} />}
@@ -120,8 +123,8 @@ function Access({ user: u, reload }: { user: User; reload: () => void }) {
       {u.active && <button className="btn" disabled={busy} onClick={make}>קישור כניסה</button>}
       {!!u.open_sessions && <button className="btn" disabled={busy} onClick={() => confirm(`לנתק את ${u.full_name} מכל המכשירים?`) && run(() => call('disconnect_user', { p_id: u.id }))}>נתק מכל המכשירים</button>}
       {u.has_code && <button className="btn" disabled={busy} onClick={() => confirm(`לאפס את הקוד של ${u.full_name}? כל המכשירים שלו ינותקו, וכדי להיכנס שוב הוא יצטרך קישור אישי ממך.`) && run(() => call('reset_login_code', { p_id: u.id }).then(() => toast('הקוד אופס. עכשיו שלח קישור כניסה.')))}>אפס קוד כניסה</button>}
-      <button className={'btn' + (u.active ? ' danger' : '')} disabled={busy} onClick={() => (!u.active || confirm(`להשבית את ${u.full_name}? הכניסה תיחסם מיד. כל התיעודים יישמרו עם השם.`))
-        && run(() => call('save_user', { p_id: u.id, p_base: u.version, p_patch: { active: !u.active } }))}>{u.active ? 'השבת משתמש' : 'הפעל מחדש'}</button>
+      {!u.owner && <button className={'btn' + (u.active ? ' danger' : '')} disabled={busy} onClick={() => (!u.active || confirm(`להשבית את ${u.full_name}? הכניסה תיחסם מיד. כל התיעודים יישמרו עם השם.`))
+        && run(() => call('save_user', { p_id: u.id, p_base: u.version, p_patch: { active: !u.active } }))}>{u.active ? 'השבת משתמש' : 'הפעל מחדש'}</button>}
     </div>
   </div>
 }

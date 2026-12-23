@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { call, message } from '../lib/api'
 import { addDays, fmtDate, parse, today, weekStart } from '../lib/dates'
-import { AVAIL, has, isLate, isOpen, KINDS, ROLES, inTeam, leads, teamNames } from '../lib/model'
+import { AVAIL, has, isLate, isOpen, KINDS, roleName, inTeam, leads, teamNames } from '../lib/model'
 import { save, sync, useStore } from '../lib/store'
 import { availOn, byDue, load, perf } from '../lib/tasks'
 import { isTask } from '../lib/metrics.ts'
@@ -15,7 +15,7 @@ const AvailTag = ({ p }: { p: Person }) => { const a = availOn(p); return <span 
 
 export function People() {
   const m = useMeta(), { records } = useStore(), [q, setQ] = useState(''), [team, setTeam] = useState(''), [st, setSt] = useState(''), all = [...records.values()], now = today(), max = m.settings.tasks.value.max_per_day
-  const found = m.people.filter((p) => p.active && (!team || inTeam(p, team)) && (!st || (st === 'reservist' ? p.role === 'reservist' : availOn(p) === st)) && [p.full_name, p.job, phone(p), ROLES[p.role]].join(' ').includes(q.trim()))
+  const found = m.people.filter((p) => p.active && (!team || inTeam(p, team)) && (!st || (st === 'reservist' ? p.role === 'reservist' : availOn(p) === st)) && [p.full_name, p.job, phone(p), roleName(p)].join(' ').includes(q.trim()))
   const groups = [...m.teams.map((t) => ({ id: t.id as string | null, name: t.name })), { id: null, name: 'ללא צוות' }].map((t) => ({ ...t, people: found.filter((p) => (t.id ? inTeam(p, t.id) : !p.team_id)) })).filter((g) => g.people.length)
   return <>
     {has(m, 'users') && <div className="btns"><button className="btn main" onClick={() => go('users/new')}>הוספת אדם</button><button className="btn" onClick={() => go('users')}>כניסה והרשאות</button></div>}
@@ -24,7 +24,7 @@ export function People() {
       <Pick label="הצג" value={st} onChange={setSt} empty="כולם" options={[...Object.entries(AVAIL), ['reservist', 'מילואימניקים']]} /></div>
     <p aria-live="polite"><b>{found.length} אנשים</b>, {found.filter((p) => availOn(p) === 'available').length} זמינים היום</p>
     {groups.map((g) => <Section key={g.name} title={`${g.name} (${g.people.length})`}><div className="card">{g.people.map((p) => { const n = load(all, p.id, now).length, late = all.filter((r) => isLate(r) && r.assignees.includes(p.id)).length
-      return <button key={p.id} className="row" onClick={() => go('people/' + p.id)}><span className="grow"><b>{p.full_name}</b><span className="sub">{[ROLES[p.role], p.job, phone(p)].filter(Boolean).join(' · ')}</span>
+      return <button key={p.id} className="row" onClick={() => go('people/' + p.id)}><span className="grow"><b>{p.full_name}</b><span className="sub">{[roleName(p), p.job, phone(p)].filter(Boolean).join(' · ')}</span>
         <span className="sub">{n ? `${n} משימות היום` : 'אין משימות להיום'}{n > max && <b className="late" style={{ display: 'inline' }}> · עומס יתר</b>}{late > 0 && <span className="late"> · {late} באיחור</span>}</span></span><AvailTag p={p} /></button> })}</div></Section>)}
     {!found.length && <p className="empty">לא נמצאו אנשים.</p>}
   </>
@@ -39,7 +39,7 @@ export function PersonCard({ p }: { p: Person }) {
   const shared = p.role === 'reservist' && m.me.role === 'manager' ? [...records.values()].filter((r) => r.shared_with.includes(p.id) && r.kind !== 'move') : []
   return <>
     <div className="card pad"><div><h1>{p.full_name}</h1><p className="chips" style={{ marginTop: 8 }}><AvailTag p={p} />{!p.active && <span className="tag bad">מושבת</span>}</p></div>
-      <dl><dt>תפקיד</dt><dd>{[ROLES[p.role], p.job].filter(Boolean).join(', ')}</dd><dt>צוות</dt><dd>{teamNames(m, p) || 'ללא צוות'}</dd>
+      <dl><dt>תפקיד</dt><dd>{[roleName(p), p.job].filter(Boolean).join(', ')}</dd><dt>צוות</dt><dd>{teamNames(m, p) || 'ללא צוות'}</dd>
         {p.avail_note && availOn(p) !== 'available' && <><dt>הערה</dt><dd>{p.avail_note}</dd></>}{p.role === 'reservist' && p.access_until && <><dt>גישה עד</dt><dd>{fmtDate(p.access_until)}</dd></>}</dl>
       {p.phone && <div className="btns"><a className="btn" href={'tel:' + p.phone}>התקשר <span className="ltr">{phone(p)}</span></a><a className="btn" href={'https://wa.me/' + p.phone.replace('+', '')} target="_blank" rel="noreferrer">WhatsApp</a></div>}
       <div className="btns">{boss && p.active && <button className="btn main" onClick={() => go('new/task?who=' + p.id)}>תן משימה</button>}{has(m, 'users') && <button className="btn" onClick={() => go('users/' + p.id)}>פרטים והרשאות</button>}</div></div>

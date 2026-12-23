@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { configured } from './lib/api'
-import { KINDS } from './lib/model'
+import { appCfg, KINDS } from './lib/model'
 import { noticeTo, signOut, start, useStore } from './lib/store'
 import type { Kind } from './lib/types'
 import { back, go, useRoute } from './nav'
@@ -21,7 +21,8 @@ import { ExportScreen, RecPrint } from './screens/Export'
 import { Bell, Inbox } from './screens/Inbox'
 import { Login } from './screens/Login'
 import { Home } from './screens/Home'
-import { Add, KindList, More } from './screens/Lists'
+import { EditApp } from './screens/EditApp'
+import { Account, Add, KindList } from './screens/Lists'
 import { RecordForm } from './screens/RecordForm'
 import { RecordView } from './screens/RecordView'
 import { SearchScreen } from './screens/Search'
@@ -49,7 +50,7 @@ const NAV: [string, string, ReactNode][] = [
   ['list/task', 'משימות', icon('M4 6l2 2 3-4M4 14l2 2 3-4M13 6h7M13 14h7M13 20h7')],
   ['add', 'הוספה', icon('M12 5v14M5 12h14')],
   ['search', 'חיפוש', icon('M11 4a7 7 0 100 14 7 7 0 000-14zM16.5 16.5L21 21')],
-  ['more', 'עוד', icon('M4 7h16M4 12h16M4 17h16')],
+  ['account', 'חשבון', icon('M12 12a4 4 0 100-8 4 4 0 000 8zM5 21a7 7 0 0114 0')],
 ]
 
 function SyncBadge() {
@@ -89,7 +90,7 @@ export function App() {
   if (a === 'print') return <PrintView query={query} />
   const [title, body]: [string, ReactNode] = (() => {
     switch (a) {
-      case undefined: return ['ניהול המחלקה', <Home />]
+      case undefined: return [appCfg(s.meta!).title || 'ניהול המחלקה', <Home />]
       case 'list': if (b === 'textile') return [KINDS.textile.many, <TextileScreen key={s.uid} query={query} />]
         if (b === 'inventory') return ['מלאי', <InventoryScreen key={location.hash} query={query} />]
         if (b === 'file') return [KINDS.file.many, <LibraryScreen key={location.hash} query={query} />]
@@ -126,7 +127,8 @@ export function App() {
       case 'settings': return ['הגדרות', <SettingsScreen />]
       case 'audit': return ['יומן ביקורת', <Audit />]
       case 'sync': return ['מצב סנכרון', <SyncScreen />]
-      case 'more': return ['עוד', <More />]
+      case 'edit': return ['עריכת האפליקציה', <EditApp key={s.meta!.settings.app?.version} />]
+      case 'more': case 'account': return ['החשבון שלי', <Account />]
       default: return missing
     }
   })()

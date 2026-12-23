@@ -46,7 +46,7 @@ export function ReqCard({ r, reload }: { r: Req; reload: () => Promise<void> }) 
 
 function New({ kind, done }: { kind: Kind; done: () => void }) {
   const { people, settings } = useMeta(), dr = useDraft('request-' + kind, () => ({ id: crypto.randomUUID() as string, day: today(), at: kind === 'cart' ? new Date().toTimeString().slice(0, 5) : '', place: '', note: '' })), v = dr.value, [err, setErr] = useState(''), [busy, setBusy] = useState(false)
-  const to = settings.requests.value.report_to.map((x) => people.find((p) => p.id === x)?.full_name).filter(Boolean)
+  const to = (settings.requests?.value.report_to ?? []).map((x) => people.find((p) => p.id === x)?.full_name).filter(Boolean)
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr('')
     if (kind === 'card' && v.place.trim().length < 2) return setErr('כתוב לאן נוסעים.')
