@@ -25,9 +25,10 @@ const google = (e: Env, access: string, method: string, url: string, body?: unkn
 const revoke = (e: Env, t: string) => e.fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', body: new URLSearchParams({ token: t }) }).then((r) => r.body?.cancel(), () => {})
 
 /** חזרה מ-Google. מחזיר את מה שיוצג למשתמש: ok, no (ביטל) או bad. */
-export async function finish(e: Env, q: URLSearchParams): Promise<'ok' | 'no' | 'bad'> {
+export async function finish(e: Env, q: URLSearchParams, seen?: (name: string) => void): Promise<'ok' | 'no' | 'bad'> {
   const who = await e.rpc('calendar_claim', { p_state: q.get('state') ?? '' })
   if (!who) return 'bad'
+  seen?.(who.name ?? '')
   if (!q.get('code')) return q.get('error') === 'access_denied' ? 'no' : 'bad'
   const t = await token(e, { grant_type: 'authorization_code', code: q.get('code')!, redirect_uri: e.self })
   if (!t.refresh_token || !t.scope?.split(' ').includes(SCOPE)) return 'no'

@@ -21,6 +21,7 @@ if (shots) mkdirSync(shots, { recursive: true })
 
 if (process.env.PART && !process.env.BUILT) build()
 rmSync(OUT, { recursive: true, force: true }); cpSync('dist-e2e/base', OUT, { recursive: true })
+{ const f = OUT + '/index.html'; writeFileSync(f, readFileSync(f, 'utf8').replaceAll('localhost:54321', 'localhost:' + BACK)) }
 for (const f of readdirSync(OUT + '/assets')) if (f.endsWith('.js')) { const t = readFileSync(`${OUT}/assets/${f}`, 'utf8'); if (t.includes('localhost:54321')) writeFileSync(`${OUT}/assets/${f}`, t.replaceAll('localhost:54321', 'localhost:' + BACK)) }
 const procs = [spawn('node', ['dev/server.mjs'], { env: { ...process.env, PORT: String(BACK) } })]
 process.on('exit', () => procs.forEach((p) => p.kill()))
@@ -583,7 +584,7 @@ try {
     await p.getByRole('button', { name: 'המשך בלי עדכונים הפעם' }).click(); await p.getByRole('heading', { name: 'חיבור ליומן שלך' }).waitFor(); await shot(p, 'cal-gate'); await p.getByRole('button', { name: 'לא עכשיו' }).click(); await p.getByText('שלום').waitFor()
     await go(p, 'account'); await shot(p, 'cal-card'); await p.getByRole('button', { name: 'חבר יומן' }).click(); await p.getByRole('heading', { name: 'היומן מחובר' }).waitFor(); await shot(p, 'cal-ok')
     const [mine] = await api(); assert.ok(mine.length > 0 && mine.every((x) => x.summary && !x.description))
-    await p.getByRole('link', { name: 'חזרה לאפליקציה' }).click(); await p.getByText('שלום').waitFor(); await go(p, 'sync'); await p.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(p); await go(p, 'schedule'); await p.getByRole('button', { name: /16:00-17:00.*רופא שיניים/ }).waitFor(); await shot(p, 'cal-in'); await go(p, 'account'); await shot(p, 'cal-on')
+    await p.getByRole('link', { name: 'חזרה לאפליקציה' }).click(); await p.getByText('שלום').waitFor(); await go(p, 'sync'); await p.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(p); await go(p, 'schedule'); await p.getByRole('button', { name: /16:00-17:00.*רופא שיניים/ }).waitFor(); await shot(p, 'cal-in'); await p.getByRole('button', { name: 'אירוע חדש' }).click(); await p.getByLabel('מה האירוע?').fill('נוסף באפליקציה'); await p.getByRole('button', { name: 'שמור' }).click(); await p.getByText('הלו״ז עודכן').waitFor(); for (let i = 0; i < 20 && !(await api())[0].some((x) => x.summary === 'נוסף באפליקציה'); i++) await p.waitForTimeout(200); assert.ok((await api())[0].some((x) => x.summary === 'נוסף באפליקציה')); await go(p, 'account'); await shot(p, 'cal-on')
     await p.getByRole('button', { name: 'נתק את היומן' }).click(); await p.getByRole('button', { name: 'חבר יומן' }).waitFor(); assert.deepEqual(await api(), []); await p.context().close()
   })
 
@@ -646,6 +647,15 @@ try {
     await a.getByRole('button', { name: 'הציוד הוחזר' }).click(); await a.getByText('אין ציוד חתום כרגע.').waitFor(); await a.context().close()
   })
 
+  if (PART === 1) await step('החתמת חייל שלא מהמחלקה', async () => {
+    await go(boss, 'settings'); const box = boss.locator('details', { hasText: 'החתמת חיילים שלא מהמחלקה' }); await box.locator('summary').click(); await box.getByRole('group', { name: 'באיזה צוותים' }).getByRole('button', { name: 'צוות טקסטיל' }).click(); await box.getByRole('button', { name: 'שמור' }).click(); await boss.getByText('ההגדרה נשמרה').waitFor()
+    const a = await login('0500000003'); await a.getByRole('button', { name: 'החתמות חוץ, צוות טקסטיל' }).first().click(); await a.getByRole('button', { name: 'החתמה חדשה' }).click(); await a.getByLabel('איזה ציוד').fill('פטיש לבדיקה')
+    await a.getByRole('button', { name: 'חתום ושלח' }).click(); await a.getByText('המספר האישי צריך להיות').waitFor(); await a.getByLabel('מספר אישי').fill('7654321'); await a.getByLabel('שם פרטי').fill('אורח'); await a.getByLabel('שם משפחה').fill('לבדיקה'); await a.getByLabel('מספר טלפון').fill('052-7654321')
+    const pad = a.getByLabel('מקום לחתימה'); await pad.scrollIntoViewIfNeeded(); const b = await pad.boundingBox(); await a.mouse.move(b.x + 60, b.y + 80); await a.mouse.down(); for (let i = 1; i <= 24; i++) await a.mouse.move(b.x + 60 + i * 9, b.y + 60 + 30 * Math.sin(i / 2)); await a.mouse.up()
+    await shot(a, 'guest-new'); await a.getByRole('button', { name: 'חתום ושלח' }).click(); await a.getByText('פטיש לבדיקה').waitFor(); await a.getByText('052').first().waitFor(); await shot(a, 'guest'); await a.getByRole('button', { name: 'החתמה חדשה' }).click(); await a.getByLabel('מספר אישי').fill('7654321'); assert.equal(await a.getByLabel('שם פרטי').inputValue(), 'אורח'); await a.getByRole('button', { name: 'ביטול' }).click()
+    await a.getByRole('button', { name: 'הציוד הוחזר' }).click(); await a.getByText('אין ציוד חתום כרגע.').waitFor(); await a.context().close()
+  })
+
   if (PART === 5) await step('חייל שנבחר עורך את המלאי של הצוות שלו', async () => {
     await go(boss, 'settings'); await boss.getByText('חיילים שעורכים מלאי').click(); await boss.getByRole('group', { name: 'צוות טקסטיל' }).getByRole('button', { name: 'חייל א׳' }).click(); await shot(boss, 'stock-editors'); await boss.locator('details', { hasText: 'חיילים שעורכים מלאי' }).getByRole('button', { name: 'שמור' }).click(); await boss.getByText('ההגדרה נשמרה').waitFor()
     const a = await login('0500000004'), b = await login('0500000005'); await go(a, 'list/inventory'); await a.getByRole('button', { name: 'פריט חדש' }).waitFor(); await shot(a, 'stock-editor'); await go(b, 'list/inventory'); await b.getByLabel('חיפוש במלאי').waitFor(); assert.equal(await b.getByRole('button', { name: 'פריט חדש' }).count(), 0); await a.context().close(); await b.context().close()
@@ -656,7 +666,7 @@ try {
     await go(boss, 'messages'); await spy(boss); await boss.getByText('צליל לפקודות שלי').click(); await boss.getByRole('group', { name: 'איזה צליל' }).getByRole('button', { name: 'חצוצרה' }).click(); await boss.waitForFunction(() => window.beeps > 0)
     await boss.getByRole('group', { name: 'אצל מי' }).getByRole('button', { name: 'חייל ב׳' }).click(); await shot(boss, 'sound'); await boss.getByRole('button', { name: 'שמור', exact: true }).click(); await boss.getByText('ההגדרה נשמרה').waitFor()
     const a = await login('0500000005'), b = await login('0500000004'); await spy(a); await spy(b)
-    await go(boss, 'messages/new'); await boss.getByLabel('מה ההודעה?').fill('להתייצב'); await boss.getByRole('button', { name: 'כל המחלקה' }).click(); await boss.getByRole('button', { name: /^שלח ל/ }).click(); await boss.getByText(/אישרו 0 מתוך/).waitFor()
+    await go(boss, 'messages/new'); await boss.getByLabel('מה ההודעה?').fill('להתייצב'); await boss.getByRole('button', { name: 'כל המחלקה' }).click(); await boss.getByRole('button', { name: /^שלח ל/ }).click(); await boss.getByText(/אישרו 0 מתוך/).first().waitFor()
     for (const p of [a, b]) { await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.getByRole('alertdialog').getByText('להתייצב').waitFor() }
     await a.waitForFunction(() => window.beeps > 0); await b.waitForTimeout(400); assert.equal(await b.evaluate(() => window.beeps), 0); await a.context().close(); await b.context().close()
   })

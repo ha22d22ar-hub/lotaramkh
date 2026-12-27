@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ApiError, call, message } from '../lib/api'
+import { ApiError, calendarSync, call, message } from '../lib/api'
 import { addDays, daysBetween, today, weekStart } from '../lib/dates'
 import { isOpen, KINDS, leads } from '../lib/model'
 import { useStore } from '../lib/store'
@@ -19,6 +19,8 @@ export function ScheduleScreen({ query }: { query: URLSearchParams }) {
   const [rows, setRows] = useState<Ev[]>(), [err, setErr] = useState(''), [form, setForm] = useState<Ev | 'new'>(), to = addDays(from, 6)
   const load = () => call<Ev[]>('list_events', { p_from: from, p_to: to }).then((x) => { setRows(x); setErr('') }, (e) => setErr(message(e)))
   useEffect(() => { void load() }, [from, lastSync])
+  // מביא את השינויים האחרונים מ-Google
+  useEffect(() => { if (m.calendar?.state === 'on' && navigator.onLine) void calendarSync().then((ok) => { if (ok) void load() }) }, [])
   if (form) return <EventForm ev={form === 'new' ? undefined : form} who={who === 'all' ? m.me.id : who} people={[{ id: m.me.id, full_name: 'אני' }, ...mates]} day={daysBetween(from, today()) >= 0 && today() <= to ? today() : from} close={(again) => { setForm(undefined); if (again) void load() }} />
   const has = (id: string) => who === 'all' || id === who, mine = (r: Rec) => (who === 'all' ? r.assignees.some((a) => a === m.me.id || mates.some((p) => p.id === a)) : r.assignees.includes(who))
   const recs = [...records.values()].filter((r) => mine(r) && ((r.kind === 'task' && isOpen(r)) || (r.kind === 'meeting' && r.status === 'planned')))
@@ -38,7 +40,7 @@ function EventForm({ ev, who, people, day, close }: { ev?: Ev; who: string; peop
   const d = useDraft(ev ? 'event-' + ev.id : 'event-new', () => ({ id: ev?.id ?? (crypto.randomUUID() as string), base: ev?.version ?? 0, who: ev?.who ?? who, kind: (ev?.kind ?? 'meeting') as keyof typeof EV_KINDS, title: ev?.title ?? '', day: ev?.day ?? day, from: ev?.from ?? '', to: ev?.to ?? '', place: ev?.place ?? '', note: ev?.note ?? '' })), v = d.value, [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const send = async (event: object | null, msg: string) => {
     setBusy(true); setErr('')
-    try { await call('save_event', { p_id: v.id, p_base: v.base, p_event: event }); d.done(); toast(msg); close(true) } catch (e) { setErr(message(e)); if (e instanceof ApiError && (e.code === 'CONFLICT' || e.code === 'GONE')) { d.done(); toast(message(e)); close(true) } } finally { setBusy(false) }
+    try { await call('save_event', { p_id: v.id, p_base: v.base, p_event: event }); void calendarSync(ev?.who ?? v.who); d.done(); toast(msg); close(true) } catch (e) { setErr(message(e)); if (e instanceof ApiError && (e.code === 'CONFLICT' || e.code === 'GONE')) { d.done(); toast(message(e)); close(true) } } finally { setBusy(false) }
   }
   const submit = (e: FormEvent) => { e.preventDefault(); if (!v.title.trim()) return setErr('כתוב מה האירוע.'); if (!v.day) return setErr('בחר תאריך.'); if (v.to && (!v.from || v.to <= v.from)) return setErr('שעת הסיום צריכה להיות אחרי שעת ההתחלה.'); const { id: _, base: __, ...x } = v; void send(x, 'הלו״ז עודכן') }
   return <form className="sec" onSubmit={submit}><DraftNote d={d} /><div className="card pad">

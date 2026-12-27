@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { configured } from './lib/api'
-import { desks, seesClearance, appCfg, has, KINDS, REPORTS, type NewReport } from './lib/model'
+import { desks, guestDesks, seesClearance, appCfg, has, KINDS, REPORTS, type NewReport } from './lib/model'
 import { noticeTo, signOut, start, useStore } from './lib/store'
 import type { Kind } from './lib/types'
 import { back, go, useRoute } from './nav'
@@ -121,6 +121,7 @@ export function App() {
       case 'schedule': return ['לו״ז אישי', <ScheduleScreen key={location.hash} query={query} />]
       case 'clearances': return seesClearance(s.meta!) ? ['סטטוס סיווגים', <ClearancesScreen />] : missing
       case 'desk': { const t = desks(s.meta!).find((x) => x.id === query.get('t')); return t ? ['החתמות ' + t.name, <DeskScreen key={t.id} team={t} />] : missing }
+      case 'guests': { const t = guestDesks(s.meta!).find((x) => x.id === query.get('t')); return t ? ['החתמות חוץ, ' + t.name, <DeskScreen key={'g' + t.id} team={t} guest />] : missing }
       case 'releases': return ['תאריכים אישיים', <ReleasesScreen />]
       case 'musters': return ['מסדרים', <><Cleaning />{(s.meta!.me.role === 'manager' || s.meta!.musters?.some((x) => x.mark)) && <MustersScreen />}</>]
       case 'week-plan': return ['לו״ז שבועי', <WeekPlan />]

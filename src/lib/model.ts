@@ -73,6 +73,8 @@ export const seesClearance = (m: Meta) => m.me.role === 'manager' || (m.me.role 
 export const soldierTo = (m: Meta) => m.me.role !== 'soldier' ? [] : m.people.filter((p) => p.active && ((p.role === 'team_lead' && inTeam(p, m.me.team_id)) || (p.role === 'manager' && !p.owner)))
 export const canMessage = (m: Meta) => ['manager', 'team_lead', 'soldier'].includes(m.me.role)
 /** צוותים עם החתמות נפרדות שהמשתמש מחתים בהם */
+/** החתמת חיילים שלא מהמחלקה: מנהלים, מפקד הצוות ומי שנבחר */
+export const guestDesks = (m: Meta) => m.teams.filter((t) => { const l = m.settings.guest_desks?.value[t.id]; return t.active && l && m.me.role !== 'reservist' && (m.me.role === 'manager' || (m.me.role === 'team_lead' && leads(m, t.id)) || l.includes(m.me.id)) })
 export const desks = (m: Meta) => m.teams.filter((t) => { const l = m.settings.sign_desks?.value[t.id]; return t.active && l && m.me.role !== 'reservist' && (m.me.role === 'manager' || l.includes(m.me.id)) })
 export const leads = (m: Meta, t: string | null) => m.me.role === 'team_lead' && inTeam(m.me, t)
 /** הצוותים שמותר לבחור לפריט. ריק כשאין בחירה. */

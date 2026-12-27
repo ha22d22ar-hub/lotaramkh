@@ -100,6 +100,7 @@ export interface SettingsMap {
   tzelem_people: string[]
   /** החתמות נפרדות: צוות, ומי מחתים בו */
   sign_desks: Record<string, string[]>
+  guest_desks: Record<string, string[]>
   /** חיילים שעורכים את המלאי של הצוות שלהם */
   stock_editors: string[]
   /** מי שומע צליל כשהבעלים שולח פקודה והאפליקציה פתוחה */

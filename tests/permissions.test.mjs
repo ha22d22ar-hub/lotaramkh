@@ -1035,6 +1035,24 @@ test('סיווגים: רק מנהלים ומי שמנהל בחר', async () => {
   expect(JSON.stringify(await audit('manager', { p_entity: 'clearances' }))).toMatch('רמה לבדיקה'); await setting('manager', 'clearance_people', []); expect(await code(list('lead'))).toBe('DENIED')
 })
 
+test('החתמת חיילים שלא מהמחלקה: פרטים חובה, גישה, התראות והחזרה', async () => {
+  const team = (await db.query('select team_id t from app.profiles where id = $1', [U.lead.id])).rows[0].t, ink = 'M10 10L50 60L90 20L140 80', G = { num: '8080246', first: 'אורח', last: 'לבדיקה', phone: '052-8080246' }
+  const sign = (u, x = {}) => rpc(db, U[u].claims, 'guest_sign', { p_id: randomUUID(), p_team: team, p_guest: G, p_items: [{ title: 'פטיש חוץ', qty: 2 }, { title: 'מסור חוץ', qty: 1 }], p_note: '', p_signature: ink, ...x }), list = (u) => rpc(db, U[u].claims, 'list_guests', { p_team: team }), back = (u, id, items) => rpc(db, U[u].claims, 'guest_return', { p_signout: id, p_items: items })
+  expect(await code(sign('manager'))).toBe('DENIED'); expect(await code(setting('lead', 'guest_desks', { [team]: [] }))).toBe('DENIED'); expect(await code(setting('manager', 'guest_desks', { [team]: 'x' }))).toBe('INVALID'); await setting('manager', 'guest_desks', { [team]: [] })
+  for (const u of ['soldier', 'soldier2', 'reservist']) for (const f of [sign, list]) expect(await code(f(u))).toBe('DENIED')
+  for (const g of [{ num: '12' }, { num: 'abcdefg' }, { first: '' }, { last: ' ' }, { phone: '' }, { phone: '12345' }, { phone: '03-1234567' }]) expect(await code(sign('lead', { p_guest: { ...G, ...g } }))).toBe('INVALID')
+  for (const x of [{ p_guest: null }, { p_signature: '' }, { p_items: [] }]) expect(await code(sign('lead', x))).toBe('INVALID')
+  const id = randomUUID(); await sign('manager', { p_id: id }); await sign('manager', { p_id: id }); expect(await code(sign('manager', { p_id: id, p_guest: { ...G, num: '1112223' } }))).toBe('CONFLICT')
+  const got = (await inbox('lead')).filter((x) => x.title.includes('אורח לבדיקה (לא מהמחלקה)')); expect(got.length).toBe(1); expect(got[0].url).toBe('guests?t=' + team); expect(got[0].body).toMatch('פטיש חוץ')
+  const s = (await list('lead')).signouts.find((x) => x.id === id), ids = s.items.map((x) => x.id); expect(s.guest).toEqual({ ...G, phone: '+972528080246' }); expect((await list('lead')).taken['פטיש חוץ']).toBe(2)
+  // הפרטים לא יוצאים לשום מקום אחר
+  for (const x of ['audit_log', 'notices']) expect((await db.query(`select count(*)::int n from app.${x} y where to_jsonb(y)::text ~ '8080246'`)).rows[0].n).toBe(0)
+  for (const u of ['manager', 'lead', 'soldier']) { const l = await rpc(db, U[u].claims, 'list_signouts', {}); expect(l.signouts.some((x) => x.id === id)).toBe(false); expect(JSON.stringify([l, await pull(u)])).not.toMatch('8080246') }
+  expect(await code(rpc(db, U.manager.claims, 'return_equipment', { p_signout: id, p_items: ids, p_ok: true }))).toBe('DENIED'); expect(await code(back('soldier', id, ids))).toBe('DENIED')
+  await setting('manager', 'guest_desks', { [team]: [U.soldier.id] }); await back('soldier', id, [ids[0]]); expect(await code(back('lead', id, ids))).toBe('CONFLICT'); await back('lead', id, [ids[1]]); expect((await list('soldier')).signouts.find((x) => x.id === id).items.every((x) => x.state === 'back')).toBe(true); expect((await inbox('lead')).some((x) => x.title === 'ציוד הוחזר: אורח לבדיקה')).toBe(true)
+  await expect(db.query('delete from app.signout_guests')).rejects.toThrow(); await setting('manager', 'guest_desks', {}); expect(await code(list('manager'))).toBe('DENIED')
+})
+
 test('החתמות נפרדות: רק אחראים שנבחרו ומנהלים', async () => {
   const team = (await db.query('select team_id t from app.profiles where id = $1', [U.lead.id])).rows[0].t, ink = 'M10 10L50 60L90 20L140 80'
   const sign = (u, x = {}) => rpc(db, U[u].claims, 'desk_sign', { p_id: randomUUID(), p_team: team, p_holder: U.soldier2.id, p_items: [{ title: 'רובוט לבדיקה', qty: 2 }], p_note: '', p_signature: ink, ...x }), desk = (u) => rpc(db, U[u].claims, 'list_desk', { p_team: team }), list = (u) => rpc(db, U[u].claims, 'list_signouts', {})
@@ -1227,6 +1245,8 @@ describe('Google Calendar', () => {
     scope = SCOPE + ' https://www.googleapis.com/auth/calendar.events.readonly'; expect(await go('soldier')).toBe('ok'); expect((await meta('soldier')).reads).toBe(true)
     expect((await see('soldier')).map((x) => [x.title, x.day, x.from, x.to, x.edit])).toEqual([['רופא פרטי', s.day(1), '16:00', '17:30', false], ['פנוי', s.day(2), null, null, false]])
     for (const w of ['lead', 'manager']) { const l = await see(w); expect(l.map((x) => [x.title, x.from])).toEqual([['תפוס', '16:00']]); expect(JSON.stringify(l)).not.toMatch('רופא') } expect(await see('soldier2')).toEqual([])
+    // סנכרון מיידי: לעצמי, או מפקד לחייל שלו
+    const now = (w, who = null) => rpc(db, U[w].claims, 'calendar_now', { p_who: who }); expect(await now('soldier')).toBe(U.soldier.id); expect(await now('soldier')).toBe(null); expect(await now('lead', U.soldier.id)).toBe(U.soldier.id); expect(await now('soldier2', U.soldier.id)).toBe(null); expect(await now('lead')).toBe(null)
     log = []; await work(e, key); expect(log).toEqual([]); own = []; await db.query(`update app.calendar_links set pulled_at = now() - interval '10 minutes' where profile_id = $1`, [U.soldier.id]); await work(e, key); expect(await see('soldier')).toEqual([])
     own = [{ summary: 'רופא פרטי', start: at(s.day(1), '16:00'), end: at(s.day(1), '17:30') }]; await db.query(`update app.calendar_links set pulled_at = null where profile_id = $1`, [U.soldier.id]); await work(e, key); expect((await see('soldier')).length).toBe(1)
     // כל היומנים שמוצגים: בלי כפילויות, בלי חגים ומוסתרים, ויומן משותף לצפייה לא נחשב תפוס

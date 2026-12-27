@@ -102,6 +102,9 @@ export async function calendarUrl(): Promise<string> {
   throw new ApiError(body?.message ?? OFFLINE, body?.hint ?? 'NETWORK')
 }
 
+/** סנכרון היומן עכשיו. true כשבאמת סונכרן. תקלה לא מפריעה, כי התזמון ישלים. */
+export const calendarSync = (who?: string): Promise<boolean> => supabase.functions.invoke('calendar', { body: { sync: true, who } }).then((r) => !!(r.data as { done?: boolean } | null)?.done, () => false)
+
 /** שליחת הסיכום השבועי עכשיו, דרך אותה פונקציה שהתזמון משתמש בה */
 export async function sendWeek(id: string): Promise<void> {
   const { error } = await supabase.functions.invoke('jobs', { body: { id }, timeout: 90_000 })

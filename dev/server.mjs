@@ -110,8 +110,9 @@ createServer(async (req, res) => {
     }
     if (path === '/functions/v1/calendar') {
       cal.self = `http://${req.headers.host}${path}`
-      if (req.method === 'GET') { res.writeHead(302, { location: `http://localhost:${cal.site}/calendar.html#${await finish(cal, url.searchParams)}` }); return res.end() }
+      if (req.method === 'GET') { let n = ''; const r = await finish(cal, url.searchParams, (x) => { n = x }); res.writeHead(302, { location: `http://localhost:${cal.site}/calendar.html#${r}${r === 'ok' ? '=' + encodeURIComponent(n) : ''}` }); return res.end() }
       if (req.headers['x-cron-key']) return send(200, await work(cal, req.headers['x-cron-key']))
+      if (body?.sync) { const who = await rpc(db, claims, 'calendar_now', { p_who: body.who ?? null }); if (who) await work(cal, null, who); return send(200, { done: !!who }) }
       return send(200, { url: `http://${req.headers.host}/dev/google?` + new URL(startUrl(cal, await rpc(db, claims, 'calendar_start'))).searchParams })
     }
     if (path === '/dev/google') { res.writeHead(302, { location: `${url.searchParams.get('redirect_uri')}?${new URLSearchParams({ state: url.searchParams.get('state'), code: 'x' })}` }); return res.end() }

@@ -16,13 +16,22 @@ const env: Env = {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method === 'GET') {
-    const r = await finish(env, new URL(req.url).searchParams).catch((e) => { console.error(e); return 'bad' })
-    return new Response(null, { status: 302, headers: { Location: `${SITE}calendar.html#${r}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } })
+    let name = ''
+    const r = await finish(env, new URL(req.url).searchParams, (n) => { name = n }).catch((e) => { console.error(e); return 'bad' })
+    return new Response(null, { status: 302, headers: { Location: `${SITE}calendar.html#${r}${r === 'ok' && name ? '=' + encodeURIComponent(name) : ''}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } })
   }
   try {
     const key = req.headers.get('x-cron-key')
     if (key) return reply(200, await work(env, key))
     const caller = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } })
+    const body = await req.json().catch(() => ({}))
+    // סנכרון מיידי אחרי שינוי בלו״ז או כשפותחים אותו
+    if (body?.sync) {
+      const { data: who, error } = await caller.rpc('calendar_now', { p_who: body.who ?? null })
+      if (error) return reply(403, { message: error.message, hint: error.hint })
+      if (who) await work(env, null, who)
+      return reply(200, { done: !!who })
+    }
     const { data, error } = await caller.rpc('calendar_start')
     if (error) return reply(403, { message: error.message, hint: error.hint })
     return reply(200, { url: startUrl(env, data) })

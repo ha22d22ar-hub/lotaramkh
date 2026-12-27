@@ -6,7 +6,7 @@ import { Chips, DraftNote, Err, F, toast, toggle, useDraft, useMeta } from '../u
 import { SETTING_NAMES } from './Audit'
 import { CountEditor } from './Counts'
 
-type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'app' | 'stock_editors' | 'tzelem_people' | 'sign_desks' | 'clearance_people' | 'cmd_sound' | 'cleaning' | 'week_plan' | 'stock_list' | 'library' | 'weekly' | 'presentation_template'>
+type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'app' | 'stock_editors' | 'tzelem_people' | 'sign_desks' | 'guest_desks' | 'clearance_people' | 'cmd_sound' | 'cleaning' | 'week_plan' | 'stock_list' | 'library' | 'weekly' | 'presentation_template'>
 
 export function SettingsScreen() {
   const { settings: s } = useMeta()
@@ -16,7 +16,8 @@ export function SettingsScreen() {
     <TextileRules key={'t' + s.textile.version} />
     <Checks key={'i' + s.inventory.version} />
     {s.tzelem_people && <TzelemPeople key={'tz' + s.tzelem_people.version} />}
-    {s.sign_desks && <SignDesks key={'sd' + s.sign_desks.version} />}
+    {s.sign_desks && <SignDesks key={'sd' + s.sign_desks.version} name="sign_desks" />}
+    {s.guest_desks && <SignDesks key={'gd' + s.guest_desks.version} name="guest_desks" />}
     {s.stock_editors && <StockEditors key={'se' + s.stock_editors.version} />}
     <SignoutRules key={'o' + s.signouts.version} />
     <Library key={'l' + s.library.version} />
@@ -91,9 +92,9 @@ export function ClearancePeople() {
     <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => void save(v)}>שמור</button></div></details>
 }
 
-function SignDesks() {
-  const { settings: s, people, teams } = useMeta(), { value, version } = s.sign_desks, [v, set] = useState(value), { save, err, busy } = useSave('sign_desks', version, () => {})
-  return <details className="card pad"><summary>{SETTING_NAMES.sign_desks}</summary><div className="sec" style={{ gap: 16 }}><p className="sub">בצוות שנבחר, רק האחראים והמנהלים מחתימים על הציוד, במכשיר שלהם. הציוד הזה לא מופיע במסך החתימה הרגיל.</p>
+function SignDesks({ name }: { name: 'sign_desks' | 'guest_desks' }) {
+  const { settings: s, people, teams } = useMeta(), { value, version } = s[name], [v, set] = useState(value), { save, err, busy } = useSave(name, version, () => {})
+  return <details className="card pad"><summary>{SETTING_NAMES[name]}</summary><div className="sec" style={{ gap: 16 }}><p className="sub">{name === 'guest_desks' ? 'בצוות שנבחר אפשר להחתים גם חיילים שאין להם משתמש באפליקציה. המנהלים ומפקד הצוות מחתימים תמיד, וכאן אפשר להוסיף עוד אנשים. מי שמחתים רואה מספר אישי וטלפון של החותמים.' : 'בצוות שנבחר, רק האחראים והמנהלים מחתימים על הציוד, במכשיר שלהם. הציוד הזה לא מופיע במסך החתימה הרגיל.'}</p>
     <Chips label="באיזה צוותים" options={teams.filter((t) => t.active || v[t.id]).map((t) => [t.id, t.name])} value={Object.keys(v)} onChange={(id) => set(v[id] ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== id)) : { ...v, [id]: [] })} />
     {teams.filter((t) => v[t.id]).map((t) => <Chips key={t.id} label={`מי מחתים ב${t.name}`} options={people.filter((p) => (p.active && p.role !== 'manager' && p.role !== 'reservist') || v[t.id].includes(p.id)).map((p) => [p.id, p.full_name])} value={v[t.id]} onChange={(x) => set({ ...v, [t.id]: toggle(v[t.id], x) })} />)}
     <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => void save(v)}>שמור</button></div></details>
