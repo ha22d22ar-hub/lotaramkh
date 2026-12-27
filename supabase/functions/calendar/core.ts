@@ -7,10 +7,10 @@ export interface Env {
   self: string
 }
 // כתיבה רק ליומן שהאפליקציה יצרה, וקריאה בלבד של אירועים. את היומן של המשתמש אי אפשר לשנות.
-const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created', READ = 'https://www.googleapis.com/auth/calendar.events.readonly', API = 'https://www.googleapis.com/calendar/v3/calendars'
+const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created', READ = 'https://www.googleapis.com/auth/calendar.events.readonly', LIST = 'https://www.googleapis.com/auth/calendar.calendarlist.readonly', API = 'https://www.googleapis.com/calendar/v3/calendars'
 
 export const startUrl = (e: Env, state: string) => 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
-  client_id: e.client, redirect_uri: e.self, response_type: 'code', scope: SCOPE + ' ' + READ, access_type: 'offline', prompt: 'consent', state })
+  client_id: e.client, redirect_uri: e.self, response_type: 'code', scope: [SCOPE, READ, LIST].join(' '), access_type: 'offline', prompt: 'select_account consent', state })
 
 class Stop extends Error { result: 'retry' | 'lost' | 'gone'; constructor(r: 'retry' | 'lost' | 'gone') { super(r); this.result = r } }
 
@@ -39,7 +39,7 @@ export async function finish(e: Env, q: URLSearchParams): Promise<'ok' | 'no' | 
     if (!r.ok || !j.id) { console.error('calendar', r.status, j.error?.message); await revoke(e, t.refresh_token); return 'bad' }
     id = j.id as string
   }
-  await e.rpc('calendar_link', { p_profile: who.profile, p_token: t.refresh_token, p_calendar: id, p_reads: t.scope.split(' ').includes(READ) })
+  await e.rpc('calendar_link', { p_profile: who.profile, p_token: t.refresh_token, p_calendar: id, p_reads: t.scope.split(' ').includes(READ), p_account: (await calendars(e, t.access_token).catch(() => null))?.find((c) => c.primary)?.id ?? null })
   // אם הסנכרון הראשון נכשל, התזמון ישלים אותו
   await work(e, null, who.profile).catch((x) => console.error('first sync', x))
   return 'ok'
@@ -59,7 +59,8 @@ export async function work(e: Env, key: string | null, profile: string | null = 
 }
 
 interface Busy { title: string; day: string; from: string | null; to: string | null; busy: boolean }
-interface GEvent { status?: string; summary?: string; start?: { date?: string; dateTime?: string }; end?: { date?: string; dateTime?: string }; transparency?: string; eventType?: string; attendees?: { self?: boolean; responseStatus?: string }[] }
+interface GCal { id: string; primary?: boolean; selected?: boolean; hidden?: boolean; accessRole?: string }
+interface GEvent { iCalUID?: string; status?: string; summary?: string; start?: { date?: string; dateTime?: string }; end?: { date?: string; dateTime?: string }; transparency?: string; eventType?: string; attendees?: { self?: boolean; responseStatus?: string }[] }
 const BACK = 7, AHEAD = 90, next = (d: string, n = 1) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10)
 /** אירוע אחד לשורה בכל יום שהוא נוגע בו */
 export function split(x: GEvent): Busy[] {
@@ -71,17 +72,38 @@ export function split(x: GEvent): Busy[] {
   for (let d = a[0], i = 0; d <= b[0] && i < BACK + AHEAD; d = next(d), i++) if (d !== b[0] || b[1] !== '00:00') out.push({ ...base, day: d, from: d === a[0] ? a[1] : d === b[0] ? '00:00' : null, to: d === b[0] ? b[1] : null })
   return out
 }
-/** היומן הראשי, משבוע אחורה ועד שלושה חודשים קדימה, לפי שעון ישראל */
-async function pull(e: Env, a: string): Promise<Busy[]> {
-  const from = next(new Date().toISOString().slice(0, 10), -BACK), to = next(from, BACK + AHEAD), out: Busy[] = []
+/** היומנים של המשתמש, או null כשלא אושרה הרשאה לראות אותם */
+async function calendars(e: Env, a: string): Promise<GCal[] | null> {
+  const r = await google(e, a, 'GET', 'https://www.googleapis.com/calendar/v3/users/me/calendarList?' + new URLSearchParams({ maxResults: '250', fields: 'items(id,primary,selected,hidden,accessRole)' }))
+  if (r.ok) return (await r.json()).items ?? []
+  await r.body?.cancel(); if (r.status === 403) return null
+  console.error('google list', r.status); throw new Stop(r.status === 401 ? 'lost' : 'retry')
+}
+const mine = (c: GCal) => !!c.primary || c.accessRole === 'owner' || c.accessRole === 'writer'
+/** היומנים שהמשתמש עורך ואלה שמוצגים אצלו, בלי חגים וימי הולדת ובלי היומן שהאפליקציה יצרה. ביומן שרק משותף לצפייה האירועים לא נחשבים "תפוס". */
+async function pull(e: Env, a: string, own: string): Promise<Busy[]> {
+  const list = (await calendars(e, a))?.filter((c) => c.primary || ((c.selected || mine(c)) && !c.hidden && c.id !== own && !/#(holiday|contacts|weeknum)@|^addressbook#/.test(c.id))).sort((x, y) => +!!y.primary - +!!x.primary).slice(0, 20) ?? [{ id: 'primary', primary: true }]
+  const seen = new Set<string>(), out: Busy[] = []
+  // אותה פגישה יכולה להופיע בכמה יומנים
+  for (const { c, items } of await Promise.all(list.map(async (c: GCal) => ({ c, items: await read(e, a, c) })))) for (const x of items) {
+    const k = x.iCalUID && `${x.iCalUID} ${x.start?.dateTime ?? x.start?.date}`; if (k && seen.has(k)) continue
+    if (k) seen.add(k)
+    for (const y of split(x)) out.push(mine(c) ? y : { ...y, busy: false })
+  }
+  return out.sort((x, y) => (x.day + (x.from ?? '') + x.title < y.day + (y.from ?? '') + y.title ? -1 : 1))
+}
+/** יומן אחד, משבוע אחורה ועד שלושה חודשים קדימה, לפי שעון ישראל */
+async function read(e: Env, a: string, c: GCal): Promise<GEvent[]> {
+  const from = next(new Date().toISOString().slice(0, 10), -BACK), to = next(from, BACK + AHEAD), out: GEvent[] = []
   for (let page = '', i = 0; i < 5; i++) {
-    const r = await google(e, a, 'GET', `${API}/primary/events?` + new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', maxResults: '1000', timeZone: 'Asia/Jerusalem', timeMin: from + 'T00:00:00Z', timeMax: to + 'T00:00:00Z',
-      fields: 'nextPageToken,items(status,summary,start,end,transparency,eventType,attendees(self,responseStatus))', ...(page && { pageToken: page }) }))
-    if (!r.ok) { await r.body?.cancel(); console.error('google pull', r.status); throw new Stop(r.status === 401 ? 'lost' : 'retry') }
-    const j = await r.json(); for (const x of j.items ?? []) out.push(...split(x))
+    const r = await google(e, a, 'GET', `${API}/${encodeURIComponent(c.id)}/events?` + new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', maxResults: '1000', timeZone: 'Asia/Jerusalem', timeMin: from + 'T00:00:00Z', timeMax: to + 'T00:00:00Z',
+      fields: 'nextPageToken,items(iCalUID,status,summary,start,end,transparency,eventType,attendees(self,responseStatus))', ...(page && { pageToken: page }) }))
+    if (!r.ok) { await r.body?.cancel(); console.error('google pull', r.status); if (!c.primary && [403, 404].includes(r.status)) return []
+      throw new Stop(r.status === 401 ? 'lost' : 'retry') }
+    const j = await r.json(); out.push(...(j.items ?? []))
     if (!(page = j.nextPageToken ?? '')) break
   }
-  return out.filter((x) => x.day >= from && x.day <= to)
+  return out
 }
 
 async function one(e: Env, j: Job, put: { id: string; hash: string }[], del: string[]): Promise<Busy[] | null> {
@@ -104,5 +126,5 @@ async function one(e: Env, j: Job, put: { id: string; hash: string }[], del: str
     put.push({ id: x.id, hash: x.hash })
   }
   for (const id of j.del) { await ask('DELETE', `${cal}/events/${id}`); del.push(id) }
-  return j.pull ? pull(e, a) : null
+  return j.pull ? pull(e, a, j.calendar) : null
 }

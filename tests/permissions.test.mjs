@@ -1167,25 +1167,27 @@ describe('ביקורת', () => {
 describe('Google Calendar', () => {
   test('חיבור, סנכרון של שינויים בלבד, מידע רגיש, תקלות וניתוק', async () => {
     const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created', key = (await db.query(`select value v from app.private where key = 'cron_key'`)).rows[0].v
-    const cals = new Map(); let log = [], down = 0, revoked = false, scope = SCOPE, n = 0, own = []
+    const cals = new Map(); let log = [], down = 0, revoked = false, scope = SCOPE, n = 0, own = [], lists = null, extra = {}
     const e = { rpc: (f, a) => rpc(db, {}, f, a, 'service_role'), client: 'cid', secret: 'sec', self: 'https://x.test/functions/v1/calendar', fetch: async (u, i = {}) => {
-      const x = new URL(u), p = x.pathname.split('/').slice(4), j = (s, b) => new Response(b === undefined ? null : JSON.stringify(b), { status: s }), b = typeof i.body === 'string' ? JSON.parse(i.body) : null
+      const x = new URL(u), p = x.pathname.split('/').slice(4).map(decodeURIComponent), j = (s, b) => new Response(b === undefined ? null : JSON.stringify(b), { status: s }), b = typeof i.body === 'string' ? JSON.parse(i.body) : null
       log.push(`${i.method} ${x.pathname}`)
       if (x.pathname === '/token') return revoked ? j(400, { error: 'invalid_grant' }) : j(200, { access_token: 'at', refresh_token: 'RT-SECRET', scope })
       if (x.pathname === '/revoke') return j(200, {})
       if (down) return j(down, {})
       if (!p[0]) { cals.set('c' + ++n, new Map()); return j(200, { id: 'c' + n }) }
-      if (p[0] === 'primary') { expect(i.method).toBe('GET'); expect(x.searchParams.get('timeZone')).toBe('Asia/Jerusalem'); return x.searchParams.get('pageToken') ? j(200, { items: own.slice(1) }) : j(200, { items: own.slice(0, 1), nextPageToken: 'p2' }) }
+      if (x.pathname.endsWith('/calendarList')) return lists ? j(200, { items: lists }) : j(403, {})
+      if (extra[p[0]]) return j(200, { items: extra[p[0]] }); if (p[0] === 'hol' || p[0].includes('#')) throw new Error('לא אמור להיקרא')
+      if (p[0] === 'primary' || p[0] === 'me@x.test') { expect(i.method).toBe('GET'); expect(x.searchParams.get('timeZone')).toBe('Asia/Jerusalem'); return x.searchParams.get('pageToken') ? j(200, { items: own.slice(1) }) : j(200, { items: own.slice(0, 1), nextPageToken: 'p2' }) }
       const c = cals.get(p[0]); if (!c) return j(404, {})
       if (!p[1]) { if (i.method === 'DELETE') { cals.delete(p[0]); return j(204) } return j(200, { id: p[0] }) }
       if (i.method === 'POST') { if (c.has(b.id)) return j(409, {}); expect(b.id).toMatch(/^[a-v0-9]{5,}$/); c.set(b.id, b); return j(200, b) }
       if (!c.has(p[2])) return j(i.method === 'DELETE' ? 410 : 404, {})
       if (i.method === 'DELETE') { c.delete(p[2]); return j(204) } c.set(p[2], b); return j(200, b) } }
     const meta = async (u) => (await pull(u)).meta.calendar, start = (u) => rpc(db, U[u].claims, 'calendar_start', {}), go = async (u, q = { code: 'k' }) => finish(e, new URLSearchParams({ state: await start(u), ...q })), names = (c) => [...cals.get(c).values()].map((x) => x.summary)
-    expect(await meta('soldier')).toEqual({ ready: false, state: 'none', reads: false }); expect(await code(start('soldier'))).toBe('INVALID')
+    expect(await meta('soldier')).toEqual({ ready: false, state: 'none', reads: false, account: null }); expect(await code(start('soldier'))).toBe('INVALID')
     await expect(work(e, 'bad')).rejects.toThrow(); await work({ ...e, secret: '' }, key); expect((await meta('soldier')).ready).toBe(false); await work(e, key); expect((await meta('soldier')).ready).toBe(true)
     for (const f of ['calendar_work', 'calendar_claim', 'calendar_link', 'calendar_done']) await expect(rpc(db, U.manager.claims, f, {})).rejects.toThrow()
-    const u = new URL(startUrl(e, 'st')); expect(u.searchParams.get('scope')).toBe(SCOPE + ' https://www.googleapis.com/auth/calendar.events.readonly'); expect(u.searchParams.get('access_type')).toBe('offline')
+    const u = new URL(startUrl(e, 'st')); expect(u.searchParams.get('scope')).toBe(SCOPE + ' https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly'); expect(u.searchParams.get('access_type')).toBe('offline')
     // משימה עם שעה, רגישה, ופגישה
     const t = randomUUID(), hid = randomUUID(), meet = randomUUID()
     await save('manager', t, 0, { kind: 'task', title: 'בדיקת יומן', body: 'פרטים פנימיים', assignees: [U.soldier.id], due_date: s.day(2), data: { due_time: '14:30' } })
@@ -1195,7 +1197,7 @@ describe('Google Calendar', () => {
     // ביטול, קישור משומש, הרשאה חסרה
     expect(await go('soldier', { error: 'access_denied' })).toBe('no'); const once = await start('soldier'); expect(await finish(e, new URLSearchParams({ state: 'nope', code: 'k' }))).toBe('bad')
     scope = 'openid'; expect(await finish(e, new URLSearchParams({ state: once, code: 'k' }))).toBe('no'); scope = SCOPE; expect(await finish(e, new URLSearchParams({ state: once, code: 'k' }))).toBe('bad'); expect(cals.size).toBe(0)
-    expect(await go('soldier')).toBe('ok'); expect(await meta('soldier')).toEqual({ ready: true, state: 'on', reads: false })
+    expect(await go('soldier')).toBe('ok'); expect(await meta('soldier')).toEqual({ ready: true, state: 'on', reads: false, account: null })
     const all = names('c1'); expect(all).toEqual(expect.arrayContaining(['משימה: בדיקת יומן', 'פגישה: פגישת יומן', 'מסדר יומן'])); expect(all.join()).not.toMatch('סודי'); expect(JSON.stringify([...cals.get('c1').values()])).not.toMatch('פרטים פנימיים')
     const by = (x) => [...cals.get('c1').values()].find((y) => y.summary.includes(x)); expect(by('בדיקת יומן').start).toEqual({ dateTime: s.day(2) + 'T14:30:00', timeZone: 'Asia/Jerusalem' })
     expect(by('פגישת יומן')).toMatchObject({ start: { date: s.day(3) }, end: { date: s.day(4) } }); expect(by('מסדר יומן')).toMatchObject({ recurrence: ['RRULE:FREQ=WEEKLY'], start: { dateTime: '2026-12-24T09:00:00' } })
@@ -1227,7 +1229,11 @@ describe('Google Calendar', () => {
     for (const w of ['lead', 'manager']) { const l = await see(w); expect(l.map((x) => [x.title, x.from])).toEqual([['תפוס', '16:00']]); expect(JSON.stringify(l)).not.toMatch('רופא') } expect(await see('soldier2')).toEqual([])
     log = []; await work(e, key); expect(log).toEqual([]); own = []; await db.query(`update app.calendar_links set pulled_at = now() - interval '10 minutes' where profile_id = $1`, [U.soldier.id]); await work(e, key); expect(await see('soldier')).toEqual([])
     own = [{ summary: 'רופא פרטי', start: at(s.day(1), '16:00'), end: at(s.day(1), '17:30') }]; await db.query(`update app.calendar_links set pulled_at = null where profile_id = $1`, [U.soldier.id]); await work(e, key); expect((await see('soldier')).length).toBe(1)
-    await rpc(db, U.soldier.claims, 'calendar_off', {}); expect(await see('soldier')).toEqual([]); await work(e, key); expect((await db.query('select count(*)::int n from app.google_events')).rows[0].n).toBe(0); expect((await meta('soldier')).reads).toBe(false)
+    // כל היומנים שמוצגים: בלי כפילויות, בלי חגים ומוסתרים, ויומן משותף לצפייה לא נחשב תפוס
+    own = [{ iCalUID: 'a', summary: 'ראשי', start: at(s.day(1), '08:00'), end: at(s.day(1), '09:00') }]; lists = [{ id: 'fam', accessRole: 'owner' }, { id: 'me@x.test', primary: true, accessRole: 'owner' }, { id: 'team', selected: true, accessRole: 'reader' }, { id: 'hol', accessRole: 'reader' }, { id: 'he.x#holiday@group.v', selected: true, accessRole: 'reader' }]
+    extra = { fam: [{ ...own[0] }, { iCalUID: 'b', summary: 'משפחה', start: at(s.day(1), '10:00'), end: at(s.day(1), '11:00') }], team: [{ iCalUID: 'c', summary: 'של מישהו אחר', start: at(s.day(1), '12:00'), end: at(s.day(1), '13:00') }] }
+    expect(await go('soldier')).toBe('ok'); expect((await meta('soldier')).account).toBe('me@x.test'); expect((await see('soldier')).map((x) => x.title)).toEqual(['ראשי', 'משפחה', 'של מישהו אחר']); expect((await see('lead')).map((x) => [x.title, x.from])).toEqual([['תפוס', '08:00'], ['תפוס', '10:00']]); expect(JSON.stringify(await pull('manager'))).not.toMatch('me@x.test')
+    await rpc(db, U.soldier.claims, 'calendar_off', {}); expect((await meta('soldier')).account).toBe(null); expect(await see('soldier')).toEqual([]); await work(e, key); expect((await db.query('select count(*)::int n from app.google_events')).rows[0].n).toBe(0); expect((await meta('soldier')).reads).toBe(false)
     await db.query(`delete from app.private where key = 'calendar_people'`)
     // חציית חצות, כמה ימים, ודחייה
     const b = { title: 'x', busy: true }; expect(split({ summary: 'x', start: at('2027-01-01', '22:00'), end: at('2027-01-03', '02:00') })).toEqual([{ ...b, day: '2027-01-01', from: '22:00', to: null }, { ...b, day: '2027-01-02', from: null, to: null }, { ...b, day: '2027-01-03', from: '00:00', to: '02:00' }])
