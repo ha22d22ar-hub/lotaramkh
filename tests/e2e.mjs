@@ -633,6 +633,10 @@ try {
     const a = await login('0500000004'); await go(a, 'plans'); await a.waitForTimeout(300); assert.equal(await a.getByText('נושא לדוגמה').count(), 0); await a.context().close()
   })
 
+  if (PART === 2) await step('סיכום דוחות שבועי למנהל', async () => {
+    await go(boss, 'report-week'); await boss.getByText('דוחות הוגשו').waitFor(); await shot(boss, 'report-week'); await boss.getByRole('button', { name: 'שבוע קודם' }).click(); assert.equal(await boss.getByRole('button', { name: 'שבוע הבא' }).isDisabled(), false)
+  })
+
   if (PART === 2) await step('סיווגים: מנהל ממלא, חייל לא רואה', async () => {
     await go(boss, 'clearances'); const c = boss.locator('details', { hasText: 'חייל א׳' }).first(); await c.locator('summary').click(); await c.getByRole('button', { name: 'מאושר' }).click(); await c.getByLabel('רמת סיווג').fill('רמה 1'); await shot(boss, 'clearances'); await c.getByRole('button', { name: 'שמור' }).click(); await boss.getByText('הסיווג נשמר').waitFor(); await boss.locator('summary', { hasText: 'רמה 1' }).waitFor()
     const a = await login('0500000004'); await go(a, 'clearances'); await a.waitForTimeout(300); assert.equal(await a.getByText('רמה 1').count(), 0); await a.context().close()
@@ -718,7 +722,7 @@ try {
     const wide = await login('0500000001', { viewport: { width: 1280, height: 800 } })
     await shot(wide, 'desktop')
     await boss.setViewportSize({ width: 340, height: 700 })
-    for (const p of [boss, wide]) for (const h of ['', 'add', 'account', 'list/inventory', 'list/inventory?team=all', 'list/textile', 'new/textile', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=infra', 'new/report?type=stock', 'tzelem', 'report-log', 'releases', 'plans', 'musters', 'week-plan', 'new/task', 'list/task', 'gantt', 'gantt?by=month&g=person', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
+    for (const p of [boss, wide]) for (const h of ['', 'add', 'account', 'list/inventory', 'list/inventory?team=all', 'list/textile', 'new/textile', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=infra', 'new/report?type=stock', 'tzelem', 'report-log', 'releases', 'plans', 'report-week', 'musters', 'week-plan', 'new/task', 'list/task', 'gantt', 'gantt?by=month&g=person', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
       await go(p, h); await p.waitForTimeout(120)
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'גלישה במסך ' + h)
     }

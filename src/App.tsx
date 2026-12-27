@@ -16,6 +16,7 @@ import { RoutineForm, RoutinesPrint, RoutinesScreen, RoutineView, RunView } from
 import { MustersScreen } from './screens/Musters'
 import { Cleaning, WeekPlan } from './screens/Cleaning'
 import { ReleasesScreen } from './screens/Releases'
+import { ReportWeekScreen } from './screens/ReportWeek'
 import { PlansScreen } from './screens/Plans'
 import { ClearancesScreen } from './screens/Clearances'
 import { ScheduleScreen } from './screens/Schedule'
@@ -120,6 +121,7 @@ export function App() {
       case 'messages': return b === 'new' ? ['הודעה חדשה', <MessageForm />] : ['הודעות', <Messages />]
       case 'signouts': return ['חתימה על ציוד', <SignoutsScreen />]
       case 'schedule': return ['לו״ז אישי', <ScheduleScreen key={location.hash} query={query} />]
+      case 'report-week': return s.meta!.me.role === 'manager' ? ['סיכום דוחות', <ReportWeekScreen key={location.hash} query={query} />] : missing
       case 'plans': return s.meta!.me.role === 'manager' ? ['תוכניות 2027', <PlansScreen />] : missing
       case 'clearances': return seesClearance(s.meta!) ? ['סטטוס סיווגים', <ClearancesScreen />] : missing
       case 'desk': { const t = desks(s.meta!).find((x) => x.id === query.get('t')); return t ? ['החתמות ' + t.name, <DeskScreen key={t.id} team={t} />] : missing }

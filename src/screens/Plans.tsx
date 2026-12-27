@@ -15,7 +15,7 @@ export function PlansScreen() {
   if (!rows) return err ? <Err>{err}</Err> : <p className="empty">טוען…</p>
   if (!rows.length) return <p className="empty">עוד לא הוכנסו תוכניות.</p>
   const list = rows.filter((r) => (!f || (f === 'late' ? late(r) : r.status === f)) && [r.title, r.lead, r.goal, r.step, r.note, r.topic].join(' ').includes(q.trim())), narrow = !!f || !!q.trim()
-  return <><p className="sub">לחץ על נושא כדי לראות את תתי-הנושאים, ועל תת-נושא כדי לעדכן אותו. רק מנהלים רואים את המסך.</p><Err>{err}</Err>
+  return <><p className="sub">לחץ על נושא כדי לראות את תתי-הנושאים, ועל תת-נושא כדי לעדכן אותו. המסך פתוח רק למי שהורשה.</p><Err>{err}</Err>
     <input type="search" aria-label="חיפוש בתוכניות" placeholder="חיפוש נושא, מוביל או הערה" value={q} onChange={(e) => setQ(e.target.value)} />
     <Chips label="סינון" options={[['', `הכול (${rows.length})`], ...Object.entries(PLAN).map(([k, [t]]): [string, string] => [k, t]), ['late', 'עבר היעד']]} value={f} onChange={setF} />
     {[...new Set(list.map((r) => r.topic))].map((t) => { const l = list.filter((r) => r.topic === t); return <details key={t + narrow} className="card pad" open={narrow}><summary><span>{t} <span className="tag">{l.length}</span></span></summary>

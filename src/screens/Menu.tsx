@@ -13,6 +13,7 @@ const ICONS: Record<string, string> = {
   control: 'M4 20a9 9 0 1 1 16 0M12 15l4-5M12 15h.010', 'list/meeting': 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4', musters: 'M5 5h14v16H5zM9 3h6v4H9zM9 14l2 2 4-4', gantt: 'M4 6h9M8 12h9M12 18h8', 'print/plan': 'M4 5h16v15H4zM4 10h16M10 10v10M15 10v10',
   'list/doc': 'M6 3h9l4 4v14H6zM9 11h7M9 15h7', 'list/textile': 'M8 3L3 7l3 4 2-1v11h8V10l2 1 3-4-5-4a4 4 0 0 1-8 0z', 'list/report': 'M5 3h14v18H5zM9 16v-3M12 16V8M15 16v-5', metrics: 'M4 20h16M7 16v-4M12 16V6M17 16V9',
   history: 'M4 12a8 8 0 1 0 3-6L4 8M4 3v5h5M12 8v4l3 2', export: 'M12 3v12M8 7l4-4 4 4M4 15v5h16v-5', users: 'M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 21v-2a5 5 0 0 1 5-5h4M18 14v6M15 17h6', safe: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
+  'report-week': 'M5 3h14v18H5zM9 8h6M9 12l2 2 4-4M9 17h6',
   plans: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM14 17l2 2 4-4',
   'week-plan': 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h3M13 14h3M8 17h3',
   releases: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4',
@@ -27,7 +28,7 @@ export function allLinks(m: Meta): Group[] {
     ['יום יום', [...on(inside, ['signouts', 'חתימה על ציוד', m.signouts?.mine]), ...desks(m).map((t): Link => ['desk?t=' + t.id, 'החתמות ' + t.name]), ...guestDesks(m).map((t): Link => ['guests?t=' + t.id, 'החתמות חוץ, ' + t.name]),
       ['messages', 'הודעות'], ...on(canMessage(m), ['messages/new', boss ? 'הודעה לחיילים' : 'שליחת הודעה']), ['list/file', 'מסמכים'], ['list/inventory', 'מלאי'], ['routines', 'פעולות יומיות'], ['people', 'אנשים']]],
     ['משימות ותכנון', [['schedule', 'לו״ז אישי'], ...on(canControl(m), ['control', 'שליטה']), ['list/meeting', KINDS.meeting.many], ...on(inside, ['musters', 'מסדרים'], ['week-plan', 'לו״ז שבועי']), ...on(boss, ['plans', 'תוכניות 2027'], ['releases', 'שחרור וימי הולדת']), ['gantt', 'גאנט'], ['print/plan', 'תוכנית שבועית']]],
-    ['דוחות', [...Object.entries(REPORTS).map(([k, t]): Link => [k === 'tzelem' ? k : 'new/report?type=' + k, t]), ['list/report', 'דוחות שהוגשו']]],
+    ['דוחות', [...Object.entries(REPORTS).map(([k, t]): Link => [k === 'tzelem' ? k : 'new/report?type=' + k, t]), ...on(boss, ['report-week', 'סיכום דוחות']), ['list/report', 'דוחות שהוגשו']]],
     ['תיעוד ונתונים', [['list/doc', KINDS.doc.many], ['list/textile', KINDS.textile.many], ['metrics', 'מדדים'], ['history', 'היסטוריה'], ['export', 'ייצוא נתונים']]],
     ['ניהול וחשבון', [...on(!!m.me.owner, ['edit', 'עריכת האפליקציה']), ...on(has(m, 'users'), ['users', 'משתמשים']), ...on(seesClearance(m), ['clearances', 'סטטוס סיווגים']), ...on(boss, ['safe', 'כספת סיסמאות']), ...on(has(m, 'settings'), ['settings', 'הגדרות']), ...on(has(m, 'audit'), ['audit', 'יומן ביקורת']), ...on(boss, ['library/log', 'יומן ייצוא']), ['account', 'החשבון שלי']]],
   ]

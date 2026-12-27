@@ -1042,13 +1042,28 @@ test('יומן שבוטל: לא מוצע לאף אחד גם כשהסודות מ�
   await db.query(`delete from app.private where key = 'calendar_stopped'`); await db.query(`update app.private set value = $1 where key = 'calendar_ready'`, [was ?? 'false'])
 })
 
+test('סיכום דוחות: יום חמישי ב-20:00, פעם אחת, רק למנהל המחלקה', async () => {
+  const got = async (d) => (await db.query(`select profile_id p, body b, url u from app.notices where key = 'repweek:' || $1`, [d])).rows, tick = (t) => db.query('select app.tick($1::timestamp)', [t])
+  await db.exec('begin')
+  try {
+    await db.query(`insert into app.records (id, kind, title, status, on_date, data, created_by, updated_by) values (gen_random_uuid(), 'report', 'צל״ם', 'submitted', '2027-04-05', '{"report_type":"tzelem"}', $1, $1), (gen_random_uuid(), 'report', 'ישן', 'submitted', '2027-04-03', '{"report_type":"infra"}', $1, $1)`, [U.soldier.id])
+    await tick('2027-04-07 20:00'); await tick('2027-04-08 19:55'); expect([...await got('2027-04-07'), ...await got('2027-04-08')]).toEqual([])
+    await tick('2027-04-08 20:00'); await tick('2027-04-08 20:05'); const boss = (await db.query('select app.manager() m')).rows[0].m
+    expect(await got('2027-04-08')).toEqual([{ p: boss, b: 'הוגשו השבוע 1 דוחות. ספירת צל״ם: 1. לא הוגשו: סיור בתשתיות אימון, ספירת מלאי בינוי מבצעי, ניהול אבטחה', u: 'report-week?d=2027-04-08' }])
+  } finally { await db.exec('rollback') }
+})
+
 test('תוכניות: רק מנהלים רואים ומעדכנים', async () => {
   const id = randomUUID(), list = (u) => rpc(db, U[u].claims, 'list_plans', { p_year: 2027 }), put = (u, x = {}, base = 1) => rpc(db, U[u].claims, 'save_plan', { p_id: id, p_base: base, p_row: { status: 'red', lead: 'מוביל', step: '', due: '2027-05-01', days_done: '3', note: 'חסם לבדיקה', ...x } })
   await db.query(`insert into app.plans (id, year, topic, pos, title) values ($1, 2027, 'נושא', 900, 'תת-נושא לבדיקה')`, [id])
   for (const u of ['lead', 'soldier', 'deputy', 'reservist']) { expect(await code(list(u))).toBe('DENIED'); expect(await code(put(u))).toBe('DENIED') }
   for (const x of [{ status: 'x' }, { due: '2027-02-31' }, { days_done: '-1' }]) expect(await code(put('manager', x))).toBe('INVALID')
   await put('manager'); expect(await code(put('manager'))).toBe('CONFLICT'); expect((await list('manager')).find((x) => x.id === id)).toMatchObject({ topic: 'נושא', status: 'red', due: '2027-05-01', days_done: 3, version: 2 })
-  expect(JSON.stringify(await audit('manager', { p_entity: 'plans' }))).toMatch('חסם לבדיקה'); await expect(db.query('delete from app.plans')).rejects.toThrow()
+  expect(JSON.stringify(await audit('manager', { p_entity: 'plans' }))).toMatch('חסם לבדיקה')
+  // כשיש רשימה, גם מנהל שלא נמצא בה לא רואה, ומי שאינו מנהל לא נכנס דרכה
+  await db.query(`insert into app.private values ('plans_people', $1)`, [JSON.stringify([U.soldier.id])]); for (const u of ['manager', 'soldier']) { expect(await code(list(u))).toBe('DENIED'); expect(await code(put(u, {}, 2))).toBe('DENIED') }
+  await db.query(`update app.private set value = $1 where key = 'plans_people'`, [JSON.stringify([U.manager.id])]); expect(await code(list('manager'))).toBe('OK'); await db.query(`delete from app.private where key = 'plans_people'`)
+  await expect(db.query('delete from app.plans')).rejects.toThrow()
 })
 
 test('החתמת חיילים שלא מהמחלקה: פרטים חובה, גישה, התראות והחזרה', async () => {
