@@ -24,7 +24,7 @@ export interface Team { id: string; name: string; active: boolean; version: numb
 
 /** rec: הפריט שבו הקובץ נשמר, כשהוא הועתק ממשימה חוזרת */
 export interface Photo { id: string; type: 'doc' | 'product'; rec?: string }
-export interface FileRef { id: string; name: string; size: number; rec?: string }
+export interface FileRef { id: string; name: string; size: number; rec?: string; /** אורך הקלטה קולית בשניות */ voice?: number; type?: string }
 export interface CheckItem { id: string; text: string; who?: string; done?: boolean; by?: string; at?: string; ok?: boolean; note?: string; photos?: Photo[] }
 /** מי נכלל: כולם (חוץ ממילואימניקים), צוותים, או אנשים בשמם */
 export interface Aud { all: boolean; teams: string[]; people: string[] }
@@ -113,9 +113,9 @@ export interface SettingsMap {
 }
 export interface CleanDay { kind: 'small' | 'big'; who: 'girls' | 'boys' | 'all'; place: string; remind: string; due: string }
 export type Settings = { [K in keyof SettingsMap]: { value: SettingsMap[K]; version: number } }
-export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; popups?: PopupMsg[]; /** מנהל המחלקה */ head?: string | null; cleaning?: { day: string; mark: boolean; done: { items: { t: string; ok: boolean }[]; note: string; by: string; at: string } | null } | null; calendar?: { ready: boolean; state: 'none' | 'skip' | 'on' | 'lost' | 'drop' | 'off'; reads?: boolean; account?: string | null }; signouts?: { mine: number; confirm: number; desk?: number }; requests?: { drive: boolean; wait: number }; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
+export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; popups?: PopupMsg[]; /** מנהל המחלקה */ head?: string | null; cleaning?: { day: string; mark: boolean; done: { items: { t: string; ok: boolean }[]; note: string; by: string; at: string } | null } | null; signouts?: { mine: number; confirm: number; desk?: number }; requests?: { drive: boolean; wait: number }; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
 /** הודעת מנהל שמחכה לאישור */
-export interface PopupMsg { id: string; body: string; at: string; from: string; cmd?: boolean; sound?: Sound | null }
+export interface PopupMsg { voice?: FileRef | null; id: string; body: string; at: string; from: string; cmd?: boolean; sound?: Sound | null }
 
 /** שינוי מקומי שטרם אושר על ידי השרת */
 export interface Pending {

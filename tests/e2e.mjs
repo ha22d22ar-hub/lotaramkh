@@ -33,7 +33,7 @@ const web = createServer((q, r) => {
 const URL_ = `http://localhost:${FRONT}/`
 for (const u of [URL_, `http://localhost:${BACK}/x`]) for (let i = 0; ; i++) { try { await fetch(u); break } catch { if (i > 60) throw new Error('לא עלה: ' + u); await new Promise((r) => setTimeout(r, 250)) } }
 
-const browser = await pw.chromium.launch()
+const browser = await pw.chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
 const errors = []
 async function login(phone, opts = {}, ask) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', ...opts })
@@ -590,15 +590,14 @@ try {
     await go(p, 'account'); await shot(p, 'more-soldier'); await shot(p, 'more-account'); await p.getByRole('button', { name: 'מלך', exact: true }).click(); await synced(p); await go(p, ''); await p.getByText('מה קורה יא מלך?').waitFor(); await p.context().close()
   })
 
-  if (PART === 6) await step('חיבור Google Calendar: דילוג, חיבור וניתוק', async () => {
-    const api = (q = '') => fetch(`http://localhost:${BACK}/dev/calendar${q}`).then((r) => r.json()); await api('?site=' + FRONT)
-    const p = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem' }).then((c) => c.newPage()); p.setDefaultTimeout(8000); p.on('dialog', (d) => d.accept()); p.on('pageerror', (e) => errors.push(e.message))
-    await p.goto(URL_); await p.getByLabel('שם פרטי').fill('0500000005'); await p.getByRole('button', { name: 'שלח לי קוד' }).click(); await p.getByLabel(/הקוד שנשלח/).fill('123456'); await p.getByRole('button', { name: 'כניסה' }).click()
-    await p.getByRole('button', { name: 'המשך בלי עדכונים הפעם' }).click(); await p.getByRole('heading', { name: 'חיבור ליומן שלך' }).waitFor(); await shot(p, 'cal-gate'); await p.getByRole('button', { name: 'לא עכשיו' }).click(); await p.getByText('שלום').waitFor()
-    await go(p, 'account'); await shot(p, 'cal-card'); await p.getByRole('button', { name: 'חבר יומן' }).click(); await p.getByRole('heading', { name: 'היומן מחובר' }).waitFor(); await shot(p, 'cal-ok')
-    const [mine] = await api(); assert.ok(mine.length > 0 && mine.every((x) => x.summary && !x.description))
-    await p.getByRole('link', { name: 'חזרה לאפליקציה' }).click(); await p.getByText('שלום').waitFor(); await go(p, 'sync'); await p.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(p); await go(p, 'schedule'); await p.getByRole('button', { name: /16:00-17:00.*רופא שיניים/ }).waitFor(); await shot(p, 'cal-in'); await p.getByRole('button', { name: 'אירוע חדש' }).click(); await p.getByLabel('מה האירוע?').fill('נוסף באפליקציה'); await p.getByRole('button', { name: 'שמור' }).click(); await p.getByText('הלו״ז עודכן').waitFor(); for (let i = 0; i < 20 && !(await api())[0].some((x) => x.summary === 'נוסף באפליקציה'); i++) await p.waitForTimeout(200); assert.ok((await api())[0].some((x) => x.summary === 'נוסף באפליקציה')); await go(p, 'account'); await shot(p, 'cal-on')
-    await p.getByRole('button', { name: 'נתק את היומן' }).click(); await p.getByRole('button', { name: 'חבר יומן' }).waitFor(); assert.deepEqual(await api(), []); await p.context().close()
+  if (PART === 6) await step('הקלטה קולית: הודעה, משימה ודיווח תקלה', async () => {
+    const say = async (p) => { await p.getByRole('button', { name: 'הקלט במקום לכתוב' }).click(); await p.getByRole('button', { name: /^סיים הקלטה/ }).waitFor(); await p.waitForTimeout(1200); await p.getByRole('button', { name: /^סיים הקלטה/ }).click(); await p.getByRole('button', { name: 'מחק הקלטה' }).waitFor() }
+    const hear = async (p, root = p) => { const b = root.getByRole('button', { name: /^השמע הקלטה/ }).first(); await b.click(); await p.waitForFunction(() => [...document.querySelectorAll('audio')].some((a) => a.currentTime > 0 || a.ended)) }
+    await go(boss, 'messages/new'); await say(boss); await hear(boss); await shot(boss, 'voice-new'); await boss.getByText('לבחור אנשים בשם').click(); await boss.getByRole('button', { name: 'חייל ב׳' }).click(); await boss.getByRole('button', { name: 'שלח לאדם אחד' }).click(); await boss.getByText(/אישרו 0 מתוך 1/).first().waitFor(); await hear(boss)
+    const b = await login('0500000005'), pop = b.getByRole('alertdialog'); await pop.getByText('הודעה קולית').waitFor(); await hear(b, pop); await shot(b, 'voice-popup'); await pop.getByRole('button', { name: 'קראתי ואישרתי' }).click(); await pop.waitFor({ state: 'detached' })
+    await go(b, 'fault'); await say(b); await shot(b, 'voice-fault'); await b.getByRole('button', { name: 'שלח למפקדים' }).click(); await b.getByRole('button', { name: 'יש תקלה או חסר' }).waitFor(); await synced(b); await b.context().close()
+    await go(boss, 'inbox'); await boss.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await boss.getByText('תקלה או חסר: חייל ב׳').first().click(); await boss.getByText('הדיווח בהקלטה', { exact: true }).waitFor(); await hear(boss)
+    await go(boss, 'new/task'); await boss.getByLabel('מה המשימה?').fill('משימה בקול'); await say(boss); await boss.getByRole('button', { name: /^חייל ב׳/ }).first().click(); await boss.getByRole('button', { name: 'שלח משימה' }).click(); await boss.getByRole('heading', { name: 'משימה בקול' }).waitFor(); await boss.getByText('ההנחיות בהקלטה').waitFor(); await hear(boss); await synced(boss)
   })
 
   if (PART === 2) await step('כל המסכים נפתחים ממסך הבית', async () => {

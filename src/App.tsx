@@ -5,7 +5,6 @@ import { noticeTo, signOut, start, useStore } from './lib/store'
 import type { Kind } from './lib/types'
 import { back, go, useRoute } from './nav'
 import { CodeGate } from './CodeGate'
-import { CalendarGate } from './Calendar'
 import { PushGate, pushAsked } from './Push'
 import { faceAsked, FaceGate, FaceLock } from './Face'
 import { faceLocked, watchIdle } from './lib/face'
@@ -90,7 +89,6 @@ export function App() {
   if (parts[0] !== 'print' && s.meta.me.need_dates && navigator.onLine) return <DatesGate need={s.meta.me.need_dates} />
   if (parts[0] !== 'print' && !faceAsked(s.uid!)) return <FaceGate uid={s.uid!} done={() => asked((n) => n + 1)} />
   if (parts[0] !== 'print' && !pushAsked(s.uid!)) return <PushGate uid={s.uid!} done={() => asked((n) => n + 1)} />
-  if (parts[0] !== 'print' && s.meta.calendar?.ready && s.meta.calendar.state === 'none' && navigator.onLine) return <CalendarGate />
 
   const [a, b, c] = parts, soldier = s.meta.me.role === 'soldier', nav = soldier ? SOLDIER_NAV : NAV
   const rec = b ? s.records.get(b) : undefined

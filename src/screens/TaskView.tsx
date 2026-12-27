@@ -1,3 +1,4 @@
+import { VoicePlay, voices } from '../Voice'
 import { useEffect, useState } from 'react'
 import { fmtDate, fmtTime, today } from '../lib/dates'
 import { access, awaitingAccess, canApprove, canDelete, has, isLate, isOpen, KINDS, PRIORITIES, REPEATS, toApprove, unacked } from '../lib/model'
@@ -38,7 +39,8 @@ export function TaskView({ r, ack }: { r: Rec; ack: boolean }) {
         {r.approved_by && <><dt>אושר על ידי</dt><dd>{name(r.approved_by)}, {fmtTime(r.approved_at)}</dd></>}
       </dl>
       {!!d.photos?.length && <Photos r={r} />}
-      {!!d.files?.length && <div><h2>קבצים</h2>{d.files.map((f) => <button key={f.id} className="link" style={{ display: 'block' }} onClick={() => openFile(r.id, f).catch(() => toast('הקובץ לא זמין כרגע. נסה שוב כשיש חיבור.'))}>{f.name}</button>)}</div>}
+      {voices(d.files).map((f) => <VoicePlay key={f.id} rec={r.id} f={f} />)}
+      {!!d.files?.some((f) => !f.voice) && <div><h2>קבצים</h2>{d.files.filter((f) => !f.voice).map((f) => <button key={f.id} className="link" style={{ display: 'block' }} onClick={() => openFile(r.id, f).catch(() => toast('הקובץ לא זמין כרגע. נסה שוב כשיש חיבור.'))}>{f.name}</button>)}</div>}
       {!!d.links?.length && <div><h2>קשור ל</h2>{d.links.map((id) => { const x = records.get(id); return x ? <button key={id} className="link" style={{ display: 'block' }} onClick={() => go('r/' + id)}>{KINDS[x.kind].one}: {x.title}</button> : <p key={id} className="sub">פריט מקושר שלא פתוח לך</p> })}</div>}
       {list.length > 0 && <fieldset className="f"><legend>סעיפים ({list.filter((c) => c.done).length} מתוך {list.length})</legend>{list.map((c) => <label key={c.id} className="check item"><input type="checkbox" disabled={!act} checked={!!c.done} onChange={(e) => put({ checks: { [c.id]: e.target.checked } }, e.target.checked ? 'הסעיף סומן' : 'הסימון הוסר')} />
         <span>{c.text}{(c.who || c.done) && <small className="sub"> {c.done ? `✓ ${name(c.by)}, ${fmtTime(c.at)}` : name(c.who)}</small>}</span></label>)}</fieldset>}

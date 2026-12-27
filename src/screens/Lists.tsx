@@ -3,7 +3,6 @@ import { soldierReports, teamNames, canCreate, has, isLate, isOpen, KIND_LIST, K
 import { signOut, useStore } from '../lib/store'
 import { GreetPick } from '../Greet'
 import { PushCard } from '../Push'
-import { CalendarCard } from '../Calendar'
 import { FaceCard } from '../Face'
 import { fmtDate, today } from '../lib/dates'
 import { canControl } from './Control'
@@ -59,5 +58,5 @@ export function Account() {
   }
   return <><div className="card pad"><h2>{m.me.full_name}</h2><p className="sub">{roleName(m.me)}</p></div>
     {m.me.role === 'soldier' && <Section title="מה שעשיתי"><div className="btns"><button className="btn" onClick={() => go('list/report')}>הדוחות שלי</button><button className="btn" onClick={() => go('list/doc')}>התיעודים שלי</button>{teamNames(m, m.me).includes('טקסטיל') && <button className="btn" onClick={() => go('list/textile')}>עבודות טקסטיל</button>}</div></Section>}
-    <FaceCard /><PushCard /><CalendarCard /><GreetPick /><button className="btn" onClick={() => go('sync')}>מצב סנכרון</button><button className="btn danger" onClick={out}>התנתקות</button></>
+    <FaceCard /><PushCard /><GreetPick /><button className="btn" onClick={() => go('sync')}>מצב סנכרון</button><button className="btn danger" onClick={out}>התנתקות</button></>
 }

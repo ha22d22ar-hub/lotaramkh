@@ -7,7 +7,6 @@ import { addPhoto, createDb, dropFile, rpc, seed, seePhoto, claimsFor } from './
 
 import pptx from 'pptxgenjs'
 import { sendWeek, tick } from '../supabase/functions/jobs/core.ts'
-import { finish, startUrl, work } from '../supabase/functions/calendar/core.ts'
 import { check, start as challenge } from '../supabase/functions/passkey/core.ts'
 import { share, ShareError } from '../supabase/functions/share/core.ts'
 
@@ -22,22 +21,6 @@ const jobs = {
   rpc: (fn, args) => rpc(db, {}, fn, args, 'service_role'), photo: async (p) => files.get(p) ?? jpeg,
   mail: async (m) => { mails.push(m); console.log('מייל אל', m.to, m.subject) }, push: async (sub, payload) => { pushes.push(JSON.parse(payload)); return true },
   newKeys: () => ({ publicKey: 'dev', privateKey: 'dev' }), Pptx: pptx.default ?? pptx,
-}
-// יומן: Google מדומה בזיכרון, כבוי עד שהבדיקה מפעילה אותו
-const calendars = new Map(), cal = {
-  rpc: jobs.rpc, client: '', secret: 'dev', self: '',
-  fetch: async (u, init = {}) => {
-    const x = new URL(u), json = (s, b) => new Response(b === undefined ? null : JSON.stringify(b), { status: s }), [, , , , id, , ev] = x.pathname.split('/').map(decodeURIComponent), body = typeof init.body === 'string' ? JSON.parse(init.body) : {}
-    if (x.pathname === '/token') return json(200, { access_token: 'a', refresh_token: 'r', scope: 'https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly' })
-    if (x.pathname === '/revoke') return json(200, {})
-    if (!id) { const n = randomUUID(); calendars.set(n, new Map()); return json(200, { id: n }) }
-    if (x.pathname.endsWith('/calendarList')) return json(200, { items: [{ id: 'me@example.com', primary: true, accessRole: 'owner' }] })
-    if (id === 'me@example.com') { const d = new Date().toLocaleDateString('sv', { timeZone: 'Asia/Jerusalem' }); return json(200, { items: [{ status: 'confirmed', summary: 'רופא שיניים', start: { dateTime: d + 'T16:00:00+02:00' }, end: { dateTime: d + 'T17:00:00+02:00' } }] }) }
-    const c = calendars.get(id); if (!c) return json(404, {})
-    if (init.method === 'DELETE') { ev ? c.delete(ev) : calendars.delete(id); return json(204) }
-    if (init.method !== 'GET') c.set(ev ?? body.id, body)
-    return json(200, { id })
-  },
 }
 const jpeg = readFileSync(new URL('./sample.jpg', import.meta.url))
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
@@ -107,19 +90,6 @@ createServer(async (req, res) => {
       if (key) return send(200, await tick(jobs, key))
       await sendWeek(jobs, body.id, await rpc(db, claims, 'can_send_week', { p_id: body.id }))
       return send(200, { ok: true })
-    }
-    if (path === '/functions/v1/calendar') {
-      cal.self = `http://${req.headers.host}${path}`
-      if (req.method === 'GET') { let n = ''; const r = await finish(cal, url.searchParams, (x) => { n = x }); res.writeHead(302, { location: `http://localhost:${cal.site}/calendar.html#${r}${r === 'ok' ? '=' + encodeURIComponent(n) : ''}` }); return res.end() }
-      if (req.headers['x-cron-key']) return send(200, await work(cal, req.headers['x-cron-key']))
-      if (body?.sync) { const who = await rpc(db, claims, 'calendar_now', { p_who: body.who ?? null }); if (who) await work(cal, null, who); return send(200, { done: !!who }) }
-      return send(200, { url: `http://${req.headers.host}/dev/google?` + new URL(startUrl(cal, await rpc(db, claims, 'calendar_start'))).searchParams })
-    }
-    if (path === '/dev/google') { res.writeHead(302, { location: `${url.searchParams.get('redirect_uri')}?${new URLSearchParams({ state: url.searchParams.get('state'), code: 'x' })}` }); return res.end() }
-    if (path === '/dev/calendar') {
-      if (url.searchParams.has('site')) { cal.site = url.searchParams.get('site'); cal.client = 'dev' }
-      await work(cal, (await db.query(`select value from app.private where key = 'cron_key'`)).rows[0].value)
-      return send(200, [...calendars.values()].map((c) => [...c.values()]))
     }
     if (path === '/dev/owner') { await db.query(`select app.make_owner(id) from app.profiles where full_name = 'מנהל לדוגמה'`); return send(200, {}) }
     if (path === '/dev/outbox') return send(200, { mails, pushes })

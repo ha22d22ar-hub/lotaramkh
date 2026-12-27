@@ -1,3 +1,4 @@
+import { VoicePlay, voices } from '../Voice'
 import { useState } from 'react'
 import { ApiError, call, message } from '../lib/api'
 import { fmtDate, fmtTime, today } from '../lib/dates'
@@ -38,7 +39,7 @@ export function RecordView({ r }: { r: Rec }) {
     {r.status === 'returned' && d.review_note && <div className="note bad"><b>הוחזר לתיקון:</b> {d.review_note}</div>}
     <div className="card pad">
       <div><h1>{r.title}</h1><p style={{ marginTop: 8 }} className="chips"><Status r={r} />{r.sensitive && <span className="tag bad">מידע רגיש</span>}</p></div>
-      {r.body && <p className="pre">{r.body}</p>}
+      {r.body && <p className="pre">{r.body}</p>}{voices(r.data.files).map((f) => <VoicePlay key={f.id} rec={r.id} f={f} />)}
       <CountTable list={d.counts} />
       {Object.entries(d.sections ?? {}).filter(([, t]) => t.trim()).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b)).map(([k, t]) => <div key={k}><h2>{k}</h2><p className="pre">{t}</p></div>)}
       {d.url && (safeUrl ? <a href={safeUrl} target="_blank" rel="noreferrer noopener" className="ltr">{safeUrl}</a> : <span className="ltr">{d.url}</span>)}
