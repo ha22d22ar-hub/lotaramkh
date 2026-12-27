@@ -86,6 +86,9 @@ export async function seed(db) {
   await add('soldier', 'חייל א׳', 'soldier', T.textile, '+972500000004')
   await add('soldier2', 'חייל ב׳', 'soldier', T.workshop, '+972500000005')
   await add('reservist', 'מילואימניק לדוגמה', 'reservist', T.textile, '+972500000006', { until: day(14) })
+  // באתר החי היומן כבוי. כאן הוא דלוק, כדי שהבדיקות ימשיכו לכסות אותו
+  await db.query(`delete from app.private where key = 'calendar_stopped'`)
+  await db.query(`insert into app.plans (year, topic, pos, title, status, due) values (2027,'נושא לדוגמה',1,'תת-נושא ראשון','green','2027-06-30'),(2027,'נושא לדוגמה',2,'תת-נושא שני','none',null)`)
   await db.query(`insert into app.profiles (full_name, role, team_id, name_login) values ('דוגמה', 'soldier', $1, true)`, [T.workshop])
   for (const u of Object.values(users)) await rpc(db, u.claims, 'start_session', { p_device: 'נתוני דוגמה' })
   await db.query(`update app.profiles set email = 'manager@example.com' where id = $1`, [users.manager.id])

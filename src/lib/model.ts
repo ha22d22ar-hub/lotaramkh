@@ -35,7 +35,7 @@ export const FIELDS: Record<string, string> = {
   'data.days': 'ימים', 'data.start': 'שעת ביצוע', 'data.rota': 'אחראי', 'data.roster': 'החלפות', 'data.fix_to': 'מטפל בתקלות', 'data.routine': 'פעולה חוזרת', 'data.missed': 'לא בוצע', 'data.faults': 'תקלות', 'data.done_by': 'ביצע', 'data.fault': 'תקלה', 'data.from': 'דווח מתוך', 'data.log': 'תיעוד', 'data.acks': 'אישרו קבלה',
   job: 'תפקיד בפועל', name_login: 'כניסה עם שם פרטי', extra_teams: 'צוותים נוספים', greet: 'ברכה במסך הבית', signed: 'ציוד', req_kind: 'סוג הבקשה', req_state: 'מצב הבקשה', req_day: 'תאריך', release_day: 'תאריך שחרור', birthday: 'תאריך לידה', clean_missed: 'לא נעשה', req_at: 'שעה', req_place: 'לאן', sign_state: 'מצב הציוד', dow: 'יום בשבוע', remind: 'שעת התזכורת', takers: 'מי מסמן נוכחות', report_to: 'למי נשלחת התוצאה', absent: 'לא הגיעו', total: 'סך הכול', avail: 'זמינות', avail_until: 'עד תאריך', avail_note: 'הערת זמינות',
   'data.photos': 'תמונות', 'data.materials': 'חומרים', 'data.notes': 'הערות', 'data.exception': 'סגירה חריגה',
-  ev_title: 'אירוע', ev_day: 'תאריך', ev_time: 'שעה', ev_place: 'מקום', clear_state: 'סטטוס סיווג', clear_level: 'רמת סיווג', clear_until: 'בתוקף עד',
+  ev_title: 'אירוע', ev_day: 'תאריך', ev_time: 'שעה', ev_place: 'מקום', plan_status: 'סטטוס', plan_lead: 'מוביל', plan_step: 'אבן הדרך הבאה', plan_due: 'תאריך יעד', plan_days: 'ימים בפועל', clear_state: 'סטטוס סיווג', clear_level: 'רמת סיווג', clear_until: 'בתוקף עד',
   full_name: 'שם מלא', role: 'תפקיד', phone: 'טלפון', email: 'מייל', active: 'פעיל', access_until: 'סיום גישה', perms: 'הרשאות',
   owner: 'בעלים', head: 'מנהל המחלקה הראשי', sessions_revoked_at: 'ניתוק מכשירים', auth_user_id: 'חשבון כניסה', name: 'שם', value: 'ערך', key: 'הגדרה', device: 'מכשיר',
 }
@@ -68,6 +68,7 @@ export const REQ_STATES = { asked: ['ממתין לתשובה', 'warn'], approved
 export const inTeam = (p: Person, t: string | null) => !!t && (p.team_id === t || !!p.extra_teams?.includes(t))
 export const GREETS = { king: { pick: 'מלך', say: 'מה קורה יא מלך?' }, princess: { pick: 'מלכה', say: 'מה קורה מלכה?' }, name: { pick: 'רק בשם', say: 'מה קורה?' } }
 export const CLEAR = { none: ['אין סיווג', ''], process: ['בתהליך', 'warn'], ok: ['מאושר', 'ok'], denied: ['לא אושר', 'bad'] } as const
+export const PLAN = { none: ['טרם התחיל', ''], green: ['ירוק', 'ok'], yellow: ['צהוב', 'warn'], red: ['אדום', 'bad'], done: ['הושלם', 'ok'] } as const
 export const seesClearance = (m: Meta) => m.me.role === 'manager' || (m.me.role !== 'reservist' && !!m.settings.clearance_people?.value.includes(m.me.id))
 /** למי חייל יכול לכתוב: מפקדי הצוות שלו ומנהלי המחלקה */
 export const soldierTo = (m: Meta) => m.me.role !== 'soldier' ? [] : m.people.filter((p) => p.active && ((p.role === 'team_lead' && inTeam(p, m.me.team_id)) || (p.role === 'manager' && !p.owner)))

@@ -1035,6 +1035,22 @@ test('סיווגים: רק מנהלים ומי שמנהל בחר', async () => {
   expect(JSON.stringify(await audit('manager', { p_entity: 'clearances' }))).toMatch('רמה לבדיקה'); await setting('manager', 'clearance_people', []); expect(await code(list('lead'))).toBe('DENIED')
 })
 
+test('יומן שבוטל: לא מוצע לאף אחד גם כשהסודות מוגדרים', async () => {
+  const ready = async () => (await db.query('select app.calendar_ready() r')).rows[0].r, was = (await db.query(`select value from app.private where key = 'calendar_ready'`)).rows[0]?.value
+  await db.query(`insert into app.private values ('calendar_ready','true') on conflict (key) do update set value = 'true'`); expect(await ready()).toBe(true)
+  await db.query(`insert into app.private values ('calendar_stopped','true')`); expect(await ready()).toBe(false); expect(await code(rpc(db, U.manager.claims, 'calendar_start', {}))).not.toBe('OK')
+  await db.query(`delete from app.private where key = 'calendar_stopped'`); await db.query(`update app.private set value = $1 where key = 'calendar_ready'`, [was ?? 'false'])
+})
+
+test('תוכניות: רק מנהלים רואים ומעדכנים', async () => {
+  const id = randomUUID(), list = (u) => rpc(db, U[u].claims, 'list_plans', { p_year: 2027 }), put = (u, x = {}, base = 1) => rpc(db, U[u].claims, 'save_plan', { p_id: id, p_base: base, p_row: { status: 'red', lead: 'מוביל', step: '', due: '2027-05-01', days_done: '3', note: 'חסם לבדיקה', ...x } })
+  await db.query(`insert into app.plans (id, year, topic, pos, title) values ($1, 2027, 'נושא', 900, 'תת-נושא לבדיקה')`, [id])
+  for (const u of ['lead', 'soldier', 'deputy', 'reservist']) { expect(await code(list(u))).toBe('DENIED'); expect(await code(put(u))).toBe('DENIED') }
+  for (const x of [{ status: 'x' }, { due: '2027-02-31' }, { days_done: '-1' }]) expect(await code(put('manager', x))).toBe('INVALID')
+  await put('manager'); expect(await code(put('manager'))).toBe('CONFLICT'); expect((await list('manager')).find((x) => x.id === id)).toMatchObject({ topic: 'נושא', status: 'red', due: '2027-05-01', days_done: 3, version: 2 })
+  expect(JSON.stringify(await audit('manager', { p_entity: 'plans' }))).toMatch('חסם לבדיקה'); await expect(db.query('delete from app.plans')).rejects.toThrow()
+})
+
 test('החתמת חיילים שלא מהמחלקה: פרטים חובה, גישה, התראות והחזרה', async () => {
   const team = (await db.query('select team_id t from app.profiles where id = $1', [U.lead.id])).rows[0].t, ink = 'M10 10L50 60L90 20L140 80', G = { num: '8080246', first: 'אורח', last: 'לבדיקה', phone: '052-8080246' }
   const sign = (u, x = {}) => rpc(db, U[u].claims, 'guest_sign', { p_id: randomUUID(), p_team: team, p_guest: G, p_items: [{ title: 'פטיש חוץ', qty: 2 }, { title: 'מסור חוץ', qty: 1 }], p_note: '', p_signature: ink, ...x }), list = (u) => rpc(db, U[u].claims, 'list_guests', { p_team: team }), back = (u, id, items) => rpc(db, U[u].claims, 'guest_return', { p_signout: id, p_items: items })

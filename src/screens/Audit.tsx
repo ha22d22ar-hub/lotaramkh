@@ -2,7 +2,7 @@ import { SOUNDS } from '../lib/sound'
 import { useEffect, useState } from 'react'
 import { call, message } from '../lib/api'
 import { fmtDate, fmtTime } from '../lib/dates'
-import { countText, FIELDS, GREETS, AVAIL, CLEAR, KINDS, PERMS, place, PRIORITIES, REPEATS, REPORT_TYPES, ROLES, REQ_KINDS, REQ_STATES } from '../lib/model'
+import { countText, FIELDS, GREETS, AVAIL, CLEAR, PLAN, KINDS, PERMS, place, PRIORITIES, REPEATS, REPORT_TYPES, ROLES, REQ_KINDS, REQ_STATES } from '../lib/model'
 import { sync } from '../lib/store'
 import { entries, LEVELS, pathName, whoName } from '../lib/library'
 import { DAYS, ROTA } from '../lib/routines.ts'
@@ -11,7 +11,7 @@ import type { Acl, AuditRow, FileVersion, CheckItem, FileRef, ItemState, Count, 
 import { Err, F, Pick, toast, useMeta } from '../ui'
 
 const ACTIONS: Record<string, string> = { create: 'יצירה', update: 'עדכון', delete: 'מחיקה', restore: 'שחזור', approve: 'אישור', login: 'כניסה', disable: 'השבתה', enable: 'הפעלה מחדש', disconnect: 'ניתוק מכשירים', invite: 'קישור אישי', face_on: 'הפעלת זיהוי במכשיר', face_off: 'ביטול זיהוי במכשיר', code_set: 'בחירת קוד כניסה', code_reset: 'איפוס קוד כניסה' }
-const ENTITIES: Record<string, string> = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.one])), profiles: 'משתמש', teams: 'צוות', folders: 'תיקייה', musters: 'מסדר', releases: 'שחרור ויום הולדת', cleanings: 'מסדר ניקיון', signouts: 'חתימה על ציוד', events: 'אירוע בלו״ז', clearances: 'סיווג', requests: 'בקשה', settings: 'הגדרה' }
+const ENTITIES: Record<string, string> = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.one])), profiles: 'משתמש', teams: 'צוות', folders: 'תיקייה', musters: 'מסדר', releases: 'שחרור ויום הולדת', cleanings: 'מסדר ניקיון', signouts: 'חתימה על ציוד', events: 'אירוע בלו״ז', clearances: 'סיווג', plans: 'תוכנית 2027', requests: 'בקשה', settings: 'הגדרה' }
 export const SETTING_NAMES: Record<string, string> = { alerts: 'התראות', tasks: 'תזכורות ועומס במשימות', textile: 'תזכורות טקסטיל', inventory: 'בדיקות ציוד', signouts: 'חתימה על ציוד', requests: 'בקשות', stock_list: 'רשימת הציוד של בינוי מבצעי', cleaning: 'הגדרות מסדרים', cmd_sound: 'צליל לפקודות', stock_editors: 'חיילים שעורכים מלאי', clearance_people: 'מי רואה סיווגים', tzelem_people: 'מי ממלא ספירת צל״ם', sign_desks: 'החתמות נפרדות לצוות', guest_desks: 'החתמת חיילים שלא מהמחלקה', week_plan: 'לו״ז שבועי', report_infra: 'סעיפים: סיור בתשתיות אימון', report_tzelem: 'פריטים: ספירת צל״ם', report_stock: 'פריטים: ספירת מלאי בינוי מבצעי, ציוד קבוע', report_security: 'סעיפים: ניהול אבטחה', app: 'עריכת האפליקציה', library: 'ספריית מסמכים', file_categories: 'קטגוריות מסמכים', weekly: 'סיכום שבועי במייל', daily_template: 'תבנית דוח יומי', weekly_template: 'תבנית סיכום שבועי', presentation_template: 'תבנית מצגת', work_types: 'סוגי עבודה', inventory_categories: 'קטגוריות מלאי', meeting_partners: 'עם מי נפגשים' }
 
 /** ערך טכני לטקסט קריא */
@@ -52,6 +52,7 @@ export function show(m: Meta, field: string, v: unknown, entity: string): string
   if (field === 'req_kind') return REQ_KINDS[v as keyof typeof REQ_KINDS] ?? String(v)
   if (field === 'req_state') return REQ_STATES[v as keyof typeof REQ_STATES]?.[0] ?? String(v)
   if (field === 'req_day' || field === 'ev_day' || field === 'clear_until' || field === 'release_day' || field === 'birthday') return fmtDate(String(v))
+  if (field === 'plan_status') return PLAN[v as keyof typeof PLAN]?.[0] ?? String(v)
   if (field === 'clear_state') return CLEAR[v as keyof typeof CLEAR]?.[0] ?? String(v)
   if (field === 'dow') return DAYS[v as number]
   if (field === 'takers') return (v as string[]).map(person).join(', ')
