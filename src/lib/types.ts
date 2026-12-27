@@ -45,7 +45,7 @@ export interface RecordData {
   item?: string; condition?: string; opening?: boolean; before?: ItemState; after?: ItemState
   // סיכום שבועי מחלקתי
   dept?: boolean; greeting?: string; titles?: Partial<SettingsMap['presentation_template']>; deck_photos?: string[]; sent_at?: string; sent_to?: string[]; snapshot?: unknown
-  photos?: Photo[]; thumb?: string; materials?: Material[]; notes?: string; exception?: boolean
+  fault_report?: boolean; photos?: Photo[]; thumb?: string; materials?: Material[]; notes?: string; exception?: boolean
   priority?: string; result?: string; work_type?: string; report_type?: ReportType; counts?: Count[]
   sections?: Record<string, string>; partner?: string; time?: string
   category?: string; qty?: number | null; min_qty?: number | null; unit?: string

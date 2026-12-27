@@ -34,13 +34,19 @@ export const FIELDS: Record<string, string> = {
   'data.due_time': 'שעת יעד', 'data.done_time': 'שעת סיום', 'data.whole_team': 'לכל הצוות', 'data.need_photo': 'חובה תמונת סיום', 'data.checklist': 'רשימת בדיקה', 'data.links': 'פריטים מקושרים', 'data.files': 'קבצים', 'data.repeat': 'חזרה', 'data.repeat_day': 'יום בחודש', 'data.repeated': 'נפתח המופע הבא', 'data.series': 'סדרה', 'data.folder': 'תיקייה', 'data.tags': 'תגיות', 'data.week': 'שבוע', 'data.acl': 'הרשאות', 'data.ver': 'גרסה', 'data.ext': 'סוג קובץ', 'data.upload': 'גרסה חדשה', 'data.revert': 'חזרה לגרסה', 'data.purged': 'נמחק סופית', parent_id: 'תיקיית אם', acl: 'הרשאות',
   'data.days': 'ימים', 'data.start': 'שעת ביצוע', 'data.rota': 'אחראי', 'data.roster': 'החלפות', 'data.fix_to': 'מטפל בתקלות', 'data.routine': 'פעולה חוזרת', 'data.missed': 'לא בוצע', 'data.faults': 'תקלות', 'data.done_by': 'ביצע', 'data.fault': 'תקלה', 'data.from': 'דווח מתוך', 'data.log': 'תיעוד', 'data.acks': 'אישרו קבלה',
   job: 'תפקיד בפועל', name_login: 'כניסה עם שם פרטי', extra_teams: 'צוותים נוספים', greet: 'ברכה במסך הבית', signed: 'ציוד', req_kind: 'סוג הבקשה', req_state: 'מצב הבקשה', req_day: 'תאריך', release_day: 'תאריך שחרור', birthday: 'תאריך לידה', clean_missed: 'לא נעשה', req_at: 'שעה', req_place: 'לאן', sign_state: 'מצב הציוד', dow: 'יום בשבוע', remind: 'שעת התזכורת', takers: 'מי מסמן נוכחות', report_to: 'למי נשלחת התוצאה', absent: 'לא הגיעו', total: 'סך הכול', avail: 'זמינות', avail_until: 'עד תאריך', avail_note: 'הערת זמינות',
-  'data.photos': 'תמונות', 'data.materials': 'חומרים', 'data.notes': 'הערות', 'data.exception': 'סגירה חריגה',
+  'data.photos': 'תמונות', 'data.fault_report': 'דיווח תקלה', 'data.materials': 'חומרים', 'data.notes': 'הערות', 'data.exception': 'סגירה חריגה',
   ev_title: 'אירוע', ev_day: 'תאריך', ev_time: 'שעה', ev_place: 'מקום', plan_status: 'סטטוס', plan_lead: 'מוביל', plan_step: 'אבן הדרך הבאה', plan_due: 'תאריך יעד', plan_days: 'ימים בפועל', clear_state: 'סטטוס סיווג', clear_level: 'רמת סיווג', clear_until: 'בתוקף עד',
   full_name: 'שם מלא', role: 'תפקיד', phone: 'טלפון', email: 'מייל', active: 'פעיל', access_until: 'סיום גישה', perms: 'הרשאות',
   owner: 'בעלים', head: 'מנהל המחלקה הראשי', sessions_revoked_at: 'ניתוק מכשירים', auth_user_id: 'חשבון כניסה', name: 'שם', value: 'ערך', key: 'הגדרה', device: 'מכשיר',
 }
 export const REPORTS = { infra: 'סיור בתשתיות אימון', tzelem: 'דוח ספירת צל״ם', stock: 'דוח ספירת מלאי בינוי מבצעי, ציוד קבוע', security: 'דוח ניהול אבטחה' } as const
 export type NewReport = keyof typeof REPORTS
+/** הדוחות של כל צוות, במסך של החיילים. צוות שלא מופיע כאן לא רואה כפתורי דוחות. */
+const TEAM_REPORTS: Record<string, NewReport[]> = { 'בינוי מבצעי': ['infra', 'stock'] }
+export const soldierReports = (m: Meta): [NewReport, string][] => {
+  const team = teamNames(m, m.me), short = { infra: 'סיור בתשתיות', stock: 'ספירת מלאי', tzelem: 'ספירת צל״ם', security: 'ניהול אבטחה' }
+  return [...Object.entries(TEAM_REPORTS).filter(([t]) => team.includes(t)).flatMap(([, l]) => l), ...(m.settings.tzelem_people?.value.includes(m.me.id) ? ['tzelem' as const] : [])].map((k) => [k, short[k]])
+}
 export const REPORT_HINTS: Record<NewReport, string> = { infra: 'איפה היית, מה תקין ומה צריך לתקן', tzelem: 'כמה צריך להיות וכמה נספרו', stock: 'ספירת המלאי הקבוע של בינוי מבצעי', security: 'מי אחראי, מצב האבטחה וחריגים' }
 /** כולל הסוגים שהוחלפו, להצגת רשומות ויומן */
 export const REPORT_TYPES: Record<string, string> = { ...REPORTS, daily: 'דוח יומי', weekly: 'סיכום שבועי' }

@@ -93,7 +93,10 @@ export const DraftNote = ({ d }: { d: { restored: boolean; reset: () => void } }
   d.restored ? <div className="note">המשכנו מהטיוטה ששמרנו לך. <button type="button" className="link" onClick={d.reset}>התחל מחדש</button></div> : null
 
 let show: (t: string) => void = () => {}
-export const toast = (t: string) => show(t)
+let until = 0
+export const toast = (t: string) => { until = Date.now() + 3500; show(t) }
+/** התראה שנכנסה: מחכה שהודעה שכבר מוצגת תסיים, כדי לא למחוק אישור שמירה */
+export const toastLater = (t: string) => { setTimeout(() => toast(t), Math.max(0, until - Date.now())) }
 export function Toast() {
   const [t, set] = useState('')
   useEffect(() => { show = set }, [])

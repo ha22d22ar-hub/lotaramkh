@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { canCreate, has, isLate, isOpen, KIND_LIST, KINDS, activityDate, matches, roleName, canMessage, REPORT_HINTS, REPORT_TYPES, REPORTS, type NewReport } from '../lib/model'
+import { soldierReports, teamNames, canCreate, has, isLate, isOpen, KIND_LIST, KINDS, activityDate, matches, roleName, canMessage, REPORT_HINTS, REPORT_TYPES, REPORTS, type NewReport } from '../lib/model'
 import { signOut, useStore } from '../lib/store'
 import { GreetPick } from '../Greet'
 import { PushCard } from '../Push'
@@ -10,7 +10,7 @@ import { canControl } from './Control'
 import { MonthTabs } from './Counts'
 import type { Kind } from '../lib/types'
 import { go } from '../nav'
-import { F, Pick, RecList, useMeta, useName } from '../ui'
+import { F, Pick, RecList, Section, useMeta, useName } from '../ui'
 
 export function KindList({ kind, initial }: { kind: Kind; initial?: string | null }) {
   const { records } = useStore(), m = useMeta(), name = useName()
@@ -24,9 +24,9 @@ export function KindList({ kind, initial }: { kind: Kind; initial?: string | nul
       : kind === 'task' && ['active', 'mine', 'today', 'late'].includes(status) ? (a.due_date ?? '9').localeCompare(b.due_date ?? '9') : activityDate(b).localeCompare(activityDate(a)))
   return <>
     {kind === 'report'
-      ? <div className="reports">{Object.entries(REPORTS).map(([k, t]) => <button key={k} className="btn main" onClick={() => go(k === 'tzelem' ? k : 'new/report?type=' + k)}>{t}</button>)}</div>
+      ? <div className="reports">{(m.me.role === 'soldier' ? soldierReports(m) : Object.entries(REPORTS)).map(([k, t]) => <button key={k} className="btn main" onClick={() => go(k === 'tzelem' ? k : 'new/report?type=' + k)}>{t}</button>)}</div>
       : canCreate(m, kind) && <button className="btn main big" onClick={() => go('new/' + kind)}>{KINDS[kind].add}</button>}
-    {kind === 'task' && <div className="btns">{canControl(m) && <button className="btn" onClick={() => go('control')}>שליטה</button>}<button className="btn" onClick={() => go('gantt')}>גאנט</button><button className="btn" onClick={() => go('print/plan')}>תוכנית שבועית</button><button className="btn" onClick={() => go('routines')}>פעולות יומיות</button></div>}
+    {kind === 'task' && m.me.role !== 'soldier' && <div className="btns">{canControl(m) && <button className="btn" onClick={() => go('control')}>שליטה</button>}<button className="btn" onClick={() => go('gantt')}>גאנט</button><button className="btn" onClick={() => go('print/plan')}>תוכנית שבועית</button><button className="btn" onClick={() => go('routines')}>פעולות יומיות</button></div>}
     {report && has(m, 'audit') && <button className="btn" onClick={() => go('report-log')}>מי עשה מה בדוחות</button>}
     <input type="search" aria-label="חיפוש ברשימה" placeholder="חיפוש ברשימה" value={q} onChange={(e) => setQ(e.target.value)} />
     <div className="two">
@@ -58,5 +58,6 @@ export function Account() {
     if (confirm(`יש ${pending.size} שינויים שעוד לא נשלחו. הם יישארו במכשיר ויישלחו כשתתחבר שוב עם אותו משתמש. להתנתק?`)) await signOut()
   }
   return <><div className="card pad"><h2>{m.me.full_name}</h2><p className="sub">{roleName(m.me)}</p></div>
+    {m.me.role === 'soldier' && <Section title="מה שעשיתי"><div className="btns"><button className="btn" onClick={() => go('list/report')}>הדוחות שלי</button><button className="btn" onClick={() => go('list/doc')}>התיעודים שלי</button>{teamNames(m, m.me).includes('טקסטיל') && <button className="btn" onClick={() => go('list/textile')}>עבודות טקסטיל</button>}</div></Section>}
     <FaceCard /><PushCard /><CalendarCard /><GreetPick /><button className="btn" onClick={() => go('sync')}>מצב סנכרון</button><button className="btn danger" onClick={out}>התנתקות</button></>
 }

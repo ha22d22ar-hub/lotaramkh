@@ -9,7 +9,7 @@ import { CalendarGate } from './Calendar'
 import { PushGate, pushAsked } from './Push'
 import { faceAsked, FaceGate, FaceLock } from './Face'
 import { faceLocked, watchIdle } from './lib/face'
-import { toast, Toast } from './ui'
+import { toastLater, Toast } from './ui'
 import { FileForm, LibraryScreen } from './screens/Library'
 import { ExportLog, FilePrint, FileView, LinksScreen, SharePage, TrashScreen } from './screens/FileView'
 import { RoutineForm, RoutinesPrint, RoutinesScreen, RoutineView, RunView } from './screens/Routines'
@@ -26,6 +26,7 @@ import { ExportScreen, RecPrint } from './screens/Export'
 import { Bell, Inbox } from './screens/Inbox'
 import { Login } from './screens/Login'
 import { Home } from './screens/Home'
+import { FaultForm, SoldierHome } from './screens/SoldierHome'
 import { EditApp } from './screens/EditApp'
 import { Account, Add, KindList } from './screens/Lists'
 import { ArmsScreen } from './screens/Counts'
@@ -58,6 +59,7 @@ const NAV: [string, string, ReactNode][] = [
   ['search', 'חיפוש', icon('M11 4a7 7 0 100 14 7 7 0 000-14zM16.5 16.5L21 21')],
   ['account', 'חשבון', icon('M12 12a4 4 0 100-8 4 4 0 000 8zM5 21a7 7 0 0114 0')],
 ]
+const SOLDIER_NAV: typeof NAV = [NAV[0], NAV[1], ['messages', 'הודעות', icon('M5 5h14v11H9l-4 4z')], NAV[4]]
 
 function SyncBadge() {
   const { pending, online, syncing, syncError } = useStore()
@@ -70,7 +72,7 @@ function SyncBadge() {
 export function App() {
   const s = useStore(), { parts, query } = useRoute(), path = parts.join('/'), [, asked] = useState(0), popup = usePopups().length > 0
   useEffect(() => { void scrollTo(0, 0) }, [path])
-  useEffect(() => noticeTo((t) => toast(t)), [])
+  useEffect(() => noticeTo((t) => toastLater(t)), [])
   useEffect(() => watchIdle(() => asked((n) => n + 1)), [])
   if (!configured) return <div className="gate"><h1>האפליקציה עוד לא חוברה לשרת</h1><p>חסרות כתובת השרת והמפתח. ההוראות נמצאות בקובץ README.</p></div>
   // קישור חיצוני למסמך נפתח גם למי שאין לו חשבון
@@ -90,14 +92,15 @@ export function App() {
   if (parts[0] !== 'print' && !pushAsked(s.uid!)) return <PushGate uid={s.uid!} done={() => asked((n) => n + 1)} />
   if (parts[0] !== 'print' && s.meta.calendar?.ready && s.meta.calendar.state === 'none' && navigator.onLine) return <CalendarGate />
 
-  const [a, b, c] = parts
+  const [a, b, c] = parts, soldier = s.meta.me.role === 'soldier', nav = soldier ? SOLDIER_NAV : NAV
   const rec = b ? s.records.get(b) : undefined
   const missing: [string, ReactNode] = ['לא נמצא', <div className="card"><p className="empty">הפריט לא נמצא. ייתכן שנמחק או שאין לך הרשאה לראות אותו.</p></div>]
   if (a === 'print' && b) return b === 'file' ? <FilePrint id={query.get('id') ?? ''} /> : b === 'rec' ? <RecPrint id={query.get('id') ?? ''} /> : b === 'routines' ? <RoutinesPrint from={query.get('d') ?? ''} /> : b === 'plan' ? <PlanPrint query={query} /> : <StockPrint what={b} />
   if (a === 'print') return <PrintView query={query} />
   const [title, body]: [string, ReactNode] = (() => {
     switch (a) {
-      case undefined: return [appCfg(s.meta!).title || 'ניהול המחלקה', <Home />]
+      case undefined: return [appCfg(s.meta!).title || 'ניהול המחלקה', soldier ? <SoldierHome /> : <Home />]
+      case 'fault': return ['יש תקלה או חסר', <FaultForm />]
       case 'list': if (b === 'textile') return [KINDS.textile.many, <TextileScreen key={s.uid} query={query} />]
         if (b === 'inventory') return ['מלאי', <InventoryScreen key={location.hash} query={query} />]
         if (b === 'file') return [KINDS.file.many, <LibraryScreen key={location.hash} query={query} />]
@@ -148,15 +151,15 @@ export function App() {
       default: return missing
     }
   })()
-  const at = NAV.findIndex(([p]) => p === path)
+  const at = nav.findIndex(([p]) => p === path)
   return <><Popup />
     <div className="shell" inert={popup}>
       <header className="top">
-        {a && !NAV.some(([p]) => p === path) && <button className="back" aria-label="חזרה" onClick={back}>→</button>}
+        {a && !nav.some(([p]) => p === path) && <button className="back" aria-label="חזרה" onClick={back}>→</button>}
         <h1>{title}</h1><Bell /><SyncBadge />
       </header>
       <main key={path}>{body}</main>
-      <nav aria-label="ראשי">{at >= 0 && <span className="blob" style={{ '--i': at } as CSSProperties} />}{NAV.map(([p, t, i]) => <button key={p} className={p === 'add' ? 'plus' : ''} aria-current={path === p ? 'page' : undefined} onClick={() => go(p)}>{i}{t}</button>)}</nav>
+      <nav aria-label="ראשי" style={{ '--n': nav.length } as CSSProperties}>{at >= 0 && <span className="blob" style={{ '--i': at } as CSSProperties} />}{nav.map(([p, t, i]) => <button key={p} className={p === 'add' ? 'plus' : ''} aria-current={path === p ? 'page' : undefined} onClick={() => go(p)}>{i}{t}</button>)}</nav>
       <Toast />
     </div>
   </>

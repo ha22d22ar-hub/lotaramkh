@@ -1060,6 +1060,20 @@ test('מנהל המחלקה מקבל התראה על כל פעולה, חוץ מ�
   await db.query(`update app.profiles set role = 'soldier', owner = false where id = $1`, [U.soldier.id]); await db.query('update app.profiles set owner = true where id = any($1)', [own])
 })
 
+test('דיווח תקלה של חייל מגיע למפקד הצוות ולמנהל המחלקה בלבד, פעם אחת', async () => {
+  const last = Number((await db.query('select coalesce(max(id),0) i from app.notices')).rows[0].i), boss = (await db.query('select app.manager() m')).rows[0].m
+  const r = await create('soldier', { kind: 'doc', title: 'תקלה או חסר: אין חוטים', body: 'אין חוטים', on_date: s.today, data: { fault_report: true } })
+  const got = (await db.query('select key k, profile_id p, title t, url u from app.notices where id > $1', [last])).rows
+  expect(got.map((x) => x.p).sort()).toEqual([boss, U.lead.id].sort()); expect(got.every((x) => x.k.startsWith('fault:') && x.u === 'r/' + r.id && x.t.startsWith('תקלה או חסר: '))).toBe(true)
+})
+
+test('חייל מסיים משימה ופותח אותה שוב, כל עוד לא אושרה', async () => {
+  const t = await create('manager', { kind: 'task', title: 'לבדוק', body: 'x', assignees: [U.soldier.id] }), v = async () => (await db.query('select version v from app.records where id = $1', [t.id])).rows[0].v
+  expect((await save('soldier', t.id, await v(), { status: 'done', done_date: s.today })).record.status).toBe('done')
+  const r = (await save('soldier', t.id, await v(), { status: 'in_progress' })).record; expect([r.status, r.done_date]).toEqual(['in_progress', null])
+  await save('soldier', t.id, await v(), { status: 'done', done_date: s.today }); await save('manager', t.id, await v(), { approve: true }); expect(await code(save('soldier', t.id, await v(), { status: 'in_progress' }))).toBe('DENIED')
+})
+
 test('סיכום דוחות: יום חמישי ב-20:00, פעם אחת, רק למנהל המחלקה', async () => {
   const got = async (d) => (await db.query(`select profile_id p, body b, url u from app.notices where key = 'repweek:' || $1`, [d])).rows, tick = (t) => db.query('select app.tick($1::timestamp)', [t])
   await db.exec('begin')

@@ -4,7 +4,7 @@ import { go } from '../nav'
 import { Section, useMeta } from '../ui'
 import { canControl } from './Control'
 
-const ICONS: Record<string, string> = {
+export const ICONS: Record<string, string> = {
   'new/report?type=infra': 'M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6', tzelem: 'M6 4h12v17H6zM9 2h6v4H9zM9 11h1M12 11h3M9 15h1M12 15h3', 'new/report?type=stock': 'M4 21V10l8-6 8 6v11zM8 21v-8h8v8M8 17h8', 'new/report?type=security': 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4',
   schedule: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M12 13v3l2 1', clearances: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM12 8v4M12 15v1',
   guests: 'M5 3h14v18H5zM9 7h6M9 11h6M8 17c2-3 3 1 4-1s2 1 4 0', desk: 'M5 3h14v18H5zM9 7h6M9 11h6M8 17c2-3 3 1 4-1s2 1 4 0', signouts: 'M3 20h18M5 16l1-4L16 2l3 3L9 15zM14 4l3 3', messages: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', 'messages/new': 'M4 10v4h3l8 5V5l-8 5zM18 9a4 4 0 0 1 0 6',
