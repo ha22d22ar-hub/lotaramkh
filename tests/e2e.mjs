@@ -79,6 +79,13 @@ try {
   })
   await step('חייל רואה רק את שלו, גם בחיפוש ובקישור ישיר', async () => {
     await shot(soldier, 'soldier-home')
+    const hi = soldier.locator('.hero h2'), say = soldier.getByRole('alertdialog', { name: 'כיתוב לבדיקה' }), word = (await soldier.evaluate(() => document.querySelector('.hero h2').textContent)).trim()
+    // הברכה מציגה שם פרטי בלבד, ולכן הבדיקה משלימה אותו לשם המלא
+    await hi.evaluate((e) => { e.textContent = 'שלום חייל א׳' }); for (let i = 0; i < 9; i++) await hi.click(); await soldier.waitForTimeout(1700); await hi.click(); assert.equal(await say.count(), 0)
+    for (let i = 0; i < 9; i++) await hi.click(); await say.waitFor(); await shot(soldier, 'taps'); await say.getByRole('button', { name: 'הבנתי' }).click(); assert.equal(await say.count(), 0); assert.ok(word.startsWith('שלום'))
+    await soldier.evaluate(() => { window.barks = 0; const f = AudioContext.prototype.createBufferSource; AudioContext.prototype.createBufferSource = function () { window.barks++; return f.call(this) }; document.querySelector('.hero h2').textContent = 'חייל ב׳׳׳' })
+    for (let i = 0; i < 10; i++) await hi.click(); assert.equal(await soldier.evaluate(() => window.barks), 0); await hi.evaluate((e) => { e.textContent = 'שלום חייל ב׳' })
+    for (let i = 0; i < 10; i++) await hi.click(); await soldier.waitForFunction(() => window.barks === 3); assert.equal(await soldier.locator('.tap-say').count(), 0)
     await go(soldier, 'search')
     await soldier.getByRole('searchbox').fill('סדנה')
     await soldier.getByText('תוצאות (0)').waitFor()

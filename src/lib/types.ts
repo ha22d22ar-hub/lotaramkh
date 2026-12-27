@@ -101,6 +101,8 @@ export interface SettingsMap {
   /** החתמות נפרדות: צוות, ומי מחתים בו */
   sign_desks: Record<string, string[]>
   guest_desks: Record<string, string[]>
+  /** כיתוב או צליל אחרי עשר לחיצות ברצף על מילה */
+  taps: { word: string; text?: string; sound?: 'bark' }[]
   /** חיילים שעורכים את המלאי של הצוות שלהם */
   stock_editors: string[]
   /** מי שומע צליל כשהבעלים שולח פקודה והאפליקציה פתוחה */

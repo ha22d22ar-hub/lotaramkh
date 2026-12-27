@@ -91,6 +91,7 @@ export async function seed(db) {
     (2027,'projects','פרק לדוגמה',2,2,'פרויקט שני','{"kind":"ממתין","status":"ירוק"}'), (2027,'tasks','פרק לדוגמה',1,1,'משימה במפה','{"area":"פרק לדוגמה","kind":"משימה","urgent":"דחוף","status":"טרם התחיל"}'),
     (2027,'routines','',1,1,'שגרה לדוגמה','{"every":"שבועי"}'), (2027,'metrics','',1,1,'מדד לדוגמה','{"goal":"80%","avg":"1"}'), (2027,'metrics','',2,2,'דוח לדוגמה','{"goal":"הוגש כל חודש"}'),
     (2027,'people','',1,1,'אדם לדוגמה','{"cluster":"מטה","coi":"לא נחתם"}'), (2027,'demos','',1,1,'פריט לדוגמה','{}')`)
+  await db.query(`update app.settings set value = '[{"word":"חייל א׳","text":"כיתוב לבדיקה"},{"word":"חייל ב׳","sound":"bark"}]' where key = 'taps'`)
   await db.query(`insert into app.profiles (full_name, role, team_id, name_login) values ('דוגמה', 'soldier', $1, true)`, [T.workshop])
   for (const u of Object.values(users)) await rpc(db, u.claims, 'start_session', { p_device: 'נתוני דוגמה' })
   await db.query(`update app.profiles set email = 'manager@example.com' where id = $1`, [users.manager.id])

@@ -1,3 +1,4 @@
+import { Taps } from './Taps'
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { configured } from './lib/api'
 import { desks, guestDesks, seesClearance, appCfg, has, KINDS, REPORTS, type NewReport } from './lib/model'
@@ -150,7 +151,7 @@ export function App() {
     }
   })()
   const at = nav.findIndex(([p]) => p === path)
-  return <><Popup />
+  return <><Popup /><Taps list={s.meta.settings.taps?.value} />
     <div className="shell" inert={popup}>
       <header className="top">
         {a && !nav.some(([p]) => p === path) && <button className="back" aria-label="חזרה" onClick={back}>→</button>}
