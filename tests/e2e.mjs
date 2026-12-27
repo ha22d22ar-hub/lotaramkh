@@ -583,7 +583,7 @@ try {
     await p.getByRole('button', { name: 'המשך בלי עדכונים הפעם' }).click(); await p.getByRole('heading', { name: 'חיבור ליומן שלך' }).waitFor(); await shot(p, 'cal-gate'); await p.getByRole('button', { name: 'לא עכשיו' }).click(); await p.getByText('שלום').waitFor()
     await go(p, 'account'); await shot(p, 'cal-card'); await p.getByRole('button', { name: 'חבר יומן' }).click(); await p.getByRole('heading', { name: 'היומן מחובר' }).waitFor(); await shot(p, 'cal-ok')
     const [mine] = await api(); assert.ok(mine.length > 0 && mine.every((x) => x.summary && !x.description))
-    await p.getByRole('link', { name: 'חזרה לאפליקציה' }).click(); await p.getByText('שלום').waitFor(); await go(p, 'sync'); await p.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(p); await go(p, 'account'); 
+    await p.getByRole('link', { name: 'חזרה לאפליקציה' }).click(); await p.getByText('שלום').waitFor(); await go(p, 'sync'); await p.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(p); await go(p, 'schedule'); await p.getByRole('button', { name: /16:00-17:00.*רופא שיניים/ }).waitFor(); await shot(p, 'cal-in'); await go(p, 'account'); await shot(p, 'cal-on')
     await p.getByRole('button', { name: 'נתק את היומן' }).click(); await p.getByRole('button', { name: 'חבר יומן' }).waitFor(); assert.deepEqual(await api(), []); await p.context().close()
   })
 

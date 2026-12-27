@@ -6,11 +6,11 @@ export interface Env {
   /** הכתובת של הפונקציה עצמה, כפי שנרשמה ב-Google */
   self: string
 }
-// הרשאה רק ליומנים שהאפליקציה יצרה. שאר האירועים של המשתמש לא נגישים.
-const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created', API = 'https://www.googleapis.com/calendar/v3/calendars'
+// כתיבה רק ליומן שהאפליקציה יצרה, וקריאה בלבד של אירועים. את היומן של המשתמש אי אפשר לשנות.
+const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created', READ = 'https://www.googleapis.com/auth/calendar.events.readonly', API = 'https://www.googleapis.com/calendar/v3/calendars'
 
 export const startUrl = (e: Env, state: string) => 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
-  client_id: e.client, redirect_uri: e.self, response_type: 'code', scope: SCOPE, access_type: 'offline', prompt: 'consent', state })
+  client_id: e.client, redirect_uri: e.self, response_type: 'code', scope: SCOPE + ' ' + READ, access_type: 'offline', prompt: 'consent', state })
 
 class Stop extends Error { result: 'retry' | 'lost' | 'gone'; constructor(r: 'retry' | 'lost' | 'gone') { super(r); this.result = r } }
 
@@ -39,26 +39,52 @@ export async function finish(e: Env, q: URLSearchParams): Promise<'ok' | 'no' | 
     if (!r.ok || !j.id) { console.error('calendar', r.status, j.error?.message); await revoke(e, t.refresh_token); return 'bad' }
     id = j.id as string
   }
-  await e.rpc('calendar_link', { p_profile: who.profile, p_token: t.refresh_token, p_calendar: id })
+  await e.rpc('calendar_link', { p_profile: who.profile, p_token: t.refresh_token, p_calendar: id, p_reads: t.scope.split(' ').includes(READ) })
   // אם הסנכרון הראשון נכשל, התזמון ישלים אותו
   await work(e, null, who.profile).catch((x) => console.error('first sync', x))
   return 'ok'
 }
 
-interface Job { profile: string; token: string; calendar: string; drop: boolean; put: { id: string; hash: string; old: boolean; event: Record<string, unknown> }[]; del: string[] }
+interface Job { profile: string; token: string; calendar: string; drop: boolean; pull?: boolean; put: { id: string; hash: string; old: boolean; event: Record<string, unknown> }[]; del: string[] }
 export async function work(e: Env, key: string | null, profile: string | null = null) {
   const jobs: Job[] = await e.rpc('calendar_work', { p_key: key, p_ready: !!e.client && !!e.secret, p_profile: profile }), sum = { people: jobs.length, put: 0, del: 0, failed: 0 }
   for (let i = 0; i < jobs.length; i += 5) await Promise.all(jobs.slice(i, i + 5).map(async (j) => {
-    const put: { id: string; hash: string }[] = [], del: string[] = []; let result = 'ok'
-    try { await one(e, j, put, del); if (j.drop) result = 'gone' } catch (x) { result = x instanceof Stop ? x.result : 'retry'; if (!(x instanceof Stop)) console.error('calendar', x) }
+    const put: { id: string; hash: string }[] = [], del: string[] = []; let result = 'ok', busy: Busy[] | null = null
+    try { busy = await one(e, j, put, del); if (j.drop) result = 'gone' } catch (x) { result = x instanceof Stop ? x.result : 'retry'; if (!(x instanceof Stop)) console.error('calendar', x) }
     if (result === 'retry') sum.failed++
     sum.put += put.length; sum.del += del.length
-    await e.rpc('calendar_done', { p_profile: j.profile, p_calendar: j.calendar, p_put: put, p_del: del, p_result: result })
+    await e.rpc('calendar_done', { p_profile: j.profile, p_calendar: j.calendar, p_put: put, p_del: del, p_result: result, p_busy: busy })
   }))
   return sum
 }
 
-async function one(e: Env, j: Job, put: { id: string; hash: string }[], del: string[]) {
+interface Busy { title: string; day: string; from: string | null; to: string | null; busy: boolean }
+interface GEvent { status?: string; summary?: string; start?: { date?: string; dateTime?: string }; end?: { date?: string; dateTime?: string }; transparency?: string; eventType?: string; attendees?: { self?: boolean; responseStatus?: string }[] }
+const BACK = 7, AHEAD = 90, next = (d: string, n = 1) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10)
+/** אירוע אחד לשורה בכל יום שהוא נוגע בו */
+export function split(x: GEvent): Busy[] {
+  if (x.status === 'cancelled' || x.eventType === 'workingLocation' || !x.start || !x.end || x.attendees?.some((a) => a.self && a.responseStatus === 'declined')) return []
+  const base = { title: x.summary ?? '', busy: x.transparency !== 'transparent' }, out: Busy[] = []
+  if (x.start.date) { for (let d = x.start.date, i = 0; d < x.end.date! && i < BACK + AHEAD; d = next(d), i++) out.push({ ...base, day: d, from: null, to: null }); return out }
+  const [a, b] = [x.start.dateTime!, x.end.dateTime!].map((s) => [s.slice(0, 10), s.slice(11, 16)])
+  if (a[0] === b[0]) return [{ ...base, day: a[0], from: a[1], to: b[1] > a[1] ? b[1] : null }]
+  for (let d = a[0], i = 0; d <= b[0] && i < BACK + AHEAD; d = next(d), i++) if (d !== b[0] || b[1] !== '00:00') out.push({ ...base, day: d, from: d === a[0] ? a[1] : d === b[0] ? '00:00' : null, to: d === b[0] ? b[1] : null })
+  return out
+}
+/** היומן הראשי, משבוע אחורה ועד שלושה חודשים קדימה, לפי שעון ישראל */
+async function pull(e: Env, a: string): Promise<Busy[]> {
+  const from = next(new Date().toISOString().slice(0, 10), -BACK), to = next(from, BACK + AHEAD), out: Busy[] = []
+  for (let page = '', i = 0; i < 5; i++) {
+    const r = await google(e, a, 'GET', `${API}/primary/events?` + new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', maxResults: '1000', timeZone: 'Asia/Jerusalem', timeMin: from + 'T00:00:00Z', timeMax: to + 'T00:00:00Z',
+      fields: 'nextPageToken,items(status,summary,start,end,transparency,eventType,attendees(self,responseStatus))', ...(page && { pageToken: page }) }))
+    if (!r.ok) { await r.body?.cancel(); console.error('google pull', r.status); throw new Stop(r.status === 401 ? 'lost' : 'retry') }
+    const j = await r.json(); for (const x of j.items ?? []) out.push(...split(x))
+    if (!(page = j.nextPageToken ?? '')) break
+  }
+  return out.filter((x) => x.day >= from && x.day <= to)
+}
+
+async function one(e: Env, j: Job, put: { id: string; hash: string }[], del: string[]): Promise<Busy[] | null> {
   const { access_token: a } = await token(e, { grant_type: 'refresh_token', refresh_token: j.token }), cal = `${API}/${encodeURIComponent(j.calendar)}`
   const ask = async (method: string, url: string, body?: unknown) => {
     const r = await google(e, a, method, url, body); await r.body?.cancel()
@@ -66,7 +92,7 @@ async function one(e: Env, j: Job, put: { id: string; hash: string }[], del: str
     console.error('google', method, r.status)
     throw new Stop(r.status === 401 ? 'lost' : 'retry')
   }
-  if (j.drop) { await ask('DELETE', cal); await revoke(e, j.token); return }
+  if (j.drop) { await ask('DELETE', cal); await revoke(e, j.token); return null }
   for (const x of j.put) {
     const add = () => ask('POST', `${cal}/events`, { ...x.event, id: x.id }), set = () => ask('PUT', `${cal}/events/${x.id}`, { ...x.event, status: 'confirmed' })
     let s = x.old ? await set() : await add()
@@ -78,4 +104,5 @@ async function one(e: Env, j: Job, put: { id: string; hash: string }[], del: str
     put.push({ id: x.id, hash: x.hash })
   }
   for (const id of j.del) { await ask('DELETE', `${cal}/events/${id}`); del.push(id) }
+  return j.pull ? pull(e, a) : null
 }

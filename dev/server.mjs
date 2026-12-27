@@ -28,9 +28,10 @@ const calendars = new Map(), cal = {
   rpc: jobs.rpc, client: '', secret: 'dev', self: '',
   fetch: async (u, init = {}) => {
     const x = new URL(u), json = (s, b) => new Response(b === undefined ? null : JSON.stringify(b), { status: s }), [, , , , id, , ev] = x.pathname.split('/'), body = typeof init.body === 'string' ? JSON.parse(init.body) : {}
-    if (x.pathname === '/token') return json(200, { access_token: 'a', refresh_token: 'r', scope: 'https://www.googleapis.com/auth/calendar.app.created' })
+    if (x.pathname === '/token') return json(200, { access_token: 'a', refresh_token: 'r', scope: 'https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.events.readonly' })
     if (x.pathname === '/revoke') return json(200, {})
     if (!id) { const n = randomUUID(); calendars.set(n, new Map()); return json(200, { id: n }) }
+    if (id === 'primary') { const d = new Date().toLocaleDateString('sv', { timeZone: 'Asia/Jerusalem' }); return json(200, { items: [{ status: 'confirmed', summary: 'רופא שיניים', start: { dateTime: d + 'T16:00:00+02:00' }, end: { dateTime: d + 'T17:00:00+02:00' } }] }) }
     const c = calendars.get(id); if (!c) return json(404, {})
     if (init.method === 'DELETE') { ev ? c.delete(ev) : calendars.delete(id); return json(204) }
     if (init.method !== 'GET') c.set(ev ?? body.id, body)
