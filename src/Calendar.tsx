@@ -3,7 +3,7 @@ import { call, calendarUrl, message } from './lib/api'
 import { sync } from './lib/store'
 import { Err, toast, useMeta } from './ui'
 
-const WHAT = 'המשימות, הפגישות והמסדרים שלך יופיעו ב-Google Calendar, ביומן נפרד בשם "המחלקה". רק השם והשעה עוברים ל-Google, בלי פרטים ובלי מידע רגיש. לשאר האירועים שלך אין לנו גישה.'
+const WHAT = 'הלו״ז האישי, המשימות, הפגישות והמסדרים שלך יופיעו ב-Google Calendar, ביומן נפרד בשם "המחלקה". רק השם והשעה עוברים ל-Google, בלי פרטים ובלי מידע רגיש. לשאר האירועים שלך אין לנו גישה.'
 const WARN = 'אם Google מציגה שהאפליקציה לא מאומתת, לוחצים "מתקדם" ואז ממשיכים.'
 
 function useConnect() {

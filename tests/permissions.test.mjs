@@ -1020,6 +1020,8 @@ test('לו״ז אישי: כל אחד לעצמו, מפקד לצוות שלו, מ�
   expect((await inbox('soldier')).filter((x) => x.title === 'אירוע חדש בלו״ז שלך').length).toBe(1)
   expect(await code(put('soldier', {}, id, 1))).toBe('DENIED'); expect(await code(put('soldier', null, id, 1))).toBe('DENIED'); await put('manager', { title: 'שונה' }, id, 1); expect(await code(put('lead', {}, id, 1))).toBe('CONFLICT')
   await put('lead', null, id, 2); expect(await sees('soldier', id)).toBeUndefined(); expect(await code(put('lead', {}, id, 3))).toBe('GONE'); expect((await inbox('soldier')).some((x) => x.title === 'אירוע בלו״ז שלך בוטל')).toBe(true)
+  const cal = async (u) => (await db.query(`select w.event from app.profiles p, app.calendar_want(p) w where p.id = $1 and w.event->>'summary' = 'פגישה לבדיקה'`, [U[u].id])).rows.map((x) => x.event)
+  expect(await cal('soldier')).toEqual([{ summary: 'פגישה לבדיקה', start: { dateTime: '2027-03-01T09:00:00', timeZone: 'Asia/Jerusalem' }, end: { dateTime: '2027-03-01T10:00:00', timeZone: 'Asia/Jerusalem' } }]); expect(await cal('lead')).toEqual([])
   await expect(db.query('delete from app.events')).rejects.toThrow()
 })
 
