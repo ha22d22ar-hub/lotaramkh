@@ -639,10 +639,16 @@ try {
     await l.getByRole('button', { name: /פגישת בדיקה/ }).click(); await l.getByRole('button', { name: 'בטל אירוע' }).click(); await l.getByText('פגישת בדיקה').waitFor({ state: 'detached' }); await l.context().close()
   })
 
-  if (PART === 2) await step('תוכניות 2027: נושא, תת-נושא ועדכון', async () => {
-    await go(boss, 'plans'); await boss.locator('summary', { hasText: 'נושא לדוגמה' }).click(); await shot(boss, 'plans'); const c = boss.locator('details.plan', { hasText: 'תת-נושא ראשון' }); await c.locator('summary').click(); await c.getByRole('button', { name: 'צהוב' }).click(); await c.getByLabel('מוביל').fill('מוביל לבדיקה'); await shot(boss, 'plan-one'); await c.getByRole('button', { name: 'שמור' }).click(); await boss.getByText('הנושא נשמר').waitFor()
-    await boss.getByLabel('חיפוש בתוכניות').fill('מוביל לבדיקה'); await boss.locator('details.plan .tag', { hasText: 'צהוב' }).waitFor(); assert.equal(await boss.getByText('תת-נושא שני').count(), 0)
-    const a = await login('0500000004'); await go(a, 'plans'); await a.waitForTimeout(300); assert.equal(await a.getByText('נושא לדוגמה').count(), 0); await a.context().close()
+  if (PART === 6) await step('תוכניות 2027: אותם גיליונות, פרקים ועמודות כמו באקסל', async () => {
+    await go(boss, 'plans'); await boss.getByRole('group', { name: 'גיליון' }).waitFor(); assert.deepEqual(await boss.getByRole('group', { name: 'גיליון' }).getByRole('button').allInnerTexts(), ['סיכום', 'פרויקטים', 'משימות - מפה פרויקטאלית', 'שגרות', 'מדדים', 'סיווגים ורשיונות', 'דמצים'])
+    const tab = (x) => boss.getByRole('group', { name: 'גיליון' }).getByRole('button', { name: x, exact: true }).click(), row = (x) => boss.locator('details.plan', { hasText: x }), done = async (c) => { await c.getByRole('button', { name: 'שמור' }).click(); await boss.getByText('השורה נשמרה').waitFor(); await boss.getByText('השורה נשמרה').waitFor({ state: 'detached' }) }
+    await boss.locator('summary', { hasText: 'פרק לדוגמה · 2 פרויקטים' }).click(); await shot(boss, 'plans'); const c = row('פרויקט ראשון'); await c.locator('summary').click(); await c.getByRole('button', { name: 'צהוב' }).click(); await c.getByLabel('מוביל').fill('מוביל לבדיקה'); await shot(boss, 'plan-one'); await done(c)
+    await boss.getByLabel('חיפוש בתוכניות').fill('מוביל לבדיקה'); await boss.locator('details.plan .tag', { hasText: 'צהוב' }).waitFor(); assert.equal(await row('פרויקט שני').count(), 0); await boss.getByLabel('חיפוש בתוכניות').fill('')
+    await boss.getByRole('button', { name: /^תצוגת טבלה/ }).click(); assert.deepEqual((await boss.locator('.sheet thead th').allInnerTexts()), ['#', 'פרויקט', 'סוג', 'אשכול', 'עדיפות', 'מוביל', 'אבן הדרך הבאה', 'תאריך יעד', 'ימים תכנון', 'ימים בפועל', 'סטטוס', 'מה צריך / חסם']); await shot(boss, 'plans-table'); assert.ok(await boss.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await boss.getByRole('button', { name: 'תצוגת רשימה' }).click()
+    await tab('שגרות'); const s = row('שגרה לדוגמה'); await s.locator('summary').click(); await s.getByLabel('בוצע לאחרונה').fill('2026-01-01'); await done(s); await s.getByText('באיחור').first().waitFor()
+    await tab('מדדים'); const x = row('מדד לדוגמה'); await x.locator('summary').click(); await x.getByLabel('ינואר').fill('70'); await x.getByLabel('פברואר').fill('90'); await done(x); await x.locator('summary').click(); await x.locator('dd', { hasText: /^80$/ }).waitFor()
+    await tab('סיכום'); await boss.locator('tr', { hasText: 'שגרות באיחור' }).locator('td', { hasText: /^1$/ }).waitFor(); await boss.locator('tr', { hasText: 'בצהוב' }).locator('td', { hasText: /^1$/ }).waitFor(); await shot(boss, 'plans-sum')
+    const a = await login('0500000004'); await go(a, 'plans'); await a.waitForTimeout(300); assert.equal(await a.getByText('פרק לדוגמה').count(), 0); await a.context().close()
   })
 
   if (PART === 2) await step('סיכום דוחות שבועי למנהל', async () => {

@@ -86,7 +86,11 @@ export async function seed(db) {
   await add('soldier', 'חייל א׳', 'soldier', T.textile, '+972500000004')
   await add('soldier2', 'חייל ב׳', 'soldier', T.workshop, '+972500000005')
   await add('reservist', 'מילואימניק לדוגמה', 'reservist', T.textile, '+972500000006', { until: day(14) })
-  await db.query(`insert into app.plans (year, topic, pos, title, status, due) values (2027,'נושא לדוגמה',1,'תת-נושא ראשון','green','2027-06-30'),(2027,'נושא לדוגמה',2,'תת-נושא שני','none',null)`)
+  await db.query(`insert into app.plan_rows (year, sheet, section, pos, n, title, cells) values
+    (2027,'projects','פרק לדוגמה',1,1,'פרויקט ראשון','{"kind":"תוכנית","cluster":"מטה","priority":"1","lead":"","step":"מחזור א׳","due":"2027-06-30","days_plan":"14","days_done":"","status":"ירוק","need":""}'),
+    (2027,'projects','פרק לדוגמה',2,2,'פרויקט שני','{"kind":"ממתין","status":"ירוק"}'), (2027,'tasks','פרק לדוגמה',1,1,'משימה במפה','{"area":"פרק לדוגמה","kind":"משימה","urgent":"דחוף","status":"טרם התחיל"}'),
+    (2027,'routines','',1,1,'שגרה לדוגמה','{"every":"שבועי"}'), (2027,'metrics','',1,1,'מדד לדוגמה','{"goal":"80%","avg":"1"}'), (2027,'metrics','',2,2,'דוח לדוגמה','{"goal":"הוגש כל חודש"}'),
+    (2027,'people','',1,1,'אדם לדוגמה','{"cluster":"מטה","coi":"לא נחתם"}'), (2027,'demos','',1,1,'פריט לדוגמה','{}')`)
   await db.query(`insert into app.profiles (full_name, role, team_id, name_login) values ('דוגמה', 'soldier', $1, true)`, [T.workshop])
   for (const u of Object.values(users)) await rpc(db, u.claims, 'start_session', { p_device: 'נתוני דוגמה' })
   await db.query(`update app.profiles set email = 'manager@example.com' where id = $1`, [users.manager.id])

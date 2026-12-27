@@ -1,36 +1,52 @@
 import { useEffect, useState } from 'react'
 import { ApiError, call, message } from '../lib/api'
-import { fmtDate, today } from '../lib/dates'
-import { PLAN } from '../lib/model'
+import { fmtDate } from '../lib/dates'
+import { colValue, isDate, isFiled, pastDue, SHEETS, summary, type Col, type PlanRow, type SheetKey } from '../lib/plans'
 import { Chips, Err, F, toast } from '../ui'
 
-interface Row { id: string; topic: string; pos: number; title: string; kind: string; cluster: string; priority: string; goal: string; lead: string; step: string; due: string | null; days_plan: number | null; days_done: number | null; status: keyof typeof PLAN; note: string; version: number }
-const late = (r: Row) => !!r.due && r.due < today() && r.status !== 'done'
+const TONE: Record<string, string> = { 'ירוק': 'ok', 'הושלם': 'ok', 'בזמן': 'ok', 'תקין': 'ok', 'נחתם': 'ok', 'צהוב': 'warn', 'בטיפול': 'warn', 'פג בתוך 30 יום': 'warn', 'אדום': 'bad', 'באיחור': 'bad', 'פג תוקף': 'bad' }
+const show = (x: Col, r: PlanRow) => { const v = colValue(x, r); return v && isDate(x) ? fmtDate(v) : v }
+const Tag = ({ v }: { v: string }) => (v ? <span className={'tag ' + (TONE[v] ?? '')}>{v}</span> : null)
 
-/** נטען מהשרת בכל פתיחה ולא נשמר במכשיר */
+/** תוכנית העבודה במבנה של האקסל. נטען מהשרת בכל פתיחה ולא נשמר במכשיר. */
 export function PlansScreen() {
-  const [rows, setRows] = useState<Row[]>(), [err, setErr] = useState(''), [f, setF] = useState(''), [q, setQ] = useState('')
-  const load = () => call<Row[]>('list_plans', { p_year: 2027 }).then((x) => { setRows(x); setErr('') }, (e) => setErr(message(e)))
+  const [rows, setRows] = useState<PlanRow[]>(), [err, setErr] = useState(''), [tab, setTab] = useState<'sum' | SheetKey>('projects'), [q, setQ] = useState(''), [f, setF] = useState(''), [table, setTable] = useState(false), [open, setOpen] = useState('')
+  const load = () => call<PlanRow[]>('list_plan_rows', { p_year: 2027 }).then((x) => { setRows(x); setErr('') }, (e) => setErr(message(e)))
   useEffect(() => { void load() }, [])
   if (!rows) return err ? <Err>{err}</Err> : <p className="empty">טוען…</p>
   if (!rows.length) return <p className="empty">עוד לא הוכנסו תוכניות.</p>
-  const list = rows.filter((r) => (!f || (f === 'late' ? late(r) : r.status === f)) && [r.title, r.lead, r.goal, r.step, r.note, r.topic].join(' ').includes(q.trim())), narrow = !!f || !!q.trim()
-  return <><p className="sub">לחץ על נושא כדי לראות את תתי-הנושאים, ועל תת-נושא כדי לעדכן אותו. המסך פתוח רק למי שהורשה.</p><Err>{err}</Err>
-    <input type="search" aria-label="חיפוש בתוכניות" placeholder="חיפוש נושא, מוביל או הערה" value={q} onChange={(e) => setQ(e.target.value)} />
-    <Chips label="סינון" options={[['', `הכול (${rows.length})`], ...Object.entries(PLAN).map(([k, [t]]): [string, string] => [k, t]), ['late', 'עבר היעד']]} value={f} onChange={setF} />
-    {[...new Set(list.map((r) => r.topic))].map((t) => { const l = list.filter((r) => r.topic === t); return <details key={t + narrow} className="card pad" open={narrow}><summary><span>{t} <span className="tag">{l.length}</span></span></summary>
-      <div className="sec">{l.map((r) => <One key={r.id + r.version} r={r} reload={load} />)}</div></details> })}
-    {!list.length && <p className="empty">אין נושאים שמתאימים לסינון.</p>}</>
+  const tabs = <Chips label="גיליון" options={[['sum', 'סיכום'], ...Object.entries(SHEETS).map(([k, s]): [string, string] => [k, s.name])]} value={tab} onChange={(x) => { setTab(x as SheetKey); setQ(''); setF(''); setOpen('') }} />
+  if (tab === 'sum') return <>{tabs}<div className="card pad wide-table"><h2>תוכנית עבודה 2027</h2><table className="sheet"><thead><tr><th>נושא</th><th>מדד</th><th>מצב</th></tr></thead><tbody>{summary(rows).map(([a, b, v]) => <tr key={b}><td>{a}</td><td>{b}</td><td><b><bdi>{v}</bdi></b></td></tr>)}</tbody></table></div></>
+
+  const s = SHEETS[tab], all = rows.filter((r) => r.sheet === tab), status = s.cols.find((x) => x.k === 'status' && x.options)
+  const list = all.filter((r) => (!f || (f === 'late' ? pastDue(r) : r.cells.status === f)) && [r.title, r.section, ...s.cols.map((x) => show(x, r))].join(' ').includes(q.trim())), narrow = !!f || !!q.trim()
+  const sections = [...new Set(list.map((r) => r.section))]
+  const pick = (r: PlanRow) => { setTable(false); setQ(r.title); setOpen(r.id) }
+  const one = (r: PlanRow) => <One key={r.id + r.version + (open === r.id)} r={r} start={open === r.id} reload={load} />
+  return <>{tabs}{s.hint(all.length) && <p className="sub">{s.hint(all.length)}</p>}<Err>{err}</Err>
+    <input type="search" aria-label="חיפוש בתוכניות" placeholder={`חיפוש ב${s.name}`} value={q} onChange={(e) => { setQ(e.target.value); setOpen('') }} />
+    {status && <Chips label="סטטוס" options={[['', `הכול (${all.length})`], ...status.options!.map((x): [string, string] => [x, x]), ['late', 'עבר היעד']]} value={f} onChange={setF} />}
+    <button className="btn" onClick={() => setTable(!table)}>{table ? 'תצוגת רשימה' : 'תצוגת טבלה, כמו באקסל'}</button>
+    {table ? <div className="card wide-table" tabIndex={0} role="region" aria-label={s.name}><table className="sheet"><thead><tr><th>#</th><th>{s.title}</th>{s.cols.map((x) => <th key={x.k}>{x.label}</th>)}</tr></thead>
+      {sections.map((t) => <tbody key={t}>{t && <tr className="sect"><th colSpan={s.cols.length + 2}>{t} · {list.filter((r) => r.section === t).length} {s.unit}</th></tr>}
+        {list.filter((r) => r.section === t).map((r) => <tr key={r.id}><td>{r.n}</td><td><button className="link" onClick={() => pick(r)}>{r.title}</button></td>{s.cols.map((x) => <td key={x.k}>{TONE[colValue(x, r)] ? <Tag v={colValue(x, r)} /> : show(x, r)}</td>)}</tr>)}</tbody>)}</table></div>
+      : sections.map((t) => { const l = list.filter((r) => r.section === t); return t ? <details key={tab + t + narrow} className="card pad" open={narrow}><summary><span>{t} <span className="sub">· {l.length} {s.unit}</span></span></summary><div className="sec">{l.map(one)}</div></details> : <div key={tab} className="card pad"><div className="sec">{l.map(one)}</div></div> })}
+    {!list.length && <p className="empty">אין שורות שמתאימות.</p>}</>
 }
-function One({ r, reload }: { r: Row; reload: () => Promise<void> }) {
-  const [v, set] = useState({ status: r.status as string, lead: r.lead, step: r.step, due: r.due ?? '', days_done: String(r.days_done ?? ''), note: r.note }), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
-  const save = async () => { setBusy(true); setErr(''); try { await call('save_plan', { p_id: r.id, p_base: r.version, p_row: v }); toast('הנושא נשמר'); await reload() } catch (e) { setErr(message(e)); if (e instanceof ApiError && e.code === 'CONFLICT') { toast(message(e)); await reload() } } finally { setBusy(false) } }
-  const facts = [['סוג', r.kind], ['אשכול', r.cluster], ['עדיפות', r.priority], ['יעד', r.goal], ['ימים בתכנון', r.days_plan]].filter(([, x]) => x)
-  return <details className="plan"><summary><span>{r.title} {r.status !== 'none' && <span className={'tag ' + PLAN[r.status][1]}>{PLAN[r.status][0]}</span>}{late(r) && <span className="tag bad">עבר היעד</span>}<span className="sub"> {[r.lead, r.due && fmtDate(r.due)].filter(Boolean).join(' · ')}</span></span></summary>
-    <div className="sec" style={{ gap: 14 }}>{facts.length > 0 && <p className="sub">{facts.map(([k, x]) => `${k}: ${x}`).join(' · ')}</p>}
-      <Chips label="סטטוס" options={Object.entries(PLAN).map(([k, [t]]) => [k, t])} value={v.status} onChange={(status) => set({ ...v, status })} />
-      <div className="two"><F label="מוביל"><input value={v.lead} maxLength={100} onChange={(e) => set({ ...v, lead: e.target.value })} /></F><F label="תאריך יעד"><input type="date" min="2020-01-01" max="2099-12-31" value={v.due} onChange={(e) => set({ ...v, due: e.target.value })} /></F></div>
-      <div className="two"><F label="אבן הדרך הבאה"><input value={v.step} maxLength={300} onChange={(e) => set({ ...v, step: e.target.value })} /></F><F label="ימים בפועל"><input inputMode="numeric" value={v.days_done} maxLength={4} onChange={(e) => set({ ...v, days_done: e.target.value.replace(/\D/g, '') })} /></F></div>
-      <F label="מה צריך, חסם או הערה"><textarea value={v.note} maxLength={1000} onChange={(e) => set({ ...v, note: e.target.value })} /></F>
+
+function One({ r, start, reload }: { r: PlanRow; start: boolean; reload: () => Promise<void> }) {
+  const s = SHEETS[r.sheet], edit = s.cols.filter((x) => !['fix', 'calc'].includes(x.kind)), [v, set] = useState(() => Object.fromEntries(edit.map((x) => [x.k, r.cells[x.k] ?? '']))), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
+  const save = async () => { setBusy(true); setErr(''); try { await call('save_plan_row', { p_id: r.id, p_base: r.version, p_cells: v }); toast('השורה נשמרה'); await reload() } catch (e) { setErr(message(e)); if (e instanceof ApiError && e.code === 'CONFLICT') { toast(message(e)); await reload() } } finally { setBusy(false) } }
+  const put = (k: string) => (x: string) => set({ ...v, [k]: x }), facts = s.cols.filter((x) => ['fix', 'calc'].includes(x.kind)).map((x) => [x.label, show(x, r)]).filter(([, x]) => x)
+  const state = r.sheet === 'people' || r.sheet === 'routines' ? colValue(s.cols.find((x) => x.k === 'state')!, r) : r.cells.status ?? '', sub = [r.cells.every, r.sheet === 'people' ? r.cells.coi && `ניגוד עניינים: ${r.cells.coi}` : r.cells.lead || r.cells.owner, r.cells.due && fmtDate(r.cells.due), r.sheet === 'metrics' && r.cells.goal].filter(Boolean).join(' · ')
+  const field = (x: Col) => {
+    const o = x.options ?? (x.kind === 'month' && isFiled(r.cells) ? ['הוגש', 'לא הוגש'] : undefined)
+    if (o) return <Chips key={x.k} label={x.label} options={o.map((y) => [y, y])} value={v[x.k]} onChange={(y) => put(x.k)(y === v[x.k] ? '' : y)} />
+    return <F key={x.k} label={x.label}>{x.kind === 'long' ? <textarea rows={2} maxLength={1000} value={v[x.k]} onChange={(e) => put(x.k)(e.target.value)} /> : x.kind === 'date' ? <input type="date" min="2020-01-01" max="2099-12-31" value={v[x.k]} onChange={(e) => put(x.k)(e.target.value)} />
+      : x.kind === 'num' || x.kind === 'month' ? <input inputMode={x.kind === 'num' ? 'numeric' : 'decimal'} maxLength={12} value={v[x.k]} onChange={(e) => put(x.k)(e.target.value.replace(x.kind === 'num' ? /\D/g : /[^\d.-]/g, ''))} /> : <input maxLength={300} value={v[x.k]} onChange={(e) => put(x.k)(e.target.value)} />}</F>
+  }
+  return <details className="plan" open={start || undefined}><summary><span>{r.n}. {r.title} <Tag v={state} />{r.cells.urgent && <span className="tag bad">{r.cells.urgent}</span>}{pastDue(r) && <span className="tag bad">עבר היעד</span>}{sub && <span className="sub"> {sub}</span>}</span></summary>
+    <div className="sec" style={{ gap: 14 }}>{facts.length > 0 && <dl>{facts.map(([k, x]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd>{x}</dd></div>)}</dl>}
+      {r.sheet === 'metrics' ? <div className={isFiled(r.cells) ? 'sec' : 'two'}>{edit.map(field)}</div> : edit.map(field)}
       <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => void save()}>שמור</button></div></details>
 }

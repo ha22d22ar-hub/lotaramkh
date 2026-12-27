@@ -2,7 +2,7 @@ import { SOUNDS } from '../lib/sound'
 import { useEffect, useState } from 'react'
 import { call, message } from '../lib/api'
 import { fmtDate, fmtTime } from '../lib/dates'
-import { countText, FIELDS, GREETS, AVAIL, CLEAR, PLAN, KINDS, PERMS, place, PRIORITIES, REPEATS, REPORT_TYPES, ROLES, REQ_KINDS, REQ_STATES } from '../lib/model'
+import { countText, FIELDS, GREETS, AVAIL, CLEAR, KINDS, PERMS, place, PRIORITIES, REPEATS, REPORT_TYPES, ROLES, REQ_KINDS, REQ_STATES } from '../lib/model'
 import { sync } from '../lib/store'
 import { entries, LEVELS, pathName, whoName } from '../lib/library'
 import { DAYS, ROTA } from '../lib/routines.ts'
@@ -52,7 +52,6 @@ export function show(m: Meta, field: string, v: unknown, entity: string): string
   if (field === 'req_kind') return REQ_KINDS[v as keyof typeof REQ_KINDS] ?? String(v)
   if (field === 'req_state') return REQ_STATES[v as keyof typeof REQ_STATES]?.[0] ?? String(v)
   if (field === 'req_day' || field === 'ev_day' || field === 'clear_until' || field === 'release_day' || field === 'birthday') return fmtDate(String(v))
-  if (field === 'plan_status') return PLAN[v as keyof typeof PLAN]?.[0] ?? String(v)
   if (field === 'clear_state') return CLEAR[v as keyof typeof CLEAR]?.[0] ?? String(v)
   if (field === 'dow') return DAYS[v as number]
   if (field === 'takers') return (v as string[]).map(person).join(', ')
