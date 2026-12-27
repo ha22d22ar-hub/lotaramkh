@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { addDays, fmtDate, parse, today, weekStart } from '../lib/dates'
-import { appCfg, awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck, desks, leads, stockEditor, teamNames, GREETS } from '../lib/model'
+import { appCfg, runsTzelem, awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck, desks, leads, stockEditor, teamNames, GREETS } from '../lib/model'
 import { byDue, dueText } from '../lib/tasks'
 import { canControl } from './Control'
 import { call } from '../lib/api'
@@ -37,7 +37,7 @@ export function Home() {
   const stale = all.filter((r) => isStale(r, m.settings.textile.value.stale_days) && (r.assignees.includes(me) || r.created_by === me))
   const textileApprove = has(m, 'approve') && has(m, 'textile') ? all.filter((r) => r.kind === 'textile' && r.status === 'waiting_approval') : []
   const week = totals(select(all, emptyFilter(), () => ''))
-  const toApprove = has(m, 'approve') ? all.filter((r) => r.kind === 'report' && r.status === 'submitted' && !r.data.dept) : []
+  const toApprove = all.filter((r) => r.kind === 'report' && r.status === 'submitted' && !r.data.dept && (has(m, 'approve') || runsTzelem(m, r)))
   const access = has(m, 'task') ? all.filter((r) => isOpen(r) && awaitingAccess(m, r).length) : []
 
   const clock = new Date().toTimeString().slice(0, 5)

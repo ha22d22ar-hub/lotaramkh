@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ApiError, call, message } from '../lib/api'
 import { fmtDate, fmtTime, today } from '../lib/dates'
-import { access, awaitingAccess, canDelete, has, REPORT_TYPES, reportList } from '../lib/model'
+import { access, approvesReport, awaitingAccess, canDelete, has, REPORT_TYPES, reportList } from '../lib/model'
 import { save, useStore } from '../lib/store'
 import type { AuditRow, Patch, Rec } from '../lib/types'
 import { go } from '../nav'
@@ -59,7 +59,7 @@ export function RecordView({ r }: { r: Rec }) {
     {r.kind === 'meeting' && r.status === 'planned' && mode === 'full' && r.on_date! <= today() && <div className="btns">
       <button className="btn main" onClick={() => put({ status: 'held' }, 'נרשם שהפגישה התקיימה')}>התקיימה</button>
       <button className="btn" onClick={() => put({ status: 'cancelled' }, 'נרשם שהפגישה בוטלה')}>לא התקיימה</button></div>}
-    {(r.kind === 'report' && r.status === 'submitted' || r.kind === 'doc' && r.status === 'recorded') && has(m, 'approve') && has(m, r.kind) && <div className="btns">
+    {(r.kind === 'report' && r.status === 'submitted' || r.kind === 'doc' && r.status === 'recorded') && approvesReport(m, r) && <div className="btns">
       <button className="btn main" onClick={() => put({ status: 'approved' }, 'אושר')}>אשר</button>
       {r.kind === 'report' && <button className="btn" onClick={() => setAsking('return')}>החזר לתיקון</button>}</div>}
     {asking === 'return' && <Ask label="מה צריך לתקן?" ok="החזר" onCancel={() => setAsking('')} onOk={(t) => { setAsking(''); void put({ status: 'returned', data: { review_note: t } }, 'הוחזר לתיקון') }} />}

@@ -80,7 +80,7 @@ function Checks() {
 
 function TzelemPeople() {
   const { settings: s, people } = useMeta(), { value, version } = s.tzelem_people, [v, set] = useState(value), { save, err, busy } = useSave('tzelem_people', version, () => {})
-  return <details className="card pad"><summary>{SETTING_NAMES.tzelem_people}</summary><div className="sec" style={{ gap: 16 }}><p className="sub">מנהלים רואים הכול. מי שנבחר כאן רואה את כל הספירות, כולל שמות ומספרים, וממלא ספירה חדשה מהרשימה האחרונה.</p>
+  return <details className="card pad"><summary>{SETTING_NAMES.tzelem_people}</summary><div className="sec" style={{ gap: 16 }}><p className="sub">מנהלים רואים הכול. מי שנבחר כאן רואה את כל הספירות, כולל שמות ומספרים, ממלא ספירה חדשה מהרשימה האחרונה, וגם עורך, מאשר, מחזיר לתיקון ומוחק ספירות. בדוחות אחרים אין לו הרשאה כזו.</p>
     <Chips label="מי ממלא" options={people.filter((p) => (p.active && p.role !== 'manager' && p.role !== 'reservist') || v.includes(p.id)).map((p) => [p.id, p.full_name])} value={v} onChange={(x) => set(toggle(v, x))} />
     <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => void save(v)}>שמור</button></div></details>
 }

@@ -99,9 +99,13 @@ export function fileCan(m: Meta, r: Rec, what: 'edit' | 'get' | 'delete'): boole
   const f = m.folders.find((x) => x.id === r.data.folder)
   return acl ? inAud(m, acl.edit) || (what === 'get' && inAud(m, acl.get)) : !!f && (what === 'edit' ? f.edit : f.get)
 }
+/** שולט בדוח ספירת צל״ם. מראה של app.runs_tzelem בשרת. */
+export const runsTzelem = (m: Meta, r: Rec) => r.kind === 'report' && r.data.report_type === 'tzelem' && m.me.role !== 'reservist' && !!m.settings.tzelem_people?.value.includes(m.me.id)
+export const approvesReport = (m: Meta, r: Rec) => (has(m, 'approve') && has(m, r.kind)) || runsTzelem(m, r)
 /** מראה של כללי השרת, כדי לא להציג כפתורים שייכשלו. ההכרעה תמיד בשרת. */
 export function access(m: Meta, r: Rec): 'full' | 'own' | 'progress' | 'read' {
   if (r.kind === 'file') return fileCan(m, r, 'edit') ? 'full' : 'read'
+  if (runsTzelem(m, r)) return 'full'
   if (r.kind === 'task' ? r.approved_by && !canApprove(m, r) : (r.status === 'approved' || (r.kind === 'textile' && r.approved_by)) && !has(m, 'approve')) return 'read'
   if (has(m, r.kind) || leads(m, r.team_id) || ((r.kind === 'inventory' || r.kind === 'move') && stockEditor(m, r.team_id))) return 'full'
   if (r.created_by === m.me.id && ['task', 'doc', 'report', 'textile'].includes(r.kind)) return 'own'
@@ -112,7 +116,7 @@ export function access(m: Meta, r: Rec): 'full' | 'own' | 'progress' | 'read' {
 /** אישור ביצוע של משימה: מנהל, סגן מורשה, או המפקד שפתח אותה */
 export const canApprove = (m: Meta, r: Rec) => has(m, 'task') || (r.created_by === m.me.id && leads(m, r.team_id))
 export const canDelete = (m: Meta, r: Rec) => r.kind === 'file' ? fileCan(m, r, 'delete') :
-  has(m, r.kind) || (r.kind === 'task' && r.created_by === m.me.id && leads(m, r.team_id))
+  has(m, r.kind) || runsTzelem(m, r) || (r.kind === 'task' && r.created_by === m.me.id && leads(m, r.team_id))
 
 export const unacked = (r: Rec) => (isOpen(r) ? r.assignees.filter((a) => !r.data.acks?.[a]) : [])
 /** הושלמה ומחכה לעין של מי שפתח אותה. משימה שאדם רשם לעצמו לא צריכה אישור. */

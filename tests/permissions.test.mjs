@@ -1006,8 +1006,13 @@ test('ספירת צל״ם: מי שנבחר רואה את כל הספירות, א
   const arms = await mk('tzelem'), other = await mk('security'), sees = async (u) => { const v = await rpc(db, U[u].claims, 'visible_index', {}); return [arms in v, other in v] }
   expect(await sees('lead')).toEqual([false, false]); expect(await code(setting('lead', 'tzelem_people', [U.lead.id]))).toBe('DENIED'); expect(await code(setting('manager', 'tzelem_people', {}))).toBe('INVALID')
   await setting('manager', 'tzelem_people', [U.lead.id]); expect(await sees('lead')).toEqual([true, false]); expect(await sees('soldier')).toEqual([false, false])
-  expect(await code(rpc(db, U.lead.claims, 'save_record', { p_id: arms, p_base: 1, p_patch: { title: 'x' }, p_op: randomUUID(), p_ops: [], p_client_at: null }))).toBe('DENIED')
-  await setting('manager', 'tzelem_people', []); expect(await sees('lead')).toEqual([false, false])
+  // שליטה מלאה בספירות, ורק בהן: עריכה של דוח מאושר, החזרה, אישור ומחיקה
+  const ver = async (id) => (await db.query('select version v from app.records where id = $1', [id])).rows[0].v, act = async (u, id, patch) => code(save(u, id, await ver(id), patch))
+  expect(await act('lead', arms, { title: 'ספירה שנערכה' })).toBe('OK'); expect(await act('lead', arms, { data: { report_type: 'security' } })).toBe('DENIED'); expect(await act('lead', arms, { team_id: (await db.query('select team_id t from app.profiles where id = $1', [U.lead.id])).rows[0].t })).toBe('DENIED')
+  expect(await act('lead', arms, { status: 'returned', data: { review_note: 'חסר' } })).toBe('OK'); expect(await act('lead', arms, { status: 'approved' })).toBe('OK')
+  for (const p of [{ title: 'x' }, { status: 'returned' }, { deleted: true }]) expect(await act('lead', other, p)).not.toBe('OK')
+  expect(await act('soldier', arms, { title: 'x' })).not.toBe('OK'); const gone = await mk('tzelem'); expect(await act('lead', gone, { deleted: true })).toBe('OK')
+  await setting('manager', 'tzelem_people', []); expect(await sees('lead')).toEqual([false, false]); expect(await act('lead', arms, { title: 'y' })).not.toBe('OK')
 })
 
 test('לו״ז אישי: כל אחד לעצמו, מפקד לצוות שלו, מנהל לכולם', async () => {
@@ -1040,6 +1045,19 @@ test('יומן שבוטל: לא מוצע לאף אחד גם כשהסודות מ�
   await db.query(`insert into app.private values ('calendar_ready','true') on conflict (key) do update set value = 'true'`); expect(await ready()).toBe(true)
   await db.query(`insert into app.private values ('calendar_stopped','true')`); expect(await ready()).toBe(false); expect(await code(rpc(db, U.manager.claims, 'calendar_start', {}))).not.toBe('OK')
   await db.query(`delete from app.private where key = 'calendar_stopped'`); await db.query(`update app.private set value = $1 where key = 'calendar_ready'`, [was ?? 'false'])
+})
+
+test('מנהל המחלקה מקבל התראה על כל פעולה, חוץ משל הבעלים ושל עצמו, ובלי כפילויות', async () => {
+  const boss = (await db.query('select app.manager() m')).rows[0].m, last = async () => Number((await db.query('select coalesce(max(id),0) i from app.notices')).rows[0].i)
+  const run = async (f) => { const i = await last(); await f(); return (await db.query('select key k, title t, body b, url u from app.notices where profile_id = $1 and id > $2 order by id', [boss, i])).rows }
+  const key = Object.keys(U).find((k) => U[k].id === boss), other = Object.keys(U).find((k) => k === 'soldier'), doc = (u, x = {}) => create(u, { kind: 'doc', title: 'תיעוד לבדיקת התראה', on_date: s.today, ...x })
+  const own = (await db.query('select id from app.profiles where owner')).rows.map((x) => x.id); await db.query('update app.profiles set owner = false where owner')
+  let rec; const n = await run(async () => { rec = await doc(other) }); expect(n).toHaveLength(1); expect(n[0].t).toMatch(/: הוספה, תיעוד$/); expect(n[0].b).toMatch(/^תיעוד לבדיקת התראה\. \d/); expect(n[0].u).toBe('r/' + rec.id)
+  expect(await run(() => doc(key))).toEqual([])
+  expect(await run(() => create(other, { kind: 'report', title: 'דוח', on_date: s.today, data: { report_type: 'infra', sections: { 'א': 'ב' } } }))).toHaveLength(1)
+  await db.query(`update app.profiles set role = 'manager', owner = true where id = $1`, [U.soldier.id])
+  expect(await run(() => doc(other))).toEqual([]); expect(await run(() => create(other, { kind: 'report', title: 'דוח', on_date: s.today, data: { report_type: 'infra', sections: { 'א': 'ב' } } }))).toEqual([])
+  await db.query(`update app.profiles set role = 'soldier', owner = false where id = $1`, [U.soldier.id]); await db.query('update app.profiles set owner = true where id = any($1)', [own])
 })
 
 test('סיכום דוחות: יום חמישי ב-20:00, פעם אחת, רק למנהל המחלקה', async () => {
