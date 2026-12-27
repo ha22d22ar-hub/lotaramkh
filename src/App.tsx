@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { configured } from './lib/api'
-import { appCfg, has, KINDS, REPORTS, type NewReport } from './lib/model'
+import { desks, seesClearance, appCfg, has, KINDS, REPORTS, type NewReport } from './lib/model'
 import { noticeTo, signOut, start, useStore } from './lib/store'
 import type { Kind } from './lib/types'
 import { back, go, useRoute } from './nav'
@@ -16,7 +16,9 @@ import { RoutineForm, RoutinesPrint, RoutinesScreen, RoutineView, RunView } from
 import { MustersScreen } from './screens/Musters'
 import { Cleaning, WeekPlan } from './screens/Cleaning'
 import { ReleasesScreen } from './screens/Releases'
-import { SignoutsScreen } from './screens/Signouts'
+import { ClearancesScreen } from './screens/Clearances'
+import { ScheduleScreen } from './screens/Schedule'
+import { DeskScreen, SignoutsScreen } from './screens/Signouts'
 import { MessageForm, Messages, Popup, usePopups } from './screens/Messages'
 import { ExportScreen, RecPrint } from './screens/Export'
 import { Bell, Inbox } from './screens/Inbox'
@@ -116,6 +118,9 @@ export function App() {
       case 'export': return ['ייצוא נתונים', <ExportScreen />]
       case 'messages': return b === 'new' ? ['הודעה חדשה', <MessageForm />] : ['הודעות', <Messages />]
       case 'signouts': return ['חתימה על ציוד', <SignoutsScreen />]
+      case 'schedule': return ['לו״ז אישי', <ScheduleScreen key={location.hash} query={query} />]
+      case 'clearances': return seesClearance(s.meta!) ? ['סטטוס סיווגים', <ClearancesScreen />] : missing
+      case 'desk': { const t = desks(s.meta!).find((x) => x.id === query.get('t')); return t ? ['החתמות ' + t.name, <DeskScreen key={t.id} team={t} />] : missing }
       case 'releases': return ['תאריכים אישיים', <ReleasesScreen />]
       case 'musters': return ['מסדרים', <><Cleaning />{(s.meta!.me.role === 'manager' || s.meta!.musters?.some((x) => x.mark)) && <MustersScreen />}</>]
       case 'week-plan': return ['לו״ז שבועי', <WeekPlan />]

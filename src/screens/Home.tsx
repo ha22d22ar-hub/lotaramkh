@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { addDays, fmtDate, parse, today, weekStart } from '../lib/dates'
-import { appCfg, awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck, leads, stockEditor, teamNames, GREETS } from '../lib/model'
+import { appCfg, awaitingAccess, canApprove, canCreate, has, isCheckDue, isLate, isOpen, toApprove as doneCheck, desks, leads, stockEditor, teamNames, GREETS } from '../lib/model'
 import { byDue, dueText } from '../lib/tasks'
 import { canControl } from './Control'
 import { call } from '../lib/api'
@@ -74,6 +74,7 @@ export function Home() {
     </div>
     {!m.me.greet && <GreetPick />}
     {!!m.signouts?.confirm && <div className="ask"><b>החזרת ציוד</b><span>{m.signouts.confirm === 1 ? 'פריט אחד ממתין' : `${m.signouts.confirm} פריטים ממתינים`} לאישור שלך.</span><button className="btn main" onClick={() => go('signouts')}>בדוק ואשר</button></div>}
+    {!!m.signouts?.desk && desks(m).length > 0 && <div className="ask"><b>החזרת ציוד, {desks(m)[0].name}</b><span>{m.signouts.desk === 1 ? 'פריט אחד ממתין' : `${m.signouts.desk} פריטים ממתינים`} לאישור שלך.</span><button className="btn main" onClick={() => go('desk?t=' + desks(m)[0].id)}>בדוק ואשר</button></div>}
     {clean && m.cleaning && (m.cleaning.mark && !m.cleaning.done ? <div className="ask"><b>היום {KIND[clean.kind]}</b><span>{[WHO[clean.who], clean.place].filter(Boolean).join(', ')}. צריך לסמן שנעשה עד {clean.due}.</span><button className="btn main" onClick={() => go('musters')}>פתח את המסדר</button></div>
       : <button className="note" style={{ width: '100%', textAlign: 'start' }} onClick={() => go('musters')}><span><b>היום {KIND[clean.kind]}</b>, {[WHO[clean.who], clean.place].filter(Boolean).join(', ')}. {m.cleaning.done ? 'נעשה.' : `לסיים עד ${clean.due}.`}</span></button>)}
     {m.musters?.map((x) => x.mark && !x.sent ? <div key={x.id} className="ask"><b>{x.title}</b><span>היום{x.at && ` בשעה ${x.at}`}. צריך לסמן מי לא הגיע.</span><button className="btn main" onClick={() => go('musters')}>סמן מי לא הגיע</button></div>

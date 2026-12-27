@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { call, message } from '../lib/api'
 import { fmtTime } from '../lib/dates'
-import { canMessage, inTeam, leads } from '../lib/model'
+import { canMessage, inTeam, leads, soldierTo } from '../lib/model'
 import { armSound, play, SOUNDS, type Sound } from '../lib/sound'
 import { useSave } from './Settings'
 import { ackPopup, sync, useStore } from '../lib/store'
 import { go } from '../nav'
 import { Chips, Err, F, Section, toast, toggle, useMeta } from '../ui'
 
-interface Msg { id: string; body: string; at: string; from: string; ended_at: string | null; audience: string | null; mine: { acked_at: string | null } | null; people: { name: string; active: boolean; acked_at: string | null }[] | null }
+interface Msg { id: string; body: string; at: string; from: string; cmd?: boolean; ended_at: string | null; audience: string | null; mine: { acked_at: string | null } | null; people: { name: string; active: boolean; acked_at: string | null }[] | null }
 
 /** ההודעה הראשונה שמחכה לאישור. מכסה את כל האפליקציה עד שמאשרים. */
 export const usePopups = () => { const { meta, acked } = useStore(); return meta?.popups?.filter((x) => !acked.has(x.id)) ?? [] }
@@ -20,15 +20,15 @@ export function Popup() {
   if (!x) return null
   const ok = async () => { setBusy(true); setErr(''); try { await ackPopup(x.id) } catch (e) { console.error(e); setErr('לא הצלחנו לשמור את האישור במכשיר. נסה שוב.') } finally { setBusy(false) } }
   return <div className="popup"><div key={x.id} role="alertdialog" aria-modal="true" aria-labelledby="popup-t" aria-describedby="popup-b">
-    <h2 id="popup-t">פקודה!</h2><p><b>הודעה מ{x.from}</b></p><p className="sub">{fmtTime(x.at)}{list.length > 1 && ` · עוד ${list.length - 1} אחריה`}</p>
+    <h2 id="popup-t">{x.cmd === false ? 'הודעה' : 'פקודה!'}</h2><p><b>הודעה מ{x.from}</b></p><p className="sub">{fmtTime(x.at)}{list.length > 1 && ` · עוד ${list.length - 1} אחריה`}</p>
     <p id="popup-b" className="pre">{x.body}</p><Err>{err}</Err>
     <button className="btn main big" autoFocus disabled={busy} onClick={ok}>קראתי ואישרתי</button></div></div>
 }
 
 export function MessageForm() {
   const m = useMeta(), boss = m.me.role === 'manager', [id] = useState(() => crypto.randomUUID()), [body, setBody] = useState(''), [to, setTo] = useState<string[]>([]), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
-  if (!canMessage(m)) return <Err>רק מנהלים ומפקדי צוותים יכולים לשלוח הודעות.</Err>
-  const teams = m.teams.filter((t) => t.active && (boss || leads(m, t.id))), people = m.people.filter((p) => p.active && p.id !== m.me.id && (boss || leads(m, p.team_id))), head = boss ? undefined : m.people.find((p) => p.id === m.head && p.active)
+  if (!canMessage(m)) return <Err>אין לך הרשאה לשלוח הודעות.</Err>
+  const teams = m.teams.filter((t) => t.active && (boss || leads(m, t.id))), people = m.people.filter((p) => p.active && p.id !== m.me.id && (boss || leads(m, p.team_id))), direct = soldierTo(m), head = boss || direct.length ? undefined : m.people.find((p) => p.id === m.head && p.active)
   const all = to.includes('all'), n = people.filter((p) => to.includes('p:' + p.id)).length
   const reach = m.people.filter((p) => p.active && p.id !== m.me.id && (to.includes('p:' + p.id) || (p.role !== 'reservist' && (all || teams.some((t) => to.includes('t:' + t.id) && inTeam(p, t.id)))))).length
   const flip = (k: string) => setTo(k === 'all' ? (all ? [] : ['all']) : to.includes(k) ? to.filter((x) => x !== k) : [...to.filter((x) => x !== 'all'), k])
@@ -39,7 +39,7 @@ export function MessageForm() {
   }
   return <form className="card pad" onSubmit={(e) => { e.preventDefault(); void send() }}>
     <F label="מה ההודעה?" hint="ההודעה תקפוץ על המסך של כל נמען, ולא תיעלם עד שיאשר."><textarea rows={5} maxLength={1000} value={body} onChange={(e) => setBody(e.target.value)} /></F>
-    <Chips label={boss ? 'לאיזה צוות?' : 'למי לשלוח?'} options={[...(boss ? [['all', 'כל המחלקה']] as [string, string][] : []), ...teams.map((t): [string, string] => ['t:' + t.id, t.name]), ...(head ? [['p:' + head.id, head.full_name]] as [string, string][] : [])]} value={to} onChange={flip} />
+    <Chips label={boss ? 'לאיזה צוות?' : 'למי לשלוח?'} options={[...(boss ? [['all', 'כל המחלקה']] as [string, string][] : []), ...teams.map((t): [string, string] => ['t:' + t.id, t.name]), ...(head ? [head] : direct).map((p): [string, string] => ['p:' + p.id, p.full_name])]} value={to} onChange={flip} />
     {!all && people.length > 0 && <details open={n > 0 || undefined}><summary>לבחור אנשים בשם{n > 0 && ` (${n})`}</summary><Chips label="אנשים" options={people.map((p) => ['p:' + p.id, p.full_name + (p.role === 'reservist' ? ' (מילואים)' : '')])} value={to} onChange={flip} /></details>}
     <Err>{err}</Err>
     <button className="btn main big" disabled={busy || !body.trim() || !reach}>{busy ? 'שולח…' : reach === 1 ? 'שלח לאדם אחד' : reach ? `שלח ל-${reach} אנשים` : 'שלח הודעה'}</button>
@@ -57,7 +57,7 @@ function SoundPick() {
 function Item({ x, reload }: { x: Msg; reload: () => void }) {
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false), wait = x.people?.filter((p) => !p.acked_at && p.active) ?? [], done = x.people?.filter((p) => p.acked_at) ?? []
   const run = async (fn: string, msg: string) => { setBusy(true); setErr(''); try { await call(fn, { p_id: x.id }); toast(msg); void sync(); reload() } catch (e) { setErr(message(e)) } finally { setBusy(false) } }
-  return <div className="card pad"><div><p className="cmd">פקודה!</p><p className="pre"><b>{x.body}</b></p><p className="sub">{x.from}, {fmtTime(x.at)}{x.audience && ` · אל: ${x.audience}`}</p></div>
+  return <div className="card pad"><div>{x.cmd !== false && <p className="cmd">פקודה!</p>}<p className="pre"><b>{x.body}</b></p><p className="sub">{x.from}, {fmtTime(x.at)}{x.audience && ` · אל: ${x.audience}`}</p></div>
     {x.mine && <p className="sub">{x.mine.acked_at ? `אישרת ב-${fmtTime(x.mine.acked_at)}` : 'עוד לא אישרת'}</p>}
     {x.people && <>
       <p className="chips"><span className={'tag ' + (wait.length ? 'bad' : 'ok')}>{wait.length ? `אישרו ${done.length} מתוך ${done.length + wait.length}` : 'כולם אישרו'}</span>{x.ended_at && <span className="tag">הופסקה</span>}</p>

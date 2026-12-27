@@ -6,7 +6,7 @@ import { Chips, DraftNote, Err, F, toast, toggle, useDraft, useMeta } from '../u
 import { SETTING_NAMES } from './Audit'
 import { CountEditor } from './Counts'
 
-type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'app' | 'stock_editors' | 'cmd_sound' | 'cleaning' | 'week_plan' | 'stock_list' | 'library' | 'weekly' | 'presentation_template'>
+type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'app' | 'stock_editors' | 'tzelem_people' | 'sign_desks' | 'clearance_people' | 'cmd_sound' | 'cleaning' | 'week_plan' | 'stock_list' | 'library' | 'weekly' | 'presentation_template'>
 
 export function SettingsScreen() {
   const { settings: s } = useMeta()
@@ -15,6 +15,8 @@ export function SettingsScreen() {
     <TaskRules key={'k' + s.tasks.version} />
     <TextileRules key={'t' + s.textile.version} />
     <Checks key={'i' + s.inventory.version} />
+    {s.tzelem_people && <TzelemPeople key={'tz' + s.tzelem_people.version} />}
+    {s.sign_desks && <SignDesks key={'sd' + s.sign_desks.version} />}
     {s.stock_editors && <StockEditors key={'se' + s.stock_editors.version} />}
     <SignoutRules key={'o' + s.signouts.version} />
     <Library key={'l' + s.library.version} />
@@ -73,6 +75,28 @@ function Checks() {
   const { settings: s } = useMeta(), d = useDraft('set-inventory', () => ({ ...s.inventory.value, version: s.inventory.version })), { save, err, busy } = useSave('inventory', d.value.version, d.done)
   return <details className="card pad"><summary>בדיקות ציוד</summary><div className="sec" style={{ gap: 16 }}><F label="להציג בדיקות כמה ימים מראש"><input type="number" min={1} max={365} value={d.value.check_days} onChange={(e) => d.set({ check_days: +e.target.value })} /></F>
     <Err>{err}</Err><button className="btn main" disabled={busy || d.value.check_days < 1} onClick={() => save({ check_days: d.value.check_days })}>שמור</button></div></details>
+}
+
+function TzelemPeople() {
+  const { settings: s, people } = useMeta(), { value, version } = s.tzelem_people, [v, set] = useState(value), { save, err, busy } = useSave('tzelem_people', version, () => {})
+  return <details className="card pad"><summary>{SETTING_NAMES.tzelem_people}</summary><div className="sec" style={{ gap: 16 }}><p className="sub">מנהלים רואים הכול. מי שנבחר כאן רואה את כל הספירות, כולל שמות ומספרים, וממלא ספירה חדשה מהרשימה האחרונה.</p>
+    <Chips label="מי ממלא" options={people.filter((p) => (p.active && p.role !== 'manager' && p.role !== 'reservist') || v.includes(p.id)).map((p) => [p.id, p.full_name])} value={v} onChange={(x) => set(toggle(v, x))} />
+    <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => void save(v)}>שמור</button></div></details>
+}
+
+export function ClearancePeople() {
+  const { settings: s, people } = useMeta(), { value, version } = s.clearance_people, [v, set] = useState(value), { save, err, busy } = useSave('clearance_people', version, () => {})
+  return <details className="card pad"><summary>{SETTING_NAMES.clearance_people}</summary><div className="sec" style={{ gap: 16 }}><p className="sub">מנהלים תמיד רואים. מי שנבחר כאן רואה ומעדכן את הסיווגים של כל החיילים.</p>
+    <Chips label="מי עוד רואה" options={people.filter((p) => (p.active && p.role !== 'manager' && p.role !== 'reservist') || v.includes(p.id)).map((p) => [p.id, p.full_name])} value={v} onChange={(x) => set(toggle(v, x))} />
+    <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => void save(v)}>שמור</button></div></details>
+}
+
+function SignDesks() {
+  const { settings: s, people, teams } = useMeta(), { value, version } = s.sign_desks, [v, set] = useState(value), { save, err, busy } = useSave('sign_desks', version, () => {})
+  return <details className="card pad"><summary>{SETTING_NAMES.sign_desks}</summary><div className="sec" style={{ gap: 16 }}><p className="sub">בצוות שנבחר, רק האחראים והמנהלים מחתימים על הציוד, במכשיר שלהם. הציוד הזה לא מופיע במסך החתימה הרגיל.</p>
+    <Chips label="באיזה צוותים" options={teams.filter((t) => t.active || v[t.id]).map((t) => [t.id, t.name])} value={Object.keys(v)} onChange={(id) => set(v[id] ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== id)) : { ...v, [id]: [] })} />
+    {teams.filter((t) => v[t.id]).map((t) => <Chips key={t.id} label={`מי מחתים ב${t.name}`} options={people.filter((p) => (p.active && p.role !== 'manager' && p.role !== 'reservist') || v[t.id].includes(p.id)).map((p) => [p.id, p.full_name])} value={v[t.id]} onChange={(x) => set({ ...v, [t.id]: toggle(v[t.id], x) })} />)}
+    <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => void save(v)}>שמור</button></div></details>
 }
 
 function StockEditors() {
