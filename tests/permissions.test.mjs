@@ -1176,9 +1176,11 @@ test('דוח צל״ם: כל יום ב-18:00, רק למי שממלא ועוד ל�
   } finally { await db.query('rollback') }
 })
 
-test('מערכת ההודעות נמחקה: אין פונקציות, ואין גישה למה שנשמר', async () => {
+test('מערכת ההודעות נמחקה: אין פונקציות, טבלאות או הגדרת צליל', async () => {
   for (const f of ['send_message', 'list_messages', 'ack_message', 'remind_message', 'end_message']) await expect(rpc(db, U.manager.claims, f, {})).rejects.toThrow()
   expect((await pull('soldier')).meta.popups).toBeUndefined()
+  expect((await db.query(`select to_regclass('app.messages') a, to_regclass('app.message_people') b, (select count(*)::int from app.settings where key = 'cmd_sound') c`)).rows[0]).toEqual({ a: null, b: null, c: 0 })
+  await expect(db.query(`delete from app.settings where key = 'tasks'`)).rejects.toThrow() // ההגנה ממחיקת הגדרות חזרה לפעול
 })
 
 describe('ביקורת', () => {

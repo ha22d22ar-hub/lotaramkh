@@ -1,4 +1,4 @@
--- מערכת ההודעות נמחקה. ההודעות שכבר נשלחו נשארות נעולות במסד, בלי שום דרך להגיע אליהן מהאפליקציה.
+-- מערכת ההודעות נמחקה. ההודעות עצמן נמחקות ב-20261222120061.
 CREATE OR REPLACE FUNCTION public.sync_pull(p_cursor bigint, p_meta text)
  RETURNS jsonb
  LANGUAGE plpgsql
