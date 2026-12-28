@@ -9,15 +9,16 @@ const show = (x: Col, r: PlanRow) => { const v = colValue(x, r); return v && isD
 const Tag = ({ v }: { v: string }) => (v ? <span className={'tag ' + (TONE[v] ?? '')}>{v}</span> : null)
 
 /** תוכנית העבודה במבנה של האקסל. נטען מהשרת בכל פתיחה ולא נשמר במכשיר. */
-export function PlansScreen() {
-  const [rows, setRows] = useState<PlanRow[]>(), [err, setErr] = useState(''), [tab, setTab] = useState<'sum' | SheetKey>('projects'), [q, setQ] = useState(''), [f, setF] = useState(''), [table, setTable] = useState(false), [open, setOpen] = useState('')
+export function PlansScreen({ only }: { only?: SheetKey }) {
+  const [rows, setRows] = useState<PlanRow[]>(), [err, setErr] = useState(''), [tab, setTab] = useState<'sum' | SheetKey>(only ?? 'projects'), [q, setQ] = useState(''), [f, setF] = useState(''), [table, setTable] = useState(false), [open, setOpen] = useState('')
   const load = () => call<PlanRow[]>('list_plan_rows', { p_year: 2027 }).then((x) => { setRows(x); setErr('') }, (e) => setErr(message(e)))
   useEffect(() => { void load() }, [])
   if (!rows) return err ? <Err>{err}</Err> : <p className="empty">טוען…</p>
   if (!rows.length) return <p className="empty">עוד לא הוכנסו תוכניות.</p>
-  const tabs = <Chips label="גיליון" options={[['sum', 'סיכום'], ...Object.entries(SHEETS).map(([k, s]): [string, string] => [k, s.name])]} value={tab} onChange={(x) => { setTab(x as SheetKey); setQ(''); setF(''); setOpen('') }} />
+  const tabs = !only && <Chips label="גיליון" options={[['sum', 'סיכום'], ...Object.entries(SHEETS).filter(([k]) => k !== 'people').map(([k, s]): [string, string] => [k, s.name])]} value={tab} onChange={(x) => { setTab(x as SheetKey); setQ(''); setF(''); setOpen('') }} />
   if (tab === 'sum') return <>{tabs}<div className="card pad wide-table"><h2>תוכנית עבודה 2027</h2><table className="sheet"><thead><tr><th>נושא</th><th>מדד</th><th>מצב</th></tr></thead><tbody>{summary(rows).map(([a, b, v]) => <tr key={b}><td>{a}</td><td>{b}</td><td><b><bdi>{v}</bdi></b></td></tr>)}</tbody></table></div></>
 
+  if (tab === 'demos') return <>{tabs}<Err>{err}</Err><div className="sec">{rows.filter((r) => r.sheet === 'demos').map((r) => <Demo key={r.id + r.version} r={r} reload={load} />)}</div></>
   const s = SHEETS[tab], all = rows.filter((r) => r.sheet === tab), status = s.cols.find((x) => x.k === 'status' && x.options)
   const list = all.filter((r) => (!f || (f === 'late' ? pastDue(r) : r.cells.status === f)) && [r.title, r.section, ...s.cols.map((x) => show(x, r))].join(' ').includes(q.trim())), narrow = !!f || !!q.trim()
   const sections = [...new Set(list.map((r) => r.section))]
@@ -32,6 +33,15 @@ export function PlansScreen() {
         {list.filter((r) => r.section === t).map((r) => <tr key={r.id}><td>{r.n}</td><td><button className="link" onClick={() => pick(r)}>{r.title}</button></td>{s.cols.map((x) => <td key={x.k}>{TONE[colValue(x, r)] ? <Tag v={colValue(x, r)} /> : show(x, r)}</td>)}</tr>)}</tbody>)}</table></div>
       : sections.map((t) => { const l = list.filter((r) => r.section === t); return t ? <details key={tab + t + narrow} className="card pad" open={narrow}><summary><span>{t} <span className="sub">· {l.length} {s.unit}</span></span></summary><div className="sec">{l.map(one)}</div></details> : <div key={tab} className="card pad"><div className="sec">{l.map(one)}</div></div> })}
     {!list.length && <p className="empty">אין שורות שמתאימות.</p>}</>
+}
+
+/** דמ״ץ: נושא וסטטוס, פתוחים לעדכון בלי לחיצה נוספת */
+function Demo({ r, reload }: { r: PlanRow; reload: () => Promise<void> }) {
+  const was = { topic: r.cells.topic ?? '', status: r.cells.status ?? '' }, [v, set] = useState(was), [err, setErr] = useState(''), [busy, setBusy] = useState(false), changed = v.topic !== was.topic || v.status !== was.status
+  const save = async () => { setBusy(true); setErr(''); try { await call('save_plan_row', { p_id: r.id, p_base: r.version, p_cells: v }); toast('הדמ״ץ נשמר'); await reload() } catch (e) { setErr(message(e)); if (e instanceof ApiError && e.code === 'CONFLICT') { toast(message(e)); await reload() } } finally { setBusy(false) } }
+  return <fieldset className="card pad" aria-label={r.title}><b>{r.title}</b>
+    <div className="two"><F label="נושא"><input maxLength={300} value={v.topic} onChange={(e) => set({ ...v, topic: e.target.value })} /></F><F label="סטטוס"><input maxLength={300} value={v.status} onChange={(e) => set({ ...v, status: e.target.value })} /></F></div>
+    <Err>{err}</Err>{changed && <button className="btn main" disabled={busy} onClick={() => void save()}>שמור</button>}</fieldset>
 }
 
 function One({ r, start, reload }: { r: PlanRow; start: boolean; reload: () => Promise<void> }) {

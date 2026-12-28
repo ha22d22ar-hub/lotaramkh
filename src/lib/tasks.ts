@@ -27,10 +27,6 @@ export const overloads = (all: Rec[], who: string[], days: string[], max: number
   return who.flatMap((w) => days.filter((d) => d >= now).map((day) => ({ who: w, day, n: load(open, w, day).length })).filter((x) => x.n > max))
 }
 
-export type Tone = 'open' | 'received' | 'in_progress' | 'waiting' | 'done' | 'late'
-export const tone = (r: Rec): Tone => (isLate(r) ? 'late' : r.status.startsWith('waiting') ? 'waiting' : r.status as Tone)
-export const TONES: Record<Tone, string> = { open: 'נפתחה', received: 'התקבלה', in_progress: 'בביצוע', waiting: 'ממתינה', done: 'הושלמה', late: 'באיחור' }
-export const mark = (r: Rec) => ({ urgent: '‼', high: '!' }[r.data.priority!] ?? '')
 
 export interface Perf { done: number; due: number; ontime: number; pct: number | null; open: number; late: number }
 export function perf(items: Rec[], s: Span): Perf {
@@ -54,6 +50,4 @@ export function exportPlan(rows: Rec[], name: (id: string) => string, teamName: 
     rows.map((r) => [cell(r.due_date && dayName(r.due_date)), date(r.due_date), cell(r.data.due_time), cell(r.title), cell(r.body), cell(crew(r, name)), cell(teamName(r.team_id)), cell(PRIORITIES[r.data.priority ?? 'normal']), cell(statusText(r)), date(r.done_date)])]])
 }
 
-/** התאריכים המהירים בטופס */
-export const quickDates = (): [string, string][] => { const now = today(), dow = parse(now).getDay(); return [['היום', now], ['מחר', addDays(now, 1)], [dow < 4 ? 'יום חמישי' : 'יום חמישי הבא', addDays(now, dow < 4 ? 4 - dow : 11 - dow)], ['בעוד שבוע', addDays(now, 7)]] }
 export const lateBy = (r: Rec) => { const n = daysBetween(r.due_date!, today()); return n ? (n === 1 ? 'יום אחד' : `${n} ימים`) : `מאז ${r.data.due_time ?? clock()}` }

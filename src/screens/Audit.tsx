@@ -64,10 +64,13 @@ export function show(m: Meta, field: string, v: unknown, entity: string): string
   if (field.endsWith('_at')) return fmtTime(String(v))
   if (Array.isArray(v)) return v.map((x) => m.people.find((p) => p.id === x)?.full_name ?? x).join(', ')
   if (entity === 'settings' && 'days' in (v as object)) { const c = v as Meta['settings']['cleaning']['value']; return [...Object.entries(c.days).map(([k, x]) => `${DAYS[+k]}: ${x.kind === 'big' ? 'מסדר גדול' : 'מסדר קטן'}, ${{ girls: 'בנות', boys: 'בנים', all: 'כולם' }[x.who]}, ${x.place || 'בלי מקום'}, ${x.remind} עד ${x.due}`), `קטן: ${c.small.join(', ')}`, `גדול: ${c.big.join(', ')}`, `בנות: ${c.girls.map(person).join(', ')}`, `בנים: ${c.boys.map(person).join(', ')}`, `מסמנים: ${c.by.map(person).join(', ')}`].join('\n') }
-  if (entity === 'settings' && Object.values(v as object).some((x) => x && ('am' in x || 'noon' in x || 'eve' in x))) return Object.entries(v as Meta['settings']['week_plan']['value']).map(([k, x]) => `${DAYS[+k]}: ${[...(x.am ?? []), ...(x.noon ?? []), ...(x.eve ?? [])].join(', ')}`).join('\n')
-  if (typeof v === 'object') return Object.entries(v).map(([k, x]) => `${k}: ${x}`).join('\n')
+  if (entity === 'settings' && Object.values(v as object).some((x) => x && typeof x === 'object' && ('am' in x || 'noon' in x || 'eve' in x))) return Object.entries(v as Meta['settings']['week_plan']['value']).map(([k, x]) => `${DAYS[+k]}: ${[...(x.am ?? []), ...(x.noon ?? []), ...(x.eve ?? [])].join(', ')}`).join('\n')
+  if (typeof v === 'object') return Object.entries(v).map(([k, x]) => `${k}: ${x && typeof x === 'object' ? JSON.stringify(x) : x}`).join('\n')
   return String(v)
 }
+
+/** רישום ישן במבנה לא מוכר מוצג כמו שהוא, ולא מפיל את היומן */
+const text = (m: Meta, k: string, v: unknown, entity: string) => { try { return show(m, k, v, entity) ?? String(v) } catch { return typeof v === 'object' ? JSON.stringify(v) : String(v) } }
 
 export function AuditItem({ a, onRestore }: { a: AuditRow; onRestore?: () => void }) {
   const m = useMeta()
@@ -76,7 +79,7 @@ export function AuditItem({ a, onRestore }: { a: AuditRow; onRestore?: () => voi
     <summary style={{ color: 'inherit' }}><span><b>{a.actor_name}: {ACTIONS[a.action] ?? a.action}, {ENTITIES[a.entity] ?? a.entity} "{SETTING_NAMES[a.label] ?? a.label}"</b>
       <span className="sub">{fmtTime(a.at)}{a.device && ` · ${a.device}`}{late && ` · בוצע בלי רשת ב-${fmtTime(a.client_at)}`}</span></span></summary>
     <dl>{Object.keys(a.new ?? {}).map((k) => <div key={k} style={{ display: 'contents' }}><dt>{FIELDS[k] ?? k}</dt>
-      <dd className="pre">{a.old && <><span className="old">{show(m, k, a.old[k], a.entity)}</span>{' ← '}</>}<span className="new">{show(m, k, a.new![k], a.entity)}</span></dd></div>)}</dl>
+      <dd className="pre">{a.old && <><span className="old">{text(m, k, a.old[k], a.entity)}</span>{' ← '}</>}<span className="new">{text(m, k, a.new![k], a.entity)}</span></dd></div>)}</dl>
     {onRestore && a.action === 'delete' && <button className="btn" style={{ marginTop: 12 }} onClick={onRestore}>שחזר את הפריט</button>}
   </details>
 }

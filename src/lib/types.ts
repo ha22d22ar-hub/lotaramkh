@@ -23,7 +23,7 @@ export interface Team { id: string; name: string; active: boolean; version: numb
 
 /** rec: הפריט שבו הקובץ נשמר, כשהוא הועתק ממשימה חוזרת */
 export interface Photo { id: string; type: 'doc' | 'product'; rec?: string }
-export interface FileRef { id: string; name: string; size: number; rec?: string; /** אורך הקלטה קולית בשניות */ voice?: number; type?: string }
+export interface FileRef { id: string; name: string; size: number; rec?: string; }
 /** מי שלא באפליקציה: שם בלבד */
 export interface Guest { name: string; kind: 'soldier' | 'reservist' }
 export interface CheckItem { id: string; text: string; who?: string; done?: boolean; by?: string; at?: string; ok?: boolean; note?: string; photos?: Photo[] }

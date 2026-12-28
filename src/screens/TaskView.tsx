@@ -1,4 +1,3 @@
-import { VoicePlay, voices } from '../Voice'
 import { useEffect, useState } from 'react'
 import { fmtDate, fmtTime, today } from '../lib/dates'
 import { GUEST_KINDS, access, awaitingAccess, canApprove, canDelete, has, isLate, isOpen, KINDS, PRIORITIES, REPEATS, toApprove, unacked } from '../lib/model'
@@ -31,7 +30,7 @@ export function TaskView({ r, ack }: { r: Rec; ack: boolean }) {
         {d.priority !== 'normal' && d.priority && <span className={'tag pr-' + d.priority}>{PRIORITIES[d.priority]}</span>}{r.sensitive && <span className="tag bad">מידע רגיש</span>}{r.approved_by && <span className="tag done">אושרה</span>}</p></div>
       <p className="pre">{r.body}</p>
       <dl>
-        <dt>יעד</dt><dd>{r.due_date ? `${fmtDate(r.due_date)} ${d.due_time ?? ''}` : 'לא נקבע'}</dd>
+        <dt>גמר ביצוע</dt><dd>{r.due_date ? `${fmtDate(r.due_date)} ${d.due_time ?? ''}` : 'לא נקבע'}</dd>
         {r.on_date && <><dt>התחלה</dt><dd>{fmtDate(r.on_date)}</dd></>}
         {r.done_date && <><dt>בוצע</dt><dd>{fmtDate(r.done_date)} {d.done_time}{d.done_phone && <small className="late"> דווח באיחור. לפי הטלפון בוצע ב-{fmtTime(d.done_phone)}</small>}</dd></>}
         <dt>מבצעים</dt><dd>{d.whole_team && <>{m.teams.find((t) => t.id === r.team_id)?.name ?? 'צוות שלם'}<br /></>}{r.assignees.map((a) => <span key={a} className="who">{name(a)}{d.acks?.[a] ? <small className="new"> ✓ אישר קבלה</small> : open && <small className="late"> עוד לא אישר</small>}</span>)}{d.guests?.map((g) => <span key={g.name} className="who">{g.name}<small className="sub"> {GUEST_KINDS[g.kind]}, לא באפליקציה</small></span>)}</dd>
@@ -39,8 +38,7 @@ export function TaskView({ r, ack }: { r: Rec; ack: boolean }) {
         {r.approved_by && <><dt>אושר על ידי</dt><dd>{name(r.approved_by)}, {fmtTime(r.approved_at)}</dd></>}
       </dl>
       {!!d.photos?.length && <Photos r={r} />}
-      {voices(d.files).map((f) => <VoicePlay key={f.id} rec={r.id} f={f} />)}
-      {!!d.files?.some((f) => !f.voice) && <div><h2>קבצים</h2>{d.files.filter((f) => !f.voice).map((f) => <button key={f.id} className="link" style={{ display: 'block' }} onClick={() => openFile(r.id, f).catch(() => toast('הקובץ לא זמין כרגע. נסה שוב כשיש חיבור.'))}>{f.name}</button>)}</div>}
+      {!!d.files?.length && <div><h2>קבצים</h2>{d.files.map((f) => <button key={f.id} className="link" style={{ display: 'block' }} onClick={() => openFile(r.id, f).catch(() => toast('הקובץ לא זמין כרגע. נסה שוב כשיש חיבור.'))}>{f.name}</button>)}</div>}
       {!!d.links?.length && <div><h2>קשור ל</h2>{d.links.map((id) => { const x = records.get(id); return x ? <button key={id} className="link" style={{ display: 'block' }} onClick={() => go('r/' + id)}>{KINDS[x.kind].one}: {x.title}</button> : <p key={id} className="sub">פריט מקושר שלא פתוח לך</p> })}</div>}
       {list.length > 0 && <fieldset className="f"><legend>סעיפים ({list.filter((c) => c.done).length} מתוך {list.length})</legend>{list.map((c) => <label key={c.id} className="check item"><input type="checkbox" disabled={!act} checked={!!c.done} onChange={(e) => put({ checks: { [c.id]: e.target.checked } }, e.target.checked ? 'הסעיף סומן' : 'הסימון הוסר')} />
         <span>{c.text}{(c.who || c.done) && <small className="sub"> {c.done ? `✓ ${name(c.by)}, ${fmtTime(c.at)}` : name(c.who)}</small>}</span></label>)}</fieldset>}

@@ -1240,7 +1240,7 @@ describe('פרופיל מלא', () => {
 describe('בעלים', () => {
   const row = async (id) => (await db.query('select * from app.profiles where id = $1', [id])).rows[0]
   const v = async () => (await db.query(`select version v from app.settings where key = 'app'`)).rows[0].v
-  const base = { title: 'המחלקה', banner: '', names: { people: 'החיילים' }, who: { gantt: 'manager' }, order: ['people'] }
+  const base = { title: 'המחלקה', banner: '', names: { people: 'החיילים' }, who: { metrics: 'manager' }, order: ['people'] }
   const put = async (u, x) => rpc(db, U[u].claims, 'save_setting', { p_key: 'app', p_base: await v(), p_value: x })
   test('רק הבעלים משנה מנהלים ועורך את האפליקציה', async () => {
     // לפני שנקבעו בעלים, כל מנהל ממנה מנהלים, ואף אחד לא עורך את האפליקציה
@@ -1258,7 +1258,7 @@ describe('בעלים', () => {
     for (const x of [{ role: 'soldier' }, { active: false }]) expect(await code(saveUser('lead', U.lead.id, l.version, x))).toBe('INVALID')
     // עריכת האפליקציה
     for (const u of ['manager', 'soldier']) expect(await code(put(u, base))).toBe('DENIED')
-    for (const x of [{ ...base, names: { people: 'x'.repeat(41) } }, { ...base, who: { gantt: 'all' } }, { ...base, order: [1] }, { ...base, names: [] }, {}]) expect(await code(put('lead', x))).toBe('INVALID')
+    for (const x of [{ ...base, names: { people: 'x'.repeat(41) } }, { ...base, who: { metrics: 'all' } }, { ...base, order: [1] }, { ...base, names: [] }, {}]) expect(await code(put('lead', x))).toBe('INVALID')
     await put('lead', base); expect((await pull('soldier')).meta.settings.app.value).toEqual(base)
     // התראות שמיועדות למנהל אחד הולכות למנהל המחלקה ולא לבעלים
     await db.query('update app.profiles set head = true where id = $1', [U.manager.id]); expect((await db.query('select app.manager() m')).rows[0].m).toBe(U.manager.id)

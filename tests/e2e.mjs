@@ -33,7 +33,7 @@ const web = createServer((q, r) => {
 const URL_ = `http://localhost:${FRONT}/`
 for (const u of [URL_, `http://localhost:${BACK}/x`]) for (let i = 0; ; i++) { try { await fetch(u); break } catch { if (i > 60) throw new Error('לא עלה: ' + u); await new Promise((r) => setTimeout(r, 250)) } }
 
-const browser = await pw.chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
+const browser = await pw.chromium.launch()
 const errors = []
 async function login(phone, opts = {}, ask) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', ...opts })
@@ -96,11 +96,11 @@ try {
   })
   await step('מסך הבית של חייל: רק מה ששלו, סיום בלחיצה, ביטול, ודיווח תקלה', async () => {
     const nav = soldier.getByRole('navigation', { name: 'ראשי' }); assert.deepEqual(await nav.getByRole('button').allInnerTexts(), ['בית', 'משימות', 'חשבון'])
-    for (const x of ['גאנט', 'מדדים', 'ייצוא נתונים', 'היסטוריה', 'אנשים', 'מסמכים', 'סיור בתשתיות', 'ספירת צל״ם']) assert.equal(await soldier.getByRole('button', { name: x, exact: true }).count(), 0, x)
+    for (const x of ['מדדים', 'ייצוא נתונים', 'היסטוריה', 'אנשים', 'מסמכים', 'סיור בתשתיות', 'ספירת צל״ם']) assert.equal(await soldier.getByRole('button', { name: x, exact: true }).count(), 0, x)
     const job = soldier.locator('.job', { hasText: 'תיקון 12 אפודים' }); await job.getByLabel(/^צלם תמונה/).setInputFiles(pic); await job.locator('.cam i').waitFor(); await job.getByRole('button', { name: 'ביצעתי' }).click()
     const done = soldier.locator('.note.ok', { hasText: 'תיקון 12 אפודים: בוצע' }); await done.getByText('העדכון נשלח').waitFor(); await synced(soldier); await shot(soldier, 'soldier-done')
     await done.getByRole('button', { name: /^ביטול/ }).click(); await job.getByRole('button', { name: 'ביצעתי' }).waitFor(); await synced(soldier)
-    await soldier.getByRole('button', { name: 'יש תקלה או חסר' }).click(); await soldier.getByRole('button', { name: 'שלח למפקדים' }).click(); await soldier.getByText('כתוב במשפט אחד').waitFor()
+    await soldier.getByRole('button', { name: 'יש תקלה או חסר' }).click(); assert.equal(await soldier.getByRole('button', { name: /הקלט/ }).count(), 0); await soldier.getByRole('button', { name: 'שלח למפקדים' }).click(); await soldier.getByText('כתוב במשפט אחד').waitFor()
     await soldier.getByLabel(/מה התקלה/).fill('חסרים חוטים במתפרה'); await soldier.locator('main input[type=file]').setInputFiles(pic); await soldier.locator('.photos img').waitFor(); await shot(soldier, 'fault'); await soldier.getByRole('button', { name: 'שלח למפקדים' }).click(); await soldier.getByText('שלום').waitFor(); await synced(soldier)
     const l = await login('0500000003'); await go(l, 'inbox'); await l.getByText('תקלה או חסר: חייל א׳').first().click(); await l.getByRole('heading', { name: 'תקלה או חסר: חסרים חוטים במתפרה' }).waitFor(); await l.context().close()
     const b = await login('0500000005'); await shot(b, 'soldier2-home'); assert.equal(await b.getByRole('button', { name: 'תיעוד עבודת טקסטיל' }).count(), 0); await b.context().close()
@@ -364,7 +364,7 @@ try {
     await boss.getByRole('button', { name: 'כל הספירות לפי חודשים' }).click(); await boss.getByRole('button', { name: 'בוצע', exact: true }).waitFor(); await shot(boss, 'tzelem-month')
     const [y] = await Promise.all([boss.waitForEvent('download'), boss.getByRole('button', { name: /^Excel לכל/ }).click()]); assert.equal(readFileSync(await y.path()).subarray(0, 2).toString(), 'PK'); if (shots) await y.saveAs(shots + '/year.xlsx')
     await boss.getByRole('button', { name: 'השנה הקודמת' }).click(); await boss.getByText('אין ספירות בחודש הזה').waitFor()
-    await go(boss, 'list/report'); await shot(boss, 'report-months'); await boss.getByRole('button', { name: 'מי עשה מה בדוחות' }).click(); await boss.getByText(/יצירה, דוח "סיור בתשתיות אימון/).first().waitFor(); await shot(boss, 'report-log')
+    await go(boss, 'list/report'); await shot(boss, 'report-months'); await boss.getByRole('button', { name: 'מי עשה מה' }).click(); await boss.getByText(/יצירה, דוח "סיור בתשתיות אימון/).first().waitFor(); await shot(boss, 'report-log')
     await go(boss, 'new/report?type=tzelem'); assert.equal(await boss.locator('.arm').count(), 3); assert.equal(await boss.locator('.seg [aria-pressed=true]').count(), 0); await boss.getByText('כבר הגשת').waitFor(); await boss.getByRole('button', { name: 'הגש' }).click(); await boss.getByText('הספירה ריקה').waitFor()
     await go(boss, 'settings'); const tz = boss.locator('details', { hasText: 'מי שולט בספירת צל״ם' }); await tz.locator('summary').click(); await tz.getByRole('button', { name: 'מפקד צוות טקסטיל' }).click(); await tz.getByRole('button', { name: 'שמור' }).click(); await boss.getByText('ההגדרה נשמרה').waitFor()
     const lead = await login('0500000003'); await go(lead, 'tzelem'); await lead.getByRole('button', { name: 'בוצע', exact: true }).click(); await lead.getByRole('button', { name: 'מחיקה' }).waitFor(); await lead.getByRole('button', { name: 'עריכה' }).click(); await lead.getByRole('group', { name: 'סטטוס משקפת' }).getByRole('button', { name: 'בחוץ' }).click(); await shot(lead, 'tzelem-lead-edit')
@@ -411,8 +411,8 @@ try {
     await boss.getByLabel('תיאור המשימה').fill('שתי שכבות, צבע לבן')
     await boss.getByRole('button', { name: 'לצוות שלם' }).click(); await boss.getByRole('button', { name: 'צוות טקסטיל' }).click()
     await boss.getByText('תישלח ל:').waitFor()
-    await boss.getByRole('button', { name: 'מחר', exact: true }).click(); await boss.getByLabel('שעת יעד').fill('15:00'); await boss.getByRole('button', { name: 'דחופה' }).click()
-    await boss.getByText('תמונות, קבצים, סעיפים').click()
+    await boss.getByLabel('תאריך גמר ביצוע').fill('2030-01-02'); await shot(boss, 'task-form-short'); await boss.getByText('עוד אפשרויות').click()
+    await boss.getByLabel('שעת גמר').fill('15:00'); await boss.getByRole('button', { name: 'דחופה' }).click()
     for (const x of ['לנקות', 'לצבוע']) { await boss.getByLabel('סעיף חדש').fill(x); await boss.getByRole('button', { name: 'הוסף', exact: true }).click() }
     await boss.getByLabel('חיפוש פריט לקישור').fill('חוט'); await boss.getByRole('button', { name: /חוט ניילון/ }).click()
     await boss.getByLabel('צרף קובץ').setInputFiles({ name: 'הוראות.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-שלום') }); await boss.getByText('הוראות.pdf').waitFor()
@@ -443,18 +443,6 @@ try {
     const id = await boss.evaluate(() => location.hash.slice(2)); await refresh(soldier); await go(soldier, id); await soldier.locator('.note.bad', { hasText: 'חסרה שכבה' }).waitFor()
     await soldier.getByRole('button', { name: 'הושלמה', exact: true }).click(); await soldier.locator('.tag.done').waitFor(); await synced(soldier)
     await refresh(boss); await go(boss, id); await boss.getByRole('button', { name: 'אשר ביצוע' }).click(); await boss.locator('.tag', { hasText: 'אושרה' }).waitFor(); await synced(boss)
-  })
-  await step('גאנט: עומס וגרירה שמשנה מועד', async () => {
-    for (let i = 0; i < 3; i++) { await go(boss, 'new/task?who=' + i); await go(boss, 'new/task'); await boss.getByLabel('כותרת המשימה').fill('עבודה ' + i); await boss.getByLabel('תיאור המשימה').fill('x'); await boss.locator('fieldset .chip', { hasText: 'חייל א' }).first().click(); await boss.getByRole('button', { name: 'היום', exact: true }).click(); await boss.getByRole('button', { name: 'שלח משימה' }).click(); await boss.getByText('יומן ביצוע').waitFor(); await synced(boss) }
-    await go(boss, 'gantt?by=month&g=person'); await boss.getByText('עומס יתר').waitFor(); await shot(boss, 'gantt-month')
-    await go(boss, 'gantt'); await go(boss, 'gantt?by=week&g=team'); await boss.waitForTimeout(600); await shot(boss, 'gantt-week')
-    // גרירה לכיוון שיש בו מקום בתצוגה
-    const bar = boss.locator('.g-row', { hasText: 'עבודה 0' }).locator('.g-bar'), b = await bar.boundingBox(), area = await boss.locator('.g-days').first().boundingBox(), w = area.width / 7, dir = b.x - area.x > w / 2 ? -1 : 1
-    await boss.mouse.move(b.x + b.width / 2, b.y + 10); await boss.mouse.down(); await boss.mouse.move(b.x + b.width / 2 + dir * w, b.y + 10, { steps: 5 }); await boss.mouse.up()
-    await shot(boss, 'gantt-drag')
-    await boss.getByRole('button', { name: 'העבר ועדכן מבצעים' }).click(); await synced(boss)
-    const now = await boss.evaluate(() => new Date().toLocaleDateString('sv')), want = new Date(Date.parse(now) - dir * 864e5).toISOString().slice(0, 10)
-    await boss.locator('.g-row', { hasText: 'עבודה 0' }).locator('.g-name').click(); await boss.locator('.tl-e', { hasText: 'המועד עודכן ל-' + want.split('-').reverse().join('.') }).waitFor()
   })
   await step('שליטה, אנשים, תוכנית עבודה וזמינות', async () => {
     await go(boss, 'control'); await boss.locator('[data-view=late]').click(); await boss.locator('.row', { hasText: 'ספירת ציוד' }).waitFor(); await shot(boss, 'control')
@@ -578,19 +566,11 @@ try {
     await go(p, 'account'); await shot(p, 'more-soldier'); await shot(p, 'more-account'); await p.getByRole('button', { name: 'מלך', exact: true }).click(); await synced(p); await go(p, ''); await p.getByText('מה קורה יא מלך?').waitFor(); await p.context().close()
   })
 
-  if (PART === 6) await step('הקלטה קולית: משימה ודיווח תקלה', async () => {
-    const say = async (p) => { await p.getByRole('button', { name: 'הקלט במקום לכתוב' }).click(); await p.getByRole('button', { name: /^סיים הקלטה/ }).waitFor(); await p.waitForTimeout(1200); await p.getByRole('button', { name: /^סיים הקלטה/ }).click(); await p.getByRole('button', { name: 'מחק הקלטה' }).waitFor() }
-    const hear = async (p, root = p) => { const b = root.getByRole('button', { name: /^השמע הקלטה/ }).first(); await b.click(); await p.waitForFunction(() => [...document.querySelectorAll('audio')].some((a) => a.currentTime > 0 || a.ended)) }
-    const b = await login('0500000005')
-    await go(b, 'fault'); await say(b); await shot(b, 'voice-fault'); await b.getByRole('button', { name: 'שלח למפקדים' }).click(); await b.getByRole('button', { name: 'יש תקלה או חסר' }).waitFor(); await synced(b); await b.context().close()
-    await go(boss, 'inbox'); await boss.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await boss.getByText('תקלה או חסר: חייל ב׳').first().click(); await boss.getByText('הדיווח בהקלטה', { exact: true }).waitFor(); await hear(boss)
-    await go(boss, 'new/task'); await boss.getByLabel('כותרת המשימה').fill('משימה בקול'); await say(boss); await boss.getByRole('button', { name: /^חייל ב׳/ }).first().click(); await boss.getByRole('button', { name: 'שלח משימה' }).click(); await boss.getByRole('heading', { name: 'משימה בקול' }).waitFor(); await boss.getByText('ההנחיות בהקלטה').waitFor(); await hear(boss); await synced(boss)
-  })
-
   if (PART === 2) await step('כל המסכים נפתחים ממסך הבית', async () => {
-    await go(boss, ''); await shot(boss, 'more-boss'); await boss.getByRole('button', { name: 'מלאי', exact: true }).click(); await boss.getByRole('heading', { name: 'מלאי', exact: true }).waitFor()
+    await go(boss, ''); await shot(boss, 'more-boss'); await boss.getByRole('button', { name: 'ניהול מלאי', exact: true }).click(); await boss.getByRole('heading', { name: 'ניהול מלאי', exact: true }).waitFor()
     await go(boss, ''); await boss.getByRole('button', { name: 'יומן ביקורת', exact: true }).click(); await boss.getByRole('heading', { name: 'יומן ביקורת', exact: true }).waitFor()
-    await go(boss, ''); await boss.getByRole('button', { name: 'משתמשים', exact: true }).click(); await boss.getByRole('heading', { name: 'משתמשים' }).first().waitFor()
+    await go(boss, ''); await boss.getByRole('button', { name: 'אנשים', exact: true }).click(); await boss.getByRole('navigation', { name: 'באותו נושא' }).getByRole('button', { name: 'משתמשים' }).click(); await boss.waitForFunction(() => location.hash === '#/users')
+    for (const [at, n] of [['schedule', 3], ['list/report', 3], ['list/inventory', 2], ['list/doc', 2], ['metrics', 4], ['people', 3]]) { await go(boss, at); const tabs = boss.getByRole('navigation', { name: 'באותו נושא' }); assert.equal(await tabs.getByRole('button').count(), n, at); await shot(boss, 'hub-' + at.replace('/', '-')) }
   })
 
   if (PART === 2) await step('חתימה על ציוד והחזרה', async () => {
@@ -614,8 +594,10 @@ try {
   if (PART === 5) await step('בעלים: עריכת האפליקציה', async () => {
     await go(boss, 'edit'); await boss.getByText('העריכה פתוחה לבעלים בלבד').waitFor(); await fetch(`http://localhost:${BACK}/dev/owner`)
     await go(boss, 'sync'); await boss.getByRole('button', { name: 'סנכרן עכשיו' }).click(); await synced(boss); await go(boss, ''); await boss.getByRole('button', { name: 'עריכת האפליקציה' }).click()
-    await boss.getByLabel('שם האפליקציה').fill('המחלקה שלי'); await boss.getByLabel('הודעה קבועה במסך הבית').fill('ברוכים הבאים'); await boss.getByLabel('שם הכפתור (אנשים)').fill('החיילים שלנו'); await boss.getByRole('button', { name: 'הזז למעלה: אנשים' }).click()
+    await boss.getByLabel('שם האפליקציה').fill('המחלקה שלי'); await boss.getByLabel('הודעה קבועה במסך הבית').fill('ברוכים הבאים'); await boss.getByLabel('שם הכפתור (אנשים)').fill('החיילים שלנו'); await boss.getByRole('button', { name: 'הזז למעלה: פעולות יומיות' }).click()
     await boss.getByRole('group', { name: 'מדדים', exact: true }).getByLabel('מי רואה').selectOption({ label: 'רק אני' }); await shot(boss, 'edit-app'); await boss.getByRole('button', { name: 'שמור ופרסם לכולם' }).click(); await boss.getByText('ההגדרה נשמרה').waitFor()
+    // שינוי הגדרה עם טקסט פשוט הפיל בעבר את כל היומן
+    await go(boss, 'audit'); await boss.locator('details.row', { hasText: 'הגדר' }).first().locator('summary').click(); await shot(boss, 'audit-settings'); assert.equal(await boss.getByText('המסך הזה לא נטען').count(), 0)
     await go(boss, ''); await boss.getByRole('heading', { name: 'המחלקה שלי' }).waitFor(); await boss.getByRole('button', { name: 'מדדים' }).waitFor(); await shot(boss, 'edit-home')
     const p = await login('0500000003'); await go(p, ''); await p.getByRole('button', { name: 'החיילים שלנו' }).waitFor(); await p.getByText('ברוכים הבאים').waitFor(); assert.equal(await p.getByRole('button', { name: 'מדדים' }).count(), 0); assert.equal(await p.getByRole('button', { name: 'עריכת האפליקציה' }).count(), 0); await p.context().close()
   })
@@ -636,7 +618,7 @@ try {
     await p.locator('#splash').waitFor({ state: 'detached' }); await p.getByText('שלום').waitFor(); await p.context().close()
   })
   if (PART === 6) await step('תוכניות 2027: אותם גיליונות, פרקים ועמודות כמו באקסל', async () => {
-    await go(boss, 'plans'); await boss.getByRole('group', { name: 'גיליון' }).waitFor(); assert.deepEqual(await boss.getByRole('group', { name: 'גיליון' }).getByRole('button').allInnerTexts(), ['סיכום', 'פרויקטים', 'משימות - מפה פרויקטאלית', 'שגרות', 'מדדים', 'סיווגים ורשיונות', 'דמצים'])
+    await go(boss, 'plans'); await boss.getByRole('group', { name: 'גיליון' }).waitFor(); assert.deepEqual(await boss.getByRole('group', { name: 'גיליון' }).getByRole('button').allInnerTexts(), ['סיכום', 'פרויקטים', 'משימות - מפה פרויקטאלית', 'שגרות', 'מדדים', 'דמצים'])
     const tab = (x) => boss.getByRole('group', { name: 'גיליון' }).getByRole('button', { name: x, exact: true }).click(), row = (x) => boss.locator('details.plan', { hasText: x }), done = async (c) => { await c.getByRole('button', { name: 'שמור' }).click(); await boss.getByText('השורה נשמרה').waitFor(); await boss.getByText('השורה נשמרה').waitFor({ state: 'detached' }) }
     await boss.locator('summary', { hasText: 'פרק לדוגמה · 2 פרויקטים' }).click(); await shot(boss, 'plans'); const c = row('פרויקט ראשון'); await c.locator('summary').click(); await c.getByRole('button', { name: 'צהוב' }).click(); await c.getByLabel('מוביל').fill('מוביל לבדיקה'); await shot(boss, 'plan-one'); await done(c)
     await boss.getByLabel('חיפוש בתוכניות').fill('מוביל לבדיקה'); await boss.locator('details.plan .tag', { hasText: 'צהוב' }).waitFor(); assert.equal(await row('פרויקט שני').count(), 0); await boss.getByLabel('חיפוש בתוכניות').fill('')
@@ -644,15 +626,17 @@ try {
     await tab('שגרות'); const s = row('שגרה לדוגמה'); await s.locator('summary').click(); await s.getByLabel('בוצע לאחרונה').fill('2026-01-01'); await done(s); await s.getByText('באיחור').first().waitFor()
     await tab('מדדים'); const x = row('מדד לדוגמה'); await x.locator('summary').click(); await x.getByLabel('ינואר').fill('70'); await x.getByLabel('פברואר').fill('90'); await done(x); await x.locator('summary').click(); await x.locator('dd', { hasText: /^80$/ }).waitFor()
     await tab('סיכום'); await boss.locator('tr', { hasText: 'שגרות באיחור' }).locator('td', { hasText: /^1$/ }).waitFor(); await boss.locator('tr', { hasText: 'בצהוב' }).locator('td', { hasText: /^1$/ }).waitFor(); await shot(boss, 'plans-sum')
+    await tab('דמצים'); const z = boss.getByRole('group', { name: 'פריט לדוגמה' }); await z.getByLabel('נושא').fill('נושא לבדיקה'); await z.getByLabel('סטטוס').fill('בטיפול'); await shot(boss, 'demos'); await z.getByRole('button', { name: 'שמור' }).click(); await boss.getByText('הדמ״ץ נשמר').waitFor(); await z.getByRole('button', { name: 'שמור' }).waitFor({ state: 'detached' }); assert.equal(await z.getByLabel('נושא').inputValue(), 'נושא לבדיקה')
+    await go(boss, 'clearances'); const w = row('אדם לדוגמה'); await w.locator('summary').click(); await w.getByLabel('תוקף רישיון נהיגה').fill('2030-01-01'); await shot(boss, 'licences'); await done(w)
     const a = await login('0500000004'); await go(a, 'plans'); await a.waitForTimeout(300); assert.equal(await a.getByText('פרק לדוגמה').count(), 0); await a.context().close()
   })
 
   if (PART === 2) await step('סיכום דוחות שבועי למנהל', async () => {
-    await go(boss, 'report-week'); await boss.getByText('דוחות הוגשו').waitFor(); await shot(boss, 'report-week'); await boss.getByRole('button', { name: 'שבוע קודם' }).click(); assert.equal(await boss.getByRole('button', { name: 'שבוע הבא' }).isDisabled(), false)
+    await go(boss, 'list/report'); await boss.getByText('דוחות הוגשו').waitFor(); await shot(boss, 'report-week'); await boss.getByRole('button', { name: 'שבוע קודם' }).click(); assert.equal(await boss.getByRole('button', { name: 'שבוע הבא' }).isDisabled(), false)
   })
 
   if (PART === 2) await step('סיווגים: מנהל ממלא, חייל לא רואה', async () => {
-    await go(boss, 'clearances'); const c = boss.locator('details', { hasText: 'חייל א׳' }).first(); await c.locator('summary').click(); await c.getByRole('button', { name: 'מאושר' }).click(); await c.getByLabel('רמת סיווג').fill('רמה 1'); await shot(boss, 'clearances'); await c.getByRole('button', { name: 'שמור' }).click(); await boss.getByText('הסיווג נשמר').waitFor(); await boss.locator('summary', { hasText: 'רמה 1' }).waitFor()
+    await go(boss, 'clearances'); await boss.getByRole('button', { name: 'סטטוס סיווג' }).click(); const c = boss.locator('details', { hasText: 'חייל א׳' }).first(); await c.locator('summary').click(); await c.getByRole('button', { name: 'מאושר' }).click(); await c.getByLabel('רמת סיווג').fill('רמה 1'); await shot(boss, 'clearances'); await c.getByRole('button', { name: 'שמור' }).click(); await boss.getByText('הסיווג נשמר').waitFor(); await boss.locator('summary', { hasText: 'רמה 1' }).waitFor()
     const a = await login('0500000004'); await go(a, 'clearances'); await a.waitForTimeout(300); assert.equal(await a.getByText('רמה 1').count(), 0); await a.context().close()
   })
 
@@ -667,7 +651,7 @@ try {
 
   if (PART === 1) await step('החתמת חייל שלא מהמחלקה', async () => {
     await go(boss, 'settings'); const box = boss.locator('details', { hasText: 'החתמת חיילים שלא מהמחלקה' }); await box.locator('summary').click(); await box.getByRole('group', { name: 'באיזה צוותים' }).getByRole('button', { name: 'צוות טקסטיל' }).click(); await box.getByRole('button', { name: 'שמור' }).click(); await boss.getByText('ההגדרה נשמרה').waitFor()
-    const a = await login('0500000003'); await a.getByRole('button', { name: 'החתמות חוץ, צוות טקסטיל' }).first().click(); await a.getByRole('button', { name: 'החתמה חדשה' }).click(); await a.getByLabel('איזה ציוד').fill('פטיש לבדיקה')
+    const a = await login('0500000003'); await go(a, 'list/inventory'); await a.getByRole('button', { name: 'החתמות חוץ, צוות טקסטיל' }).first().click(); await a.getByRole('button', { name: 'החתמה חדשה' }).click(); await a.getByLabel('איזה ציוד').fill('פטיש לבדיקה')
     await a.getByRole('button', { name: 'חתום ושלח' }).click(); await a.getByText('המספר האישי צריך להיות').waitFor(); await a.getByLabel('מספר אישי').fill('7654321'); await a.getByLabel('שם פרטי').fill('אורח'); await a.getByLabel('שם משפחה').fill('לבדיקה'); await a.getByLabel('מספר טלפון').fill('052-7654321')
     const pad = a.getByLabel('מקום לחתימה'); await pad.scrollIntoViewIfNeeded(); const b = await pad.boundingBox(); await a.mouse.move(b.x + 60, b.y + 80); await a.mouse.down(); for (let i = 1; i <= 24; i++) await a.mouse.move(b.x + 60 + i * 9, b.y + 60 + 30 * Math.sin(i / 2)); await a.mouse.up()
     await shot(a, 'guest-new'); await a.getByRole('button', { name: 'חתום ושלח' }).click(); await a.getByText('פטיש לבדיקה').waitFor(); await a.getByText('052').first().waitFor(); await shot(a, 'guest'); await a.getByRole('button', { name: 'החתמה חדשה' }).click(); await a.getByLabel('מספר אישי').fill('7654321'); assert.equal(await a.getByLabel('שם פרטי').inputValue(), 'אורח'); await a.getByRole('button', { name: 'ביטול' }).click()
@@ -676,9 +660,9 @@ try {
 
   if (PART === 5) await step('חייל שנבחר עורך את המלאי של הצוות שלו', async () => {
     await go(boss, 'settings'); { const c = boss.locator('details', { hasText: 'חיילים שנותנים משימות' }); await c.locator('summary').click(); await c.getByRole('button', { name: 'חייל ב׳' }).click(); await c.getByRole('button', { name: 'שמור' }).click(); await boss.getByText('ההגדרה נשמרה').waitFor(); await boss.getByText('ההגדרה נשמרה').waitFor({ state: 'detached' })
-      const g = await login('0500000005'); await shot(g, 'giver-home'); await g.getByRole('button', { name: 'משימה לחיילי הצוות' }).click(); const who = g.getByRole('group', { name: 'מי מבצע' }); assert.deepEqual((await who.getByRole('button').allInnerTexts()).map((x) => x.split(' · ')[0].trim()).sort(), ['דוגמה', 'חייל ב׳']); assert.equal(await g.getByText('לצוות שלם').count(), 0)
+      const g = await login('0500000005'); await shot(g, 'giver-home'); await g.getByRole('button', { name: 'משימה לחיילי הצוות' }).click(); const who = g.getByRole('group', { name: 'משתתפים', exact: true }); assert.deepEqual((await who.getByRole('button').allInnerTexts()).map((x) => x.split(' · ')[0].trim()).sort(), ['דוגמה', 'חייל ב׳']); assert.equal(await g.getByText('לצוות שלם').count(), 0)
       await g.getByLabel('כותרת המשימה').fill('סידור מדפים'); await g.getByLabel('תיאור המשימה').fill('לסדר לפי הרשימה'); await who.getByRole('button', { name: 'דוגמה' }).click(); await shot(g, 'giver-form'); await g.getByRole('button', { name: 'שלח משימה' }).click(); await synced(g); await g.locator('nav').getByRole('button', { name: 'משימות' }).click(); await g.getByText('סידור מדפים').first().waitFor(); await shot(g, 'giver-list')
-      await g.getByText('סידור מדפים').first().click(); await g.getByRole('button', { name: 'שינוי המועד או פרטים' }).click(); await g.getByLabel('תאריך יעד').fill('2030-05-01'); await g.getByLabel('שעת יעד').fill('14:30'); await g.getByRole('button', { name: 'שמור' }).click(); await g.getByText('14:30').first().waitFor(); await synced(g); await shot(g, 'giver-task'); await g.context().close() }
+      await g.getByText('סידור מדפים').first().click(); await g.getByRole('button', { name: 'שינוי המועד או פרטים' }).click(); await g.getByLabel('תאריך גמר ביצוע').fill('2030-05-01'); await g.getByLabel('שעת גמר').fill('14:30'); await g.getByRole('button', { name: 'שמור' }).click(); await g.getByText('14:30').first().waitFor(); await synced(g); await shot(g, 'giver-task'); await g.context().close() }
     await go(boss, ''); await go(boss, 'settings'); await boss.getByText('חיילים שעורכים מלאי').click(); await boss.getByRole('group', { name: 'צוות טקסטיל' }).getByRole('button', { name: 'חייל א׳' }).click(); await shot(boss, 'stock-editors'); await boss.locator('details', { hasText: 'חיילים שעורכים מלאי' }).getByRole('button', { name: 'שמור' }).click(); await boss.getByText('ההגדרה נשמרה').waitFor()
     const a = await login('0500000004'), b = await login('0500000005'); await go(a, 'list/inventory'); await a.getByRole('button', { name: 'פריט חדש' }).waitFor(); await shot(a, 'stock-editor'); await go(b, 'list/inventory'); await b.getByLabel('חיפוש במלאי').waitFor(); assert.equal(await b.getByRole('button', { name: 'פריט חדש' }).count(), 0); await a.context().close(); await b.context().close()
   })
@@ -736,7 +720,7 @@ try {
     await shot(wide, 'desktop')
     await boss.setViewportSize({ width: 340, height: 700 })
     for (const h of ['', 'fault', 'account', 'list/task']) { await go(soldier, h); await soldier.waitForTimeout(150); assert.ok(await soldier.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'גלילה לרוחב: ' + h) }
-    for (const p of [boss, wide]) for (const h of ['', 'add', 'account', 'list/inventory', 'list/inventory?team=all', 'list/textile', 'new/textile', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=infra', 'new/report?type=stock', 'tzelem', 'report-log', 'releases', 'plans', 'report-week', 'musters', 'week-plan', 'new/task', 'list/task', 'gantt', 'gantt?by=month&g=person', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
+    for (const p of [boss, wide]) for (const h of ['', 'add', 'account', 'list/inventory', 'list/inventory?team=all', 'list/textile', 'new/textile', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=infra', 'new/report?type=stock', 'tzelem', 'report-log', 'releases', 'plans', 'report-week', 'musters', 'week-plan', 'new/task', 'list/task', 'clearances', 'signouts', 'library/log', 'export', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
       await go(p, h); await p.waitForTimeout(120)
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'גלישה במסך ' + h)
     }

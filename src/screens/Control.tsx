@@ -41,7 +41,7 @@ function Now({ all, groups, s, upd }: { all: Rec[]; groups: Group[]; s: { v: str
         {['open', 'today', 'late'].map((k) => <td key={k}><button aria-label={`${g.name}, ${VIEWS[k][0]}: ${g.n(k)}`} className={'cell' + (k === 'late' && g.n(k) ? ' hot' : '')} onClick={() => upd({ id: g.id, v: k })}>{g.n(k)}</button></td>)}</tr>)}
       {!rows.length && <tr><td colSpan={4}>אין משימות פתוחות.</td></tr>}</tbody></table></div>
     <Section title={`${title}${sel ? `, ${sel.name}` : ''} (${items.length})`} action={sel && <button className="link" onClick={() => upd({ id: '' })}>הצג הכול</button>}><RecList items={items} empty="אין משימות כאלה." max={15} /></Section>
-    <div className="btns"><button className="btn" onClick={() => go('gantt')}>גאנט</button><button className="btn" onClick={() => go('print/plan')}>תוכנית עבודה</button><button className="btn" onClick={() => go('people')}>אנשים</button></div>
+    <div className="btns"><button className="btn" onClick={() => go('print/plan')}>תוכנית עבודה</button><button className="btn" onClick={() => go('people')}>אנשים</button></div>
   </>
 }
 

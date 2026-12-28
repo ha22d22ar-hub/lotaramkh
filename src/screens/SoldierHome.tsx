@@ -7,11 +7,10 @@ import { appCfg, desks, GREETS, guestDesks, isLate, isOpen, seesClearance, soldi
 import { addPhoto } from '../lib/photos'
 import { save, useStore } from '../lib/store'
 import { byDue, dueText } from '../lib/tasks'
-import type { FileRef, Patch, Photo, Rec } from '../lib/types'
+import type { Patch, Photo, Rec } from '../lib/types'
 import { isStale } from '../lib/textile'
 import { go } from '../nav'
 import { PhotoPicker } from '../Photos'
-import { VoicePicker } from '../Voice'
 import { PushCard } from '../Push'
 import { DraftNote, Err, F, RecList, Section, toast, useDraft, useMeta } from '../ui'
 import { KIND, WHO } from './Cleaning'
@@ -43,7 +42,7 @@ export function SoldierHome() {
     ...soldierReports(m).map(([k, t]): [string, string, string] => [k === 'tzelem' ? k : 'new/report?type=' + k, t, '']),
     ...desks(m).map((t): [string, string, string] => ['desk?t=' + t.id, 'החתמות ' + t.name, ICONS.signouts]), ...guestDesks(m).map((t): [string, string, string] => ['guests?t=' + t.id, 'החתמות חוץ, ' + t.name, ICONS.signouts]),
     ...(taskGiver(m) ? [['new/task', 'משימה לחיילי הצוות', TASK]] as [string, string, string][] : []),
-    ...(editor ? [['list/inventory', 'מלאי', '']] as [string, string, string][] : []), ...(seesClearance(m) ? [['clearances', 'סטטוס סיווגים', '']] as [string, string, string][] : []),
+    ...(editor ? [['list/inventory', 'מלאי', '']] as [string, string, string][] : []), ...(seesClearance(m) ? [['clearances', 'סיווגים ורישיונות', '']] as [string, string, string][] : []),
     ['schedule', 'הלו״ז שלי', ''], ['signouts', 'הציוד שלי', '', m.signouts?.mine], ['fault', 'יש תקלה או חסר', WARN],
   ]
   return <>
@@ -109,15 +108,14 @@ function Done({ r }: { r: Rec }) {
 
 /** דיווח קצר: תמונה ומשפט אחד, שמגיע למפקד הצוות ולמנהל המחלקה */
 export function FaultForm() {
-  const m = useMeta(), d = useDraft('fault', () => ({ id: crypto.randomUUID(), text: '', photos: [] as Photo[], thumb: '', voice: undefined as FileRef | undefined })), v = d.value, [err, setErr] = useState(''), [rec, setRec] = useState(false)
+  const m = useMeta(), d = useDraft('fault', () => ({ id: crypto.randomUUID(), text: '', photos: [] as Photo[], thumb: '' })), v = d.value, [err, setErr] = useState('')
   const submit = async () => {
-    const text = v.text.trim() || (v.voice ? 'הדיווח בהקלטה' : ''); if (!text) return setErr('כתוב במשפט אחד מה התקלה או מה חסר, או הקלט.')
-    try { await save(v.id, { kind: 'doc', title: 'תקלה או חסר: ' + text.split('\n')[0].slice(0, 60), body: text, status: 'recorded', team_id: m.me.team_id, on_date: today(), assignees: [m.me.id], data: { fault_report: true, photos: v.photos, ...(v.voice && { files: [v.voice] }), ...(v.thumb && { thumb: v.thumb }) } }, null) } catch { return setErr('לא הצלחנו לשמור במכשיר. נסה שוב.') }
+    const text = v.text.trim(); if (!text) return setErr('כתוב במשפט אחד מה התקלה או מה חסר.')
+    try { await save(v.id, { kind: 'doc', title: 'תקלה או חסר: ' + text.split('\n')[0].slice(0, 60), body: text, status: 'recorded', team_id: m.me.team_id, on_date: today(), assignees: [m.me.id], data: { fault_report: true, photos: v.photos, ...(v.thumb && { thumb: v.thumb }) } }, null) } catch { return setErr('לא הצלחנו לשמור במכשיר. נסה שוב.') }
     d.done(); toast(navigator.onLine ? 'הדיווח נשלח למפקדים' : 'נשמר במכשיר. יישלח כשיחזור החיבור.'); go('', true)
   }
   return <><DraftNote d={d} /><form className="card pad" onSubmit={(e) => { e.preventDefault(); void submit() }}>
     <F label="מה התקלה או מה חסר?" hint="משפט אחד מספיק. כדאי לכתוב גם איפה."><textarea rows={3} maxLength={1000} value={v.text} onChange={(e) => { d.set({ text: e.target.value }); setErr('') }} /></F>
-    <VoicePicker rec={v.id} value={v.voice} onChange={(voice) => { d.set({ voice }); setErr('') }} onBusy={setRec} />
     <PhotoPicker rec={v.id} data={{ photos: v.photos, thumb: v.thumb }} onData={(p) => d.set({ photos: p.photos ?? [], ...(p.thumb !== undefined && { thumb: p.thumb }) })} label="תמונה" max={4} />
-    <Err>{err}</Err><button className="btn main big" disabled={rec}>שלח למפקדים</button></form></>
+    <Err>{err}</Err><button className="btn main big">שלח למפקדים</button></form></>
 }

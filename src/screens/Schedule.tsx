@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError, call, message } from '../lib/api'
 import { addDays, daysBetween, today, weekStart } from '../lib/dates'
-import { isOpen, KINDS, leads } from '../lib/model'
+import { canCreate, isOpen, KINDS, leads } from '../lib/model'
 import { useStore } from '../lib/store'
 import type { Rec } from '../lib/types'
 import { go } from '../nav'
@@ -13,18 +13,18 @@ const long = (d: string) => new Date(d + 'T12:00').toLocaleDateString('he-IL', {
 
 /** לו״ז אישי. מפקד ומנהל רואים וממלאים גם לאנשים שלהם. משימות ופגישות מהאפליקציה מוצגות לצד האירועים. */
 export function ScheduleScreen({ query }: { query: URLSearchParams }) {
-  const m = useMeta(), { records, lastSync } = useStore(), boss = m.me.role === 'manager'
+  const m = useMeta(), { records, lastSync } = useStore(), boss = m.me.role === 'manager', meet = canCreate(m, 'meeting')
   const mates = m.people.filter((p) => p.active && p.id !== m.me.id && (boss || leads(m, p.team_id)))
   const [who, setWho] = useState(() => { const w = query.get('who'); return w && mates.some((p) => p.id === w) ? w : m.me.id }), [from, setFrom] = useState(() => { const d = query.get('d') ?? ''; return weekStart(/^20\d\d-\d\d-\d\d$/.test(d) ? d : today()) })
   const [rows, setRows] = useState<Ev[]>(), [err, setErr] = useState(''), [form, setForm] = useState<Ev | 'new'>(), to = addDays(from, 6)
   const load = () => call<Ev[]>('list_events', { p_from: from, p_to: to }).then((x) => { setRows(x); setErr('') }, (e) => setErr(message(e)))
   useEffect(() => { void load() }, [from, lastSync])
-  if (form) return <EventForm ev={form === 'new' ? undefined : form} who={who === 'all' ? m.me.id : who} people={[{ id: m.me.id, full_name: 'אני' }, ...mates]} day={daysBetween(from, today()) >= 0 && today() <= to ? today() : from} close={(again) => { setForm(undefined); if (again) void load() }} />
-  const has = (id: string) => who === 'all' || id === who, mine = (r: Rec) => (who === 'all' ? r.assignees.some((a) => a === m.me.id || mates.some((p) => p.id === a)) : r.assignees.includes(who))
-  const recs = [...records.values()].filter((r) => mine(r) && ((r.kind === 'task' && isOpen(r)) || (r.kind === 'meeting' && r.status === 'planned')))
+  if (form) return <EventForm ev={form === 'new' ? undefined : form} who={who === 'all' ? m.me.id : who} meet={meet} people={[{ id: m.me.id, full_name: 'אני' }, ...mates]} day={daysBetween(from, today()) >= 0 && today() <= to ? today() : from} close={(again) => { setForm(undefined); if (again) void load() }} />
+  const has = (id: string) => who === 'all' || id === who, mine = (r: Rec) => (who === 'all' ? r.assignees.some((a) => a === m.me.id || mates.some((p) => p.id === a)) : r.assignees.includes(who)) || (r.kind === 'meeting' && r.created_by === m.me.id && who !== 'all' ? who === m.me.id : r.kind === 'meeting' && who === 'all')
+  const recs = [...records.values()].filter((r) => mine(r) && ((r.kind === 'task' && isOpen(r)) || (r.kind === 'meeting' && r.status !== 'cancelled')))
   const names = (r: Rec) => [...r.assignees.map((a) => (a === m.me.id ? 'אני' : m.people.find((p) => p.id === a)?.full_name)), ...(r.data.guests ?? []).map((g) => g.name)].filter(Boolean).join(', ')
   return <>{mates.length > 0 && <Pick label="הלו״ז של" value={who} onChange={setWho} options={[[m.me.id, 'שלי'], ...mates.map((p): [string, string] => [p.id, p.full_name]), ['all', boss ? 'כל המחלקה' : 'כל הצוות']]} />}
-    <button className="btn main big" onClick={() => setForm('new')}>אירוע חדש</button>
+    <div className="btns">{meet && <button className="btn main" onClick={() => go('new/meeting')}>פגישה חדשה</button>}<button className={'btn' + (meet ? '' : ' main')} onClick={() => setForm('new')}>אירוע חדש</button></div>
     <div className="pager"><button className="btn" onClick={() => setFrom(addDays(from, -7))}>שבוע קודם</button><b>{short(from)} עד {short(to)}</b><button className="btn" onClick={() => setFrom(addDays(from, 7))}>שבוע הבא</button></div>
     <Err>{err}</Err>{!rows && !err && <p className="empty">טוען…</p>}
     {rows && Array.from({ length: 7 }, (_, i) => addDays(from, i)).map((day) => {
@@ -34,8 +34,8 @@ export function ScheduleScreen({ query }: { query: URLSearchParams }) {
   </>
 }
 
-function EventForm({ ev, who, people, day, close }: { ev?: Ev; who: string; people: { id: string; full_name: string }[]; day: string; close: (again: boolean) => void }) {
-  const d = useDraft(ev ? 'event-' + ev.id : 'event-new', () => ({ id: ev?.id ?? (crypto.randomUUID() as string), base: ev?.version ?? 0, who: ev?.who ?? who, kind: (ev?.kind ?? 'meeting') as keyof typeof EV_KINDS, title: ev?.title ?? '', day: ev?.day ?? day, from: ev?.from ?? '', to: ev?.to ?? '', place: ev?.place ?? '', note: ev?.note ?? '' })), v = d.value, [err, setErr] = useState(''), [busy, setBusy] = useState(false)
+function EventForm({ ev, who, meet, people, day, close }: { ev?: Ev; who: string; meet: boolean; people: { id: string; full_name: string }[]; day: string; close: (again: boolean) => void }) {
+  const d = useDraft(ev ? 'event-' + ev.id : 'event-new', () => ({ id: ev?.id ?? (crypto.randomUUID() as string), base: ev?.version ?? 0, who: ev?.who ?? who, kind: (ev?.kind ?? (meet ? 'other' : 'meeting')) as keyof typeof EV_KINDS, title: ev?.title ?? '', day: ev?.day ?? day, from: ev?.from ?? '', to: ev?.to ?? '', place: ev?.place ?? '', note: ev?.note ?? '' })), v = d.value, [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const send = async (event: object | null, msg: string) => {
     setBusy(true); setErr('')
     try { await call('save_event', { p_id: v.id, p_base: v.base, p_event: event }); d.done(); toast(msg); close(true) } catch (e) { setErr(message(e)); if (e instanceof ApiError && (e.code === 'CONFLICT' || e.code === 'GONE')) { d.done(); toast(message(e)); close(true) } } finally { setBusy(false) }
@@ -43,7 +43,7 @@ function EventForm({ ev, who, people, day, close }: { ev?: Ev; who: string; peop
   const submit = (e: FormEvent) => { e.preventDefault(); if (!v.title.trim()) return setErr('כתוב מה האירוע.'); if (!v.day) return setErr('בחר תאריך.'); if (v.to && (!v.from || v.to <= v.from)) return setErr('שעת הסיום צריכה להיות אחרי שעת ההתחלה.'); const { id: _, base: __, ...x } = v; void send(x, 'הלו״ז עודכן') }
   return <form className="sec" onSubmit={submit}><DraftNote d={d} /><div className="card pad">
     {ev ? people.length > 1 && <p><b>{people.find((p) => p.id === v.who)?.full_name ?? ev.name}</b></p> : people.length > 1 && <Pick label="בלו״ז של מי" value={v.who} onChange={(x) => d.set({ who: x })} options={people.map((p) => [p.id, p.full_name])} />}
-    <Chips label="סוג" options={Object.entries(EV_KINDS)} value={v.kind} onChange={(x) => d.set({ kind: x as keyof typeof EV_KINDS })} />
+    <Chips label="סוג" options={Object.entries(EV_KINDS).filter(([k]) => !meet || k !== 'meeting' || v.kind === 'meeting')} value={v.kind} onChange={(x) => d.set({ kind: x as keyof typeof EV_KINDS })} />
     <F label="מה האירוע?"><input value={v.title} maxLength={200} onChange={(e) => d.set({ title: e.target.value })} /></F>
     <F label="תאריך"><input type="date" min="2020-01-01" max="2099-12-31" value={v.day} onChange={(e) => d.set({ day: e.target.value })} /></F>
     <div className="two"><F label="משעה (לא חובה)"><input type="time" value={v.from} onChange={(e) => d.set({ from: e.target.value })} /></F><F label="עד שעה (לא חובה)"><input type="time" value={v.to} onChange={(e) => d.set({ to: e.target.value })} /></F></div>

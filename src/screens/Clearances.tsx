@@ -3,12 +3,19 @@ import { ApiError, call, message } from '../lib/api'
 import { addDays, fmtDate, today } from '../lib/dates'
 import { CLEAR } from '../lib/model'
 import { Chips, Err, F, Section, toast, useMeta } from '../ui'
+import { PlansScreen } from './Plans'
 import { ClearancePeople } from './Settings'
 
 interface Row { id: string; name: string; team: string | null; state: keyof typeof CLEAR | null; level: string; until: string | null; note: string; version: number }
 
-/** נטען מהשרת בכל פתיחה ולא נשמר במכשיר */
+/** מנהל: גם גיליון התוקף והרישיונות, שעבר לכאן מתוכניות 2027 */
 export function ClearancesScreen() {
+  const m = useMeta(), [tab, setTab] = useState('plan')
+  if (m.me.role !== 'manager') return <Clearances />
+  return <><Chips label="מה להציג" options={[['plan', 'תוקף סיווג ורישיון נהיגה'], ['state', 'סטטוס סיווג']]} value={tab} onChange={setTab} />{tab === 'plan' ? <PlansScreen only="people" /> : <Clearances />}</>
+}
+/** נטען מהשרת בכל פתיחה ולא נשמר במכשיר */
+function Clearances() {
   const m = useMeta(), [rows, setRows] = useState<Row[]>(), [err, setErr] = useState(''), [f, setF] = useState('')
   const load = () => call<Row[]>('list_clearances', {}).then((x) => { setRows(x); setErr('') }, (e) => setErr(message(e)))
   useEffect(() => { void load() }, [])

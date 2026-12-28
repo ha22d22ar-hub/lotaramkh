@@ -31,7 +31,7 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
   const d = useDraft<V>(rec ? 'edit-' + rec.id : `new-${kind}${kind === 'report' ? '-' + type : ''}`, () => rec ? { ...rec, seen: rec } : {
     id: crypto.randomUUID(), seen: null, title: '', body: '', status: { task: 'open', doc: 'recorded', textile: 'in_progress', report: 'submitted', meeting: 'planned', inventory: 'ok', move: 'applied', file: 'active', routine: 'active' }[kind],
     team_id: type === 'stock' && building && has(m, 'report') ? building : me.team_id, on_date: ['doc', 'report', 'meeting'].includes(kind) ? today() : null, due_date: null, done_date: null,
-    assignees: kind === 'doc' ? [me.id] : [], shared_with: [], sensitive: false,
+    assignees: kind === 'doc' || kind === 'meeting' ? [me.id] : [], shared_with: [], sensitive: false,
     data: kind === 'report' ? { report_type: type, ...(counting && { counts: firstCount() }) } : {},
   })
   const v = d.value, [err, setErr] = useState('')

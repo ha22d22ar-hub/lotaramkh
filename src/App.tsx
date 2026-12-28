@@ -15,7 +15,6 @@ import { ExportLog, FilePrint, FileView, LinksScreen, SharePage, TrashScreen } f
 import { RoutineForm, RoutinesPrint, RoutinesScreen, RoutineView, RunView } from './screens/Routines'
 import { MustersScreen } from './screens/Musters'
 import { Cleaning, WeekPlan } from './screens/Cleaning'
-import { ReportWeekScreen } from './screens/ReportWeek'
 import { PlansScreen } from './screens/Plans'
 import { ClearancesScreen } from './screens/Clearances'
 import { ScheduleScreen } from './screens/Schedule'
@@ -24,6 +23,8 @@ import { ExportScreen, RecPrint } from './screens/Export'
 import { Bell, Inbox } from './screens/Inbox'
 import { Login } from './screens/Login'
 import { Home } from './screens/Home'
+import { Tabs } from './screens/Menu'
+import { Guard } from './Guard'
 import { FaultForm, SoldierHome } from './screens/SoldierHome'
 import { EditApp } from './screens/EditApp'
 import { Account, Add, KindList } from './screens/Lists'
@@ -38,7 +39,6 @@ import { ChecksScreen, InventoryForm, InventoryScreen, ItemView, MovesScreen, Sh
 import { MetricsScreen } from './screens/Metrics'
 import { TaskForm } from './screens/TaskForm'
 import { TaskView } from './screens/TaskView'
-import { GanttScreen } from './screens/Gantt'
 import { DatesGate } from './DatesGate'
 import { PlanPrint } from './screens/Plan'
 import { People, PersonCard } from './screens/People'
@@ -101,12 +101,12 @@ export function App() {
     switch (a) {
       case undefined: return [appCfg(s.meta!).title || 'ניהול המחלקה', soldier ? <SoldierHome /> : <Home />]
       case 'fault': return ['יש תקלה או חסר', <FaultForm />]
-      case 'list': if (b === 'textile') return [KINDS.textile.many, <TextileScreen key={s.uid} query={query} />]
-        if (b === 'inventory') return ['מלאי', <InventoryScreen key={location.hash} query={query} />]
+      case 'list': if (b === 'textile') return ['תיעוד', <TextileScreen key={s.uid} query={query} />]
+        if (b === 'inventory') return ['ניהול מלאי', <InventoryScreen key={location.hash} query={query} />]
         if (b === 'file') return [KINDS.file.many, <LibraryScreen key={location.hash} query={query} />]
         if (b === 'routine') return ['פעולות יומיות', <RoutinesScreen query={new URLSearchParams('v=set')} />]
         if (b === 'move') return ['תנועות מלאי', <MovesScreen />]
-        return b in KINDS ? [KINDS[b as Kind].many, <KindList key={location.hash} kind={b as Kind} initial={query.get('s')}/>] : missing
+        return b in KINDS ? [b === 'doc' ? 'תיעוד' : b === 'meeting' ? 'לו״ז ופגישות' : KINDS[b as Kind].many, <KindList key={location.hash} kind={b as Kind} initial={query.get('s')}/>] : missing
       case 'add': return ['מה להוסיף?', <Add />]
       case 'new': if (b === 'textile') return ['תיעוד טקסטיל', <TextileForm key={location.hash} copy={s.records.get(query.get('copy') ?? '')} scan={query.has('scan')} />]
         if (b === 'inventory') return ['פריט חדש', <InventoryForm key={location.hash} team={query.get('team')} />]
@@ -118,30 +118,29 @@ export function App() {
       case 'r': return !rec ? missing : c === 'edit' ? ['עריכת ' + KINDS[rec.kind].one, rec.kind === 'textile' ? <TextileForm key={b} rec={rec} /> : rec.kind === 'inventory' ? <InventoryForm key={b} rec={rec} /> : rec.kind === 'file' ? <FileForm key={b} rec={rec} /> : rec.kind === 'routine' ? <RoutineForm key={b} rec={rec} /> : rec.kind === 'task' ? <TaskForm key={b} rec={rec} /> : <RecordForm key={b} kind={rec.kind} rec={rec} />] : rec.kind === 'file' ? ['מסמך', <FileView key={b} r={rec} />] : rec.kind === 'routine' ? ['פעולה חוזרת', <RoutineView key={b} r={rec} />] : rec.data.routine ? ['פעולה יומית', <RunView key={b} r={rec} />] : rec.kind === 'inventory' ? ['פריט מלאי', <ItemView key={b} r={rec} />] : rec.kind === 'task' ? ['משימה', <TaskView key={b + query.get('ack')} r={rec} ack={query.has('ack')} />] : [KINDS[rec.kind].one, <RecordView key={b} r={rec} />]
       case 'library': return b === 'log' ? ['יומן ייצוא', <ExportLog />] : b === 'trash' ? ['סל מחזור', <TrashScreen />] : b === 'links' ? ['קישורים פעילים', <LinksScreen />] : missing
       case 'routines': return ['פעולות יומיות', <RoutinesScreen key={query.get('v')} query={query} />]
-      case 'report-log': return has(s.meta!, 'audit') ? ['פעולות בדוחות', <Audit only="report" />] : missing
-      case 'tzelem': return ['ספירת צל״ם', <ArmsScreen />]
-      case 'export': return ['ייצוא נתונים', <ExportScreen />]
-      case 'signouts': return ['חתימה על ציוד', <SignoutsScreen />]
-      case 'schedule': return ['לו״ז אישי', <ScheduleScreen key={location.hash} query={query} />]
-      case 'report-week': return s.meta!.me.role === 'manager' ? ['סיכום דוחות', <ReportWeekScreen key={location.hash} query={query} />] : missing
+      case 'report-log': return has(s.meta!, 'audit') ? ['דוחות', <Audit only="report" />] : missing
+      case 'tzelem': return ['דוחות', <ArmsScreen />]
+      case 'export': return ['מדדים', <ExportScreen />]
+      case 'signouts': return [s.meta!.me.role === 'soldier' ? 'חתימה על ציוד' : 'ניהול מלאי', <SignoutsScreen />]
+      case 'schedule': return ['לו״ז ופגישות', <ScheduleScreen key={location.hash} query={query} />]
+      case 'report-week': return ['דוחות', <KindList key={location.hash} kind="report" day={query.get('d')} />] // קישור מההתראה השבועית
       case 'plans': return s.meta!.me.role === 'manager' ? ['תוכניות 2027', <PlansScreen />] : missing
-      case 'clearances': return seesClearance(s.meta!) ? ['סטטוס סיווגים', <ClearancesScreen />] : missing
+      case 'clearances': return seesClearance(s.meta!) ? ['אנשים', <ClearancesScreen />] : missing
       case 'desk': { const t = desks(s.meta!).find((x) => x.id === query.get('t')); return t ? ['החתמות ' + t.name, <DeskScreen key={t.id} team={t} />] : missing }
       case 'guests': { const t = guestDesks(s.meta!).find((x) => x.id === query.get('t')); return t ? ['החתמות חוץ, ' + t.name, <DeskScreen key={'g' + t.id} team={t} guest />] : missing }
       case 'releases': return ['אנשים', <People />] // התראות ישנות על שחרור ויום הולדת מובילות לכאן
       case 'musters': return ['מסדרים', <><Cleaning />{(s.meta!.me.role === 'manager' || s.meta!.musters?.some((x) => x.mark)) && <MustersScreen />}</>]
-      case 'week-plan': return ['לו״ז שבועי', <WeekPlan />]
+      case 'week-plan': return ['לו״ז ופגישות', <WeekPlan />]
       case 'inbox': return ['התראות', <Inbox />]
       case 'safe': return ['כספת סיסמאות', <Suspense fallback={<p className="empty">טוען…</p>}><SafeScreen /></Suspense>]
       case 'shortages': return ['חוסרים', <ShortScreen />]
       case 'checks': return ['בדיקות ציוד', <ChecksScreen />]
       case 'metrics': return ['מדדים', <MetricsScreen query={query} />]
       case 'search': return ['חיפוש', <SearchScreen />]
-      case 'history': return ['היסטוריה וחקירה', <HistoryScreen />]
-      case 'gantt': return ['גאנט', <GanttScreen key={query.toString()} query={query} />]
-      case 'control': return ['שליטה במשימות', <ControlScreen key={query.toString()} query={query} />]
+      case 'history': return ['מדדים', <HistoryScreen />]
+      case 'control': return ['מדדים', <ControlScreen key={query.toString()} query={query} />]
       case 'people': { const p = b && s.meta!.people.find((x) => x.id === b); return !b ? ['אנשים', <People />] : p ? ['כרטיס אישי', <PersonCard key={b} p={p} />] : missing }
-      case 'users': return b ? [b === 'new' ? 'משתמש חדש' : 'עריכת משתמש', <UserForm key={b} id={b} />] : ['משתמשים', <Users />]
+      case 'users': return b ? [b === 'new' ? 'משתמש חדש' : 'עריכת משתמש', <UserForm key={b} id={b} />] : ['אנשים', <Users />]
       case 'settings': return ['הגדרות', <SettingsScreen />]
       case 'audit': return ['יומן ביקורת', <Audit />]
       case 'sync': return ['מצב סנכרון', <SyncScreen />]
@@ -157,7 +156,7 @@ export function App() {
         {a && !nav.some(([p]) => p === path) && <button className="back" aria-label="חזרה" onClick={back}>→</button>}
         <h1>{title}</h1><Bell /><SyncBadge />
       </header>
-      <main key={path}>{body}</main>
+      <main key={path}><Tabs path={path} query={query} /><Guard key={location.hash}>{body}</Guard></main>
       <nav aria-label="ראשי" style={{ '--n': nav.length } as CSSProperties}>{at >= 0 && <span className="blob" style={{ '--i': at } as CSSProperties} />}{nav.map(([p, t, i]) => <button key={p} className={p === 'add' ? 'plus' : ''} aria-current={path === p ? 'page' : undefined} onClick={() => go(p)}>{i}{t}</button>)}</nav>
       <Toast />
     </div>

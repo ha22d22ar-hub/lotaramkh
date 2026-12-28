@@ -12,7 +12,7 @@ export function useGuests(list: Guest[], onChange: (l: Guest[]) => void) {
   const all = () => (!name || list.some((g) => g.name === name) ? list : [...list, { name, kind }])
   const add = () => { if (name) { onChange(all()); setText('') } }
   const type = (s: string) => { setText(s); const k = known.get(clean(s)); if (k) setKind(k) }
-  const el = <fieldset className="f"><legend>אנשים שלא באפליקציה</legend>
+  const el = <fieldset className="f"><legend>משתתפים מבחוץ</legend>
     {list.map((g) => <div key={g.name} className="line"><span className="grow">{g.name} <small className="sub">{GUEST_KINDS[g.kind]}</small></span><button type="button" className="link" aria-label={'הסר את ' + g.name} onClick={() => onChange(list.filter((x) => x !== g))}>הסר</button></div>)}
     <input aria-label="שם של מי שלא באפליקציה" placeholder="שם מלא" value={text} maxLength={80} list="known-guests" autoComplete="off" onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} />
     <datalist id="known-guests">{[...known.keys()].filter((n) => !list.some((g) => g.name === n)).map((n) => <option key={n} value={n} />)}</datalist>

@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig(({ mode }) => { const env = loadEnv(mode, import.meta.dirname); return {
   base: './',
+  define: { __BUILD__: JSON.stringify(new Date().toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', dateStyle: 'short', timeStyle: 'short' })) },
   plugins: [
     react(),
     // GitHub Pages מגיש את שורש המאגר: קובץ המקור מפנה ל-docs, והקובץ הבנוי לא
