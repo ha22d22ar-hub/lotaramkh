@@ -19,7 +19,7 @@ export default defineConfig(({ mode }) => { const env = loadEnv(mode, import.met
         runtimeCaching: [{ urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/assets\/.+\.m?js$/.test(url.pathname), handler: 'CacheFirst', options: { cacheName: 'viewers', expiration: { maxEntries: 60 } } }], importScripts: ['push.js'] },
       manifest: {
         name: 'ניהול המחלקה', short_name: 'המחלקה', lang: 'he', dir: 'rtl', display: 'standalone',
-        start_url: './', theme_color: '#c8102e', background_color: '#ffffff',
+        start_url: './', theme_color: '#c8102e', background_color: '#c8102e',
         icons: [192, 512].map((s) => ({ src: `icon-${s}.png`, sizes: `${s}x${s}`, type: 'image/png', purpose: 'any maskable' })),
       },
     }),

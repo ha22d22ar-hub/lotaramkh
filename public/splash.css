@@ -1,7 +1,7 @@
-#splash { position: fixed; inset: 0; z-index: 99; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px; background: #fff; transition: opacity .35s; }
+#splash { position: fixed; inset: 0; z-index: 99; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px; background: linear-gradient(135deg, #e8203f -30%, #c8102e 35%, #7a0618); transition: opacity .35s; }
 #splash.out { opacity: 0; pointer-events: none; }
 #splash img { width: min(86vw, 520px); animation: splash-in .7s cubic-bezier(.2, 1.3, .4, 1) both; }
-#splash i { width: 150px; height: 5px; border-radius: 9px; background: linear-gradient(90deg, #f6d5da 0 35%, #c8102e 50%, #f6d5da 65%) 0 0 / 300% 100%; animation: splash-bar 1.1s linear infinite; }
+#splash i { width: 150px; height: 5px; border-radius: 9px; background: linear-gradient(90deg, #ffffff40 0 35%, #fff 50%, #ffffff40 65%) 0 0 / 300% 100%; animation: splash-bar 1.1s linear infinite; }
 @keyframes splash-in { from { opacity: 0; transform: translateY(18px) scale(.86); } }
 @keyframes splash-bar { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { #splash img, #splash i { animation: none; } }
