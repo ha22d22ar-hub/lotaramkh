@@ -7,24 +7,27 @@ import { availOn, byDue, load, perf } from '../lib/tasks'
 import { isTask } from '../lib/metrics.ts'
 import type { Avail, Person } from '../lib/types'
 import { go } from '../nav'
+import { DatesCard, DatesLine, nextBirthday, useDates } from './PersonDates'
 import { Chips, Err, F, Pick, RecList, Section, toast, useMeta } from '../ui'
 
 const phone = (p: Person) => p.phone?.replace('+972', '0')
 const AvailTag = ({ p }: { p: Person }) => { const a = availOn(p); return <span className={'tag av-' + a}>{AVAIL[a]}{a !== 'available' && p.avail_until ? ` עד ${fmtDate(p.avail_until)}` : ''}</span> }
 
 export function People() {
-  const m = useMeta(), { records } = useStore(), [q, setQ] = useState(''), [team, setTeam] = useState(''), [st, setSt] = useState(''), all = [...records.values()], now = today(), max = m.settings.tasks.value.max_per_day
-  const found = m.people.filter((p) => p.active && (!team || inTeam(p, team)) && (!st || (st === 'reservist' ? p.role === 'reservist' : availOn(p) === st)) && [p.full_name, p.job, phone(p), roleName(p)].join(' ').includes(q.trim()))
-  const groups = [...m.teams.map((t) => ({ id: t.id as string | null, name: t.name })), { id: null, name: 'ללא צוות' }].map((t) => ({ ...t, people: found.filter((p) => (t.id ? inTeam(p, t.id) : !p.team_id)) })).filter((g) => g.people.length)
+  const m = useMeta(), { records } = useStore(), [q, setQ] = useState(''), [team, setTeam] = useState(''), [st, setSt] = useState(''), all = [...records.values()], now = today(), max = m.settings.tasks.value.max_per_day, { boss, rows, err } = useDates()
+  const at = (p: Person) => { const d = rows?.get(p.id); return st === 'release' ? (d?.day && d.day >= now ? d.day : '') : d?.birthday ? nextBirthday(d.birthday) : '' }, soon = st === 'release' || st === 'bday', lack = (p: Person) => { const d = rows?.get(p.id); return !!d && !(d.day && d.birthday) }
+  const found = m.people.filter((p) => p.active && (!team || inTeam(p, team)) && (!st || (soon ? !!at(p) : st === 'lack' ? lack(p) : st === 'reservist' ? p.role === 'reservist' : availOn(p) === st)) && [p.full_name, p.job, phone(p), roleName(p)].join(' ').includes(q.trim()))
+  const groups = soon ? (found.length ? [{ id: '', name: st === 'release' ? 'משתחררים, מהקרוב לרחוק' : 'ימי הולדת, מהקרוב לרחוק', people: [...found].sort((a, b) => at(a).localeCompare(at(b))) }] : []) : [...m.teams.map((t) => ({ id: t.id as string | null, name: t.name })), { id: null, name: 'ללא צוות' }].map((t) => ({ ...t, people: found.filter((p) => (t.id ? inTeam(p, t.id) : !p.team_id)) })).filter((g) => g.people.length)
   return <>
     {has(m, 'users') && <div className="btns"><button className="btn main" onClick={() => go('users/new')}>הוספת אדם</button><button className="btn" onClick={() => go('users')}>כניסה והרשאות</button></div>}
     <input type="search" aria-label="חיפוש אדם" placeholder="שם, תפקיד או טלפון" value={q} onChange={(e) => setQ(e.target.value)} />
     <div className="two">{m.teams.length > 1 && <Pick label="צוות" value={team} onChange={setTeam} empty="כל הצוותים" options={m.teams.map((t) => [t.id, t.name])} />}
-      <Pick label="הצג" value={st} onChange={setSt} empty="כולם" options={[...Object.entries(AVAIL), ['reservist', 'מילואימניקים']]} /></div>
+      <Pick label="הצג" value={st} onChange={setSt} empty="כולם" options={[...Object.entries(AVAIL), ['reservist', 'מילואימניקים'], ...(boss ? [['release', 'מי משתחרר בקרוב'], ['bday', 'ימי הולדת קרובים'], ['lack', 'חסר תאריך']] as [string, string][] : [])]} /></div>
+    <Err>{err}</Err>
     <p aria-live="polite"><b>{found.length} אנשים</b>, {found.filter((p) => availOn(p) === 'available').length} זמינים היום</p>
     {groups.map((g) => <Section key={g.name} title={`${g.name} (${g.people.length})`}><div className="card">{g.people.map((p) => { const n = load(all, p.id, now).length, late = all.filter((r) => isLate(r) && r.assignees.includes(p.id)).length
       return <button key={p.id} className="row" onClick={() => go('people/' + p.id)}><span className="grow"><b>{p.full_name}</b><span className="sub">{[roleName(p), p.job, phone(p)].filter(Boolean).join(' · ')}</span>
-        <span className="sub">{n ? `${n} משימות היום` : 'אין משימות להיום'}{n > max && <b className="late" style={{ display: 'inline' }}> · עומס יתר</b>}{late > 0 && <span className="late"> · {late} באיחור</span>}</span></span><AvailTag p={p} /></button> })}</div></Section>)}
+        <span className="sub">{n ? `${n} משימות היום` : 'אין משימות להיום'}{n > max && <b className="late" style={{ display: 'inline' }}> · עומס יתר</b>}{late > 0 && <span className="late"> · {late} באיחור</span>}</span><DatesLine d={rows?.get(p.id)} /></span><AvailTag p={p} /></button> })}</div></Section>)}
     {!found.length && <p className="empty">לא נמצאו אנשים.</p>}
   </>
 }
@@ -42,6 +45,7 @@ export function PersonCard({ p }: { p: Person }) {
         {p.avail_note && availOn(p) !== 'available' && <><dt>הערה</dt><dd>{p.avail_note}</dd></>}{p.role === 'reservist' && p.access_until && <><dt>גישה עד</dt><dd>{fmtDate(p.access_until)}</dd></>}</dl>
       {p.phone && <div className="btns"><a className="btn" href={'tel:' + p.phone}>התקשר <span className="ltr">{phone(p)}</span></a><a className="btn" href={'https://wa.me/' + p.phone.replace('+', '')} target="_blank" rel="noreferrer">WhatsApp</a></div>}
       <div className="btns">{boss && p.active && <button className="btn main" onClick={() => go('new/task?who=' + p.id)}>תן משימה</button>}{(mine || lead || m.me.role === 'manager') && p.active && <button className="btn" onClick={() => go('schedule?who=' + p.id)}>לו״ז</button>}{has(m, 'users') && <button className="btn" onClick={() => go('users/' + p.id)}>פרטים והרשאות</button>}</div></div>
+    {p.active && <DatesCard key={'d' + p.id} id={p.id} />}
     {(mine || lead || m.me.role === 'manager' || has(m, 'users')) && <Availability key={p.avail + p.avail_until} p={p} />}
     {(mine || lead || m.me.role === 'manager') && <More key={p.id} p={p} />}
     <Section title="עומס בשבוע הקרוב"><div className="card pad"><div className="loads">{days.map((d, i) => <div key={d} className={loads[i] > max ? 'over' : ''}><b>{loads[i]}</b><i style={{ height: `${(loads[i] / top) * 64}px` }} /><small>{i ? parse(d).toLocaleDateString('he-IL', { weekday: 'narrow' }) : 'היום'}</small></div>)}</div>

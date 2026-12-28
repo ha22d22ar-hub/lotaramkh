@@ -312,7 +312,6 @@ a.btn { text-decoration: none; display: grid; place-content: center; text-align:
 .cgroup > .card { margin-bottom: 12px; box-shadow: none; } .cgroup:first-child { border-top: 0; }
 .cleanlist { display: grid; } .cleanlist .check { min-height: 48px; border-bottom: 1px solid #f0e2e4; } .cleanol { padding-inline-start: 24px; display: grid; gap: 6px; }
 .weekplan h3 { color: var(--brand); margin-bottom: 6px; } .weekplan ul { list-style: none; padding: 0; display: grid; gap: 6px; } .weekplan li { padding: 8px 12px; border-radius: 10px; background: #f7eef0; } .weekplan li.hot { background: #ffd23f; font-weight: 700; }
-.row.dates { flex-wrap: wrap; } .row.dates .grow { flex-basis: 100%; } .row.dates .two { width: 100%; } .row.dates label { font-size: .85rem; min-width: 0; } .row.dates input { width: 100%; min-width: 0; }
 /* מסך הבית של חייל */
 .job { display: grid; gap: 6px; width: 100%; text-align: start; } .job > b, .job > .title { font-size: 1.15rem; font-weight: 750; } .job > .title { padding: 0; justify-self: start; min-height: 44px; color: var(--ink); text-align: start; text-decoration: none; } .job .late { color: var(--late); font-weight: 700; }
 .job .btns { flex-wrap: nowrap; } .job .cam { position: relative; flex: 0 0 68px; display: grid; place-content: center; padding: 0; } .cam svg { width: 28px; height: 28px; } .cam i { position: absolute; top: 4px; inset-inline-end: 6px; min-width: 22px; border-radius: 20px; background: var(--sun); color: #2b1d00; font-style: normal; font-size: .8rem; font-weight: 800; text-align: center; }

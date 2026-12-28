@@ -695,10 +695,12 @@ try {
     const p = await login('0500000005'); await p.getByText('היום מסדר גדול').click(); await p.getByText('חייל ב׳').waitFor(); assert.equal(await p.getByRole('button', { name: 'תיקון' }).count(), 0); await go(p, 'week-plan'); await p.getByRole('button', { name: 'כל השבוע' }).click(); await p.getByText('הגעה מהבית').waitFor(); await p.context().close()
   })
   if (PART === 1) await step('תאריכי שחרור: מילוי, שמירה ופתיחה מחדש', async () => {
-    await go(boss, ''); await boss.getByRole('button', { name: 'שחרור וימי הולדת' }).click(); const f = boss.getByLabel('תאריך שחרור: חייל ב׳'); await f.fill('2027-08-15')
-    await go(boss, ''); await go(boss, 'releases'); assert.equal(await f.inputValue(), '2027-08-15'); await boss.getByRole('button', { name: 'שמור (1)' }).click(); await boss.getByRole('button', { name: 'שמור', exact: true }).waitFor()
-    await boss.reload(); await f.waitFor(); assert.equal(await f.inputValue(), '2027-08-15'); await shot(boss, 'releases')
-    const p = await login('0500000005'); assert.equal(await p.getByRole('button', { name: 'שחרור וימי הולדת' }).count(), 0); await go(p, 'releases'); await p.getByText('המסך פתוח למנהלים').waitFor(); await p.context().close()
+    await go(boss, ''); await boss.getByRole('button', { name: 'אנשים', exact: true }).click(); assert.equal(await boss.getByRole('button', { name: 'שחרור וימי הולדת' }).count(), 0)
+    const row = boss.getByRole('button', { name: /חייל ב׳/ }).first(); await row.getByText(/שחרור: 1.1.2030.*יום הולדת: 15.6/).waitFor(); await row.click(); const f = boss.getByLabel('תאריך שחרור'); await f.fill('2027-08-15'); const url = boss.url().split('#/')[1]
+    await go(boss, ''); await go(boss, url); await f.waitFor(); assert.equal(await f.inputValue(), '2027-08-15'); await boss.getByLabel('תאריך לידה').fill('2005-03-04'); await boss.getByRole('button', { name: 'שמור תאריכים' }).click(); await boss.getByText('התאריכים נשמרו').waitFor()
+    await boss.reload(); await f.waitFor(); assert.equal(await f.inputValue(), '2027-08-15'); await shot(boss, 'person-dates')
+    await go(boss, 'releases'); await row.getByText(/שחרור: 15.8.2027.*יום הולדת: 4.3/).waitFor(); await shot(boss, 'people-dates'); await boss.getByLabel('הצג').selectOption('release'); assert.match(await boss.locator('main .row').first().innerText(), /חייל ב׳/, 'הקרוב ביותר ראשון'); await boss.getByLabel('הצג').selectOption('lack'); await row.waitFor({ state: 'detached' })
+    const p = await login('0500000005'); await go(p, 'people'); await p.getByRole('button', { name: /חייל ב׳/ }).first().waitFor(); await p.waitForTimeout(400); assert.equal(await p.getByText(/שחרור|יום הולדת/).count(), 0); await go(p, url); await p.getByText('עומס בשבוע הקרוב').waitFor(); assert.equal(await p.getByLabel('תאריך שחרור').count(), 0); await p.context().close()
   })
   if (PART === 1) await step('מסדר: הגדרה, סימון מי לא הגיע ותיקון', async () => {
     await go(boss, 'musters'); await boss.getByRole('button', { name: 'מסדר חדש' }).click(); await boss.getByLabel('שם המסדר').fill('מסדר ציוד'); await boss.getByLabel(/^יום/).selectOption(String(await boss.evaluate(() => new Date().getDay())))

@@ -15,7 +15,6 @@ import { ExportLog, FilePrint, FileView, LinksScreen, SharePage, TrashScreen } f
 import { RoutineForm, RoutinesPrint, RoutinesScreen, RoutineView, RunView } from './screens/Routines'
 import { MustersScreen } from './screens/Musters'
 import { Cleaning, WeekPlan } from './screens/Cleaning'
-import { ReleasesScreen } from './screens/Releases'
 import { ReportWeekScreen } from './screens/ReportWeek'
 import { PlansScreen } from './screens/Plans'
 import { ClearancesScreen } from './screens/Clearances'
@@ -129,7 +128,7 @@ export function App() {
       case 'clearances': return seesClearance(s.meta!) ? ['סטטוס סיווגים', <ClearancesScreen />] : missing
       case 'desk': { const t = desks(s.meta!).find((x) => x.id === query.get('t')); return t ? ['החתמות ' + t.name, <DeskScreen key={t.id} team={t} />] : missing }
       case 'guests': { const t = guestDesks(s.meta!).find((x) => x.id === query.get('t')); return t ? ['החתמות חוץ, ' + t.name, <DeskScreen key={'g' + t.id} team={t} guest />] : missing }
-      case 'releases': return ['תאריכים אישיים', <ReleasesScreen />]
+      case 'releases': return ['אנשים', <People />] // התראות ישנות על שחרור ויום הולדת מובילות לכאן
       case 'musters': return ['מסדרים', <><Cleaning />{(s.meta!.me.role === 'manager' || s.meta!.musters?.some((x) => x.mark)) && <MustersScreen />}</>]
       case 'week-plan': return ['לו״ז שבועי', <WeekPlan />]
       case 'inbox': return ['התראות', <Inbox />]
