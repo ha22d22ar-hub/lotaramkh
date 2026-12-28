@@ -65,7 +65,7 @@ export function SoldierHome() {
     {stale.length > 0 && <Section title="עבודות שעדיין בביצוע: הושלמו?"><RecList items={stale} empty="" max={5} /></Section>}
     <PushCard quiet />
     <div className="menu mine">
-      {textile && <button className="btn main wide" onClick={() => go('new/textile')}>{svg(ICONS['list/textile'])}תיעוד עבודת טקסטיל</button>}
+      {textile && <button className="btn main wide" onClick={() => go('new/doc')}>{svg(ICONS['list/doc'])}תיעוד חדש</button>}
       {links.filter(([k]) => !a.who[k]).map(([to, t, i, k]) => <button key={to} className="btn" onClick={() => go(to)}>{svg(i || ICONS[to])}{a.names[to] || t}{!!k && <i aria-label={`${k} חתומים עליך`}>{k}</i>}</button>)}
     </div>
     {next.length > 0 && <Section title="בימים הקרובים"><RecList items={next} empty="" max={5} /></Section>}

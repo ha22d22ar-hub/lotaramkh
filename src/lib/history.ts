@@ -1,9 +1,10 @@
 import { activityDate } from './model'
 import { isTask } from './metrics.ts'
+import { isDoc } from './textile'
 import type { Rec } from './types'
 
 export const ACTIVITIES = {
-  meetings: 'פגישות שהתקיימו', reports: 'דוחות', infra: 'סיורים בתשתיות אימון', tzelem: 'ספירות צל״ם', stock: 'ספירות ציוד קבוע', security: 'דוחות אבטחה', tasks_done: 'משימות שהושלמו', tasks_open: 'משימות שנפתחו', docs: 'תיעודים', textile: 'עבודות טקסטיל שהושלמו', moves: 'תנועות מלאי',
+  meetings: 'פגישות שהתקיימו', reports: 'דוחות', infra: 'סיורים בתשתיות אימון', tzelem: 'ספירות צל״ם', stock: 'ספירות ציוד קבוע', security: 'דוחות אבטחה', tasks_done: 'משימות שהושלמו', tasks_open: 'משימות שנפתחו', docs: 'תיעודים', moves: 'תנועות מלאי',
 } as const
 export type Activity = keyof typeof ACTIVITIES
 export interface Query { activity: Activity; from: string; to: string; partner?: string; team?: string; who?: string }
@@ -17,8 +18,7 @@ const isActivity: Record<Activity, (r: Rec) => boolean> = {
   security: (r) => r.kind === 'report' && r.data.report_type === 'security',
   tasks_done: (r) => isTask(r) && r.status === 'done',
   tasks_open: (r) => isTask(r),
-  docs: (r) => r.kind === 'doc',
-  textile: (r) => r.kind === 'textile' && r.status === 'done',
+  docs: isDoc,
   moves: (r) => r.kind === 'move' && r.status === 'applied',
 }
 export const dateOf = (a: Activity, r: Rec) => (a === 'tasks_open' ? new Date(r.created_at).toLocaleDateString('sv') : activityDate(r))

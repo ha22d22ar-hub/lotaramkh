@@ -101,14 +101,14 @@ export function App() {
     switch (a) {
       case undefined: return [appCfg(s.meta!).title || 'ניהול המחלקה', soldier ? <SoldierHome /> : <Home />]
       case 'fault': return ['יש תקלה או חסר', <FaultForm />]
-      case 'list': if (b === 'textile') return ['תיעוד', <TextileScreen key={s.uid} query={query} />]
+      case 'list': if (b === 'textile' || b === 'doc') return ['תיעוד', <TextileScreen key={s.uid} query={query} />]
         if (b === 'inventory') return ['ניהול מלאי', <InventoryScreen key={location.hash} query={query} />]
         if (b === 'file') return [KINDS.file.many, <LibraryScreen key={location.hash} query={query} />]
         if (b === 'routine') return ['פעולות יומיות', <RoutinesScreen query={new URLSearchParams('v=set')} />]
         if (b === 'move') return ['תנועות מלאי', <MovesScreen />]
-        return b in KINDS ? [b === 'doc' ? 'תיעוד' : b === 'meeting' ? 'לו״ז ופגישות' : KINDS[b as Kind].many, <KindList key={location.hash} kind={b as Kind} initial={query.get('s')}/>] : missing
+        return b in KINDS ? [b === 'meeting' ? 'לו״ז ופגישות' : KINDS[b as Kind].many, <KindList key={location.hash} kind={b as Kind} initial={query.get('s')}/>] : missing
       case 'add': return ['מה להוסיף?', <Add />]
-      case 'new': if (b === 'textile') return ['תיעוד טקסטיל', <TextileForm key={location.hash} copy={s.records.get(query.get('copy') ?? '')} scan={query.has('scan')} />]
+      case 'new': if (b === 'textile' || b === 'doc') return ['תיעוד חדש', <TextileForm key={location.hash} copy={s.records.get(query.get('copy') ?? '')} scan={query.has('scan')} />]
         if (b === 'inventory') return ['פריט חדש', <InventoryForm key={location.hash} team={query.get('team')} />]
         if (b === 'file') return ['העלאה לספרייה', <FileForm key="new" folder={query.get('f')} />]
         if (b === 'routine') return ['פעולה חוזרת חדשה', <RoutineForm key="new" />]

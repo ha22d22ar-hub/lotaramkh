@@ -158,6 +158,10 @@ describe('טקסטיל', () => {
     expect([a.status, a.approved_by]).toEqual(['done', U.manager.id])
     expect(await code(save('soldier', t.id, 2, { body: 'אחר' }))).toBe('DENIED')
   })
+  test('בצוות אחר תיעוד נסגר בלי כמות ותמונה', async () => {
+    const r = await create('soldier2', { kind: 'textile', title: 'סידור מחסן', body: 'סודר', on_date: s.today, assignees: [U.soldier2.id], status: 'done' })
+    expect([r.status, r.done_date]).toEqual(['done', s.today])
+  })
   test('תיאור חובה', async () => expect(await code(create('soldier', { ...base(), body: ' ' }))).toBe('INVALID'))
   test('תמונה נגישה רק למי שרואה את הפריט', async () => {
     const r = s.recs.vests, name = `${r.id}/${r.data.photos[0].id}.jpg`

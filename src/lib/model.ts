@@ -9,7 +9,7 @@ export const ROLES: Record<Role, string> = {
 export const KINDS: Record<Kind, { one: string; many: string; add: string; statuses: Record<string, string> }> = {
   task: { one: 'משימה', many: 'משימות', add: 'משימה חדשה', statuses: { open: 'נפתחה', received: 'התקבלה', in_progress: 'בביצוע', waiting_material: 'ממתינה לחומר', waiting_approval: 'ממתינה לאישור', done: 'הושלמה', cancelled: 'בוטלה' } },
   doc: { one: 'תיעוד', many: 'תיעודים', add: 'תיעוד חדש', statuses: { recorded: 'נרשם', approved: 'אושר' } },
-  textile: { one: 'תיעוד טקסטיל', many: 'תיעוד טקסטיל', add: 'תיעוד טקסטיל', statuses: { in_progress: 'בביצוע', done: 'הושלם', waiting_material: 'ממתין לחומר', waiting_approval: 'ממתין לאישור', cancelled: 'בוטל' } },
+  textile: { one: 'תיעוד', many: 'תיעודים', add: 'תיעוד חדש', statuses: { in_progress: 'בביצוע', done: 'הושלם', waiting_material: 'ממתין לחומר', waiting_approval: 'ממתין לאישור', cancelled: 'בוטל' } },
   report: { one: 'דוח', many: 'דוחות', add: 'דוח חדש', statuses: { submitted: 'הוגש', returned: 'הוחזר לתיקון', approved: 'אושר' } },
   meeting: { one: 'פגישה', many: 'פגישות', add: 'פגישה חדשה', statuses: { planned: 'מתוכננת', held: 'התקיימה', cancelled: 'בוטלה' } },
   inventory: { one: 'פריט מלאי', many: 'מלאי', add: 'פריט מלאי חדש', statuses: { ok: 'תקין', repair: 'בתיקון', missing: 'חסר', worn: 'בלאי', retired: 'הוצא משימוש' } },
@@ -21,7 +21,7 @@ export const KIND_LIST = Object.keys(KINDS) as Kind[]
 
 /** מה שהמנהל יכול לאשר לסגן */
 export const PERMS: Record<string, string> = {
-  task: 'ניהול משימות ופעולות יומיות', doc: 'ניהול תיעודים', textile: 'ניהול תיעוד טקסטיל', report: 'ניהול דוחות', meeting: 'ניהול פגישות', inventory: 'ניהול מלאי', file: 'ניהול מסמכים',
+  task: 'ניהול משימות ופעולות יומיות', doc: 'ניהול תיעודים', report: 'ניהול דוחות', meeting: 'ניהול פגישות', inventory: 'ניהול מלאי', file: 'ניהול מסמכים',
   approve: 'אישור דוחות ותיעודים', sensitive: 'צפייה במידע רגיש', users: 'ניהול משתמשים', settings: 'שינוי הגדרות', audit: 'יומן ביקורת',
 }
 export const FIELDS: Record<string, string> = {
@@ -86,7 +86,7 @@ export const leads = (m: Meta, t: string | null) => m.me.role === 'team_lead' &&
 export const teamChoice = (m: Meta, admin: boolean, now: string | null) => admin || (m.me.role === 'team_lead' && !!m.me.extra_teams?.length) ? m.teams.filter((t) => (t.active && (admin || inTeam(m.me, t.id))) || t.id === now).map((t): [string, string] => [t.id, t.name]) : []
 export const teamNames = (m: Meta, p: Person) => m.teams.filter((t) => inTeam(p, t.id)).sort((a, b) => +(b.id === p.team_id) - +(a.id === p.team_id)).map((t) => t.name).join(', ')
 
-export const has = (m: Meta, perm: string) => m.me.role === 'manager' || (m.me.role === 'deputy' && m.me.perms.includes(perm === 'move' ? 'inventory' : perm === 'routine' ? 'task' : perm))
+export const has = (m: Meta, perm: string) => m.me.role === 'manager' || (m.me.role === 'deputy' && m.me.perms.includes(perm === 'move' ? 'inventory' : perm === 'routine' ? 'task' : perm === 'textile' ? 'doc' : perm))
 /** חייל שמנהל בחר לערוך את המלאי של הצוות שלו. מראה של app.stock_editor בשרת. */
 export const stockEditor = (m: Meta, t: string | null) => m.me.role === 'soldier' && !!t && t === m.me.team_id && !!m.settings.stock_editors?.value.includes(m.me.id)
 /** חייל שמנהל בחר לתת משימות לחיילים אחרים. מראה של app.task_giver בשרת. */

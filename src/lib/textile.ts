@@ -5,6 +5,9 @@ import type { Rec } from './types'
 
 // נספרים רק ייצור ותיקון. שאר סוגי העבודה (גזירה, תפירה) הם שלבים, וספירתם הייתה מכפילה פריטים.
 
+/** כל התיעודים. הסוג doc נשאר לדיווחי תקלות של חיילים. */
+export const isDoc = (r: Rec) => r.kind === 'textile' || r.kind === 'doc'
+
 export interface Filter { period: string; from: string; to: string; who: string; team: string; type: string; status: string; q: string }
 export const emptyFilter = (): Filter => ({ period: 'השבוע', ...preset('השבוע'), who: '', team: '', type: '', status: '', q: '' })
 export const toQuery = (f: Filter) => new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString()
@@ -13,7 +16,7 @@ export function fromQuery(q: URLSearchParams): Filter {
   return f.period ? { ...f, ...preset(f.period as Preset) } : f
 }
 export const select = (records: Iterable<Rec>, f: Filter, name: (id: string) => string) =>
-  [...records].filter((r) => r.kind === 'textile' && activityDate(r) >= f.from && activityDate(r) <= f.to && (!f.who || r.assignees.includes(f.who))
+  [...records].filter((r) => isDoc(r) && activityDate(r) >= f.from && activityDate(r) <= f.to && (!f.who || r.assignees.includes(f.who))
     && (!f.team || r.team_id === f.team) && (!f.type || r.data.work_type === f.type) && (!f.status || r.status === f.status) && matches(r, f.q, name))
     .sort((a, b) => activityDate(b).localeCompare(activityDate(a)) || b.created_at.localeCompare(a.created_at))
 
@@ -22,7 +25,7 @@ export interface Totals { made: number; fixed: number; jobs: number; done: numbe
 export function totals(items: Rec[]): Totals {
   const t = { made: 0, fixed: 0, jobs: 0, done: 0 }
   for (const r of items) {
-    if (r.status === 'cancelled') continue
+    if (r.status === 'cancelled' || r.kind === 'doc') continue
     t.jobs++
     if (r.status !== 'done') continue
     t.done++
@@ -50,7 +53,8 @@ export const byPerson = (items: Rec[], name: (id: string) => string) =>
   [...new Set(items.flatMap((r) => r.assignees))].map((id) => ({ key: id, long: name(id), ...totals(items.filter((r) => r.assignees.includes(id))) })).sort((a, b) => b.made + b.fixed - a.made - a.fixed)
 
 export const isStale = (r: Rec, days: number) => r.kind === 'textile' && r.status === 'in_progress' && r.on_date! <= addDays(today(), -days)
-export const isComplete = (r: Pick<Rec, 'data'>) => (r.data.qty ?? 0) > 0 && !!r.data.photos?.length
+/** כמות ותמונה הן חובה רק בצוות הטקסטיל. מראה של app.textile_complete בשרת. */
+export const isComplete = (r: Pick<Rec, 'data' | 'team_id'>, teams: { id: string; name: string }[]) => !teams.find((t) => t.id === r.team_id)?.name.includes('טקסטיל') || ((r.data.qty ?? 0) > 0 && !!r.data.photos?.length)
 
 export async function exportExcel(items: Rec[], name: (id: string) => string, team: (id: string | null) => string, status: (r: Rec) => string, file: string) {
   const { default: write } = await import('write-excel-file/browser')

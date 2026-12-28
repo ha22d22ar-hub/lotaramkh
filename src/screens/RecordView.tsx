@@ -49,7 +49,7 @@ export function RecordView({ r }: { r: Rec }) {
     </div>
 
     {r.kind === 'textile' && <>
-      {has(m, 'approve') && has(m, 'textile') && !r.approved_by && ['waiting_approval', 'done'].includes(r.status) && (isComplete(r) || d.exception
+      {has(m, 'approve') && has(m, 'textile') && !r.approved_by && ['waiting_approval', 'done'].includes(r.status) && (isComplete(r, m.teams) || d.exception
         ? <button className="btn main big" onClick={() => put({ approve: true, status: 'done' }, 'הביצוע אושר')}>אשר ביצוע</button>
         : <div className="note bad"><span>חסרה כמות או תמונה.</span><div className="btns"><button className="btn" onClick={() => put({ approve: true, status: 'done', data: { exception: true } }, 'אושר כחריג')}>אשר כחריג</button>
           <button className="btn" onClick={() => put({ status: 'in_progress' }, 'הוחזר לביצוע')}>החזר לביצוע</button></div></div>)}

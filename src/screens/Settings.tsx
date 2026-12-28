@@ -63,7 +63,7 @@ function TaskRules() {
 
 function TextileRules() {
   const { settings } = useMeta(), d = useDraft('set-textile', () => ({ ...settings.textile.value, version: settings.textile.version })), { save, err, busy } = useSave('textile', d.value.version, d.done)
-  return <details className="card pad"><summary>תזכורות טקסטיל</summary><div className="sec" style={{ gap: 16 }}>
+  return <details className="card pad"><summary>תזכורות לתיעוד שעדיין בביצוע</summary><div className="sec" style={{ gap: 16 }}>
     <F label="להזכיר למבצע אחרי כמה ימים בביצוע"><input type="number" min={1} max={90} value={d.value.stale_days} onChange={(e) => d.set({ stale_days: +e.target.value })} /></F>
     <Err>{err}</Err><button className="btn main" disabled={busy || d.value.stale_days < 1} onClick={() => save({ stale_days: d.value.stale_days })}>שמור</button></div></details>
 }

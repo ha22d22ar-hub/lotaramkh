@@ -103,7 +103,7 @@ try {
     await soldier.getByRole('button', { name: 'יש תקלה או חסר' }).click(); assert.equal(await soldier.getByRole('button', { name: /הקלט/ }).count(), 0); await soldier.getByRole('button', { name: 'שלח למפקדים' }).click(); await soldier.getByText('כתוב במשפט אחד').waitFor()
     await soldier.getByLabel(/מה התקלה/).fill('חסרים חוטים במתפרה'); await soldier.locator('main input[type=file]').setInputFiles(pic); await soldier.locator('.photos img').waitFor(); await shot(soldier, 'fault'); await soldier.getByRole('button', { name: 'שלח למפקדים' }).click(); await soldier.getByText('שלום').waitFor(); await synced(soldier)
     const l = await login('0500000003'); await go(l, 'inbox'); await l.getByText('תקלה או חסר: חייל א׳').first().click(); await l.getByRole('heading', { name: 'תקלה או חסר: חסרים חוטים במתפרה' }).waitFor(); await l.context().close()
-    const b = await login('0500000005'); await shot(b, 'soldier2-home'); assert.equal(await b.getByRole('button', { name: 'תיעוד עבודת טקסטיל' }).count(), 0); await b.context().close()
+    const b = await login('0500000005'); await shot(b, 'soldier2-home'); assert.equal(await b.getByRole('button', { name: 'תיעוד חדש' }).count(), 0); await b.context().close()
   })
   await step('היסטוריה: פגישות עם טקסטיל וסיכומי שבוע', async () => {
     await shot(boss, 'manager-home')
@@ -154,6 +154,7 @@ try {
     await soldier.reload() // הטיוטה שורדת סגירה
     await soldier.getByText('המשכנו מהטיוטה').waitFor()
     assert.equal(await soldier.getByLabel('כותרת').inputValue(), 'תיעוד מהשטח')
+    await soldier.getByRole('button', { name: 'בביצוע', exact: true }).click()
     await soldier.getByRole('button', { name: 'שמור' }).click()
     await soldier.getByText('1 ממתינים לשליחה').waitFor()
     await soldier.reload()
@@ -229,7 +230,7 @@ try {
   if (PART === 2) {
   await step('טקסטיל: תיעוד עם תמונה, גם בלי רשת', async () => {
     await go(soldier, '')
-    await soldier.getByRole('button', { name: 'תיעוד עבודת טקסטיל' }).click()
+    await soldier.getByRole('button', { name: 'תיעוד חדש' }).click()
     await soldier.getByLabel('כותרת המשימה').fill('תפירת נרתיקים')
     await soldier.getByLabel('מה נעשה בפועל').fill('נתפרו נרתיקים מבד עבה')
     await soldier.getByRole('button', { name: 'ייצור', exact: true }).click()
@@ -281,7 +282,7 @@ try {
     const [file] = await Promise.all([boss.waitForEvent('download'), boss.getByRole('button', { name: 'ייצוא ל-Excel' }).click()])
     if (shots) await file.saveAs(shots + '/export.xlsx')
     await boss.getByRole('button', { name: 'ייצוא ל-PDF' }).click()
-    await boss.getByRole('heading', { name: /מחלקת טקסטיל/ }).waitFor()
+    await boss.getByRole('heading', { name: /תיעוד ביצוע משימות/ }).waitFor()
     if (shots) { await boss.waitForTimeout(500); await boss.pdf({ path: shots + '/export.pdf', preferCSSPageSize: true }) }
     await boss.getByRole('button', { name: 'חזרה' }).click()
     await boss.locator('[data-made]').waitFor()
@@ -570,7 +571,7 @@ try {
     await go(boss, ''); await shot(boss, 'more-boss'); await boss.getByRole('button', { name: 'ניהול מלאי', exact: true }).click(); await boss.getByRole('heading', { name: 'ניהול מלאי', exact: true }).waitFor()
     await go(boss, ''); await boss.getByRole('button', { name: 'יומן ביקורת', exact: true }).click(); await boss.getByRole('heading', { name: 'יומן ביקורת', exact: true }).waitFor()
     await go(boss, ''); await boss.getByRole('button', { name: 'אנשים', exact: true }).click(); await boss.getByRole('navigation', { name: 'באותו נושא' }).getByRole('button', { name: 'משתמשים' }).click(); await boss.waitForFunction(() => location.hash === '#/users')
-    for (const [at, n] of [['schedule', 3], ['list/report', 3], ['list/inventory', 2], ['list/doc', 2], ['metrics', 4], ['people', 3]]) { await go(boss, at); const tabs = boss.getByRole('navigation', { name: 'באותו נושא' }); assert.equal(await tabs.getByRole('button').count(), n, at); await shot(boss, 'hub-' + at.replace('/', '-')) }
+    for (const [at, n] of [['schedule', 3], ['list/report', 3], ['list/inventory', 2], ['metrics', 4], ['people', 3]]) { await go(boss, at); const tabs = boss.getByRole('navigation', { name: 'באותו נושא' }); assert.equal(await tabs.getByRole('button').count(), n, at); await shot(boss, 'hub-' + at.replace('/', '-')) }
   })
 
   if (PART === 2) await step('חתימה על ציוד והחזרה', async () => {
@@ -726,7 +727,7 @@ try {
     await shot(wide, 'desktop')
     await boss.setViewportSize({ width: 340, height: 700 })
     for (const h of ['', 'fault', 'account', 'list/task']) { await go(soldier, h); await soldier.waitForTimeout(150); assert.ok(await soldier.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'גלילה לרוחב: ' + h) }
-    for (const p of [boss, wide]) for (const h of ['', 'add', 'account', 'list/inventory', 'list/inventory?team=all', 'list/textile', 'new/textile', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=infra', 'new/report?type=stock', 'tzelem', 'report-log', 'releases', 'plans', 'report-week', 'musters', 'week-plan', 'new/task', 'list/task', 'clearances', 'signouts', 'library/log', 'export', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
+    for (const p of [boss, wide]) for (const h of ['', 'add', 'account', 'list/inventory', 'list/inventory?team=all', 'list/doc', 'new/doc', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=infra', 'new/report?type=stock', 'tzelem', 'report-log', 'releases', 'plans', 'report-week', 'musters', 'week-plan', 'new/task', 'list/task', 'clearances', 'signouts', 'library/log', 'export', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
       await go(p, h); await p.waitForTimeout(120)
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'גלישה במסך ' + h)
     }

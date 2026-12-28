@@ -40,7 +40,7 @@ export const dueIn = (all: Rec[], s: Span, today: string) => all.filter((r) => i
 export interface Metric { key: string; label: string; value: number | null; prev: number | null; unit?: string; good?: 'up' | 'down'; items: Rec[]; note?: string }
 type Calc = { value: number | null; items: Rec[]; note?: string }
 const DEFS: { key: string; label: string; unit?: string; good?: 'up' | 'down'; calc: (all: Rec[], s: Span, today: string) => Calc }[] = [
-  ...([['made', 'פריטים שיוצרו בטקסטיל', PRODUCE], ['fixed', 'תיקונים שבוצעו', REPAIR]] as const).map(([key, label, type]) => ({ key, label, good: 'up' as const, calc: (all: Rec[], s: Span) => {
+  ...([['made', 'פריטים שיוצרו', PRODUCE], ['fixed', 'תיקונים שבוצעו', REPAIR]] as const).map(([key, label, type]) => ({ key, label, good: 'up' as const, calc: (all: Rec[], s: Span) => {
     const items = all.filter((r) => r.kind === 'textile' && r.status === 'done' && r.data.work_type === type && within(r.done_date ?? r.on_date, s))
     return { value: items.reduce((n, r) => n + (r.data.qty ?? 0), 0), items }
   } })),

@@ -7,7 +7,7 @@ import { cur, pathName } from './library'
 import { runSheet } from '../screens/Routines'
 import type { Meta, Rec } from './types'
 
-export const MODULES: [string, string][] = [['task', 'משימות'], ['routine', 'פעולות יומיות'], ['inventory', 'מלאי ותנועות'], ['textile', 'טקסטיל'], ['report', 'דוחות וסיכומים'], ['doc', 'תיעודי ביצוע'], ['meeting', 'פגישות'], ['file', 'רשימת המסמכים']]
+export const MODULES: [string, string][] = [['task', 'משימות'], ['routine', 'פעולות יומיות'], ['inventory', 'מלאי ותנועות'], ['textile', 'תיעודים'], ['report', 'דוחות וסיכומים'], ['meeting', 'פגישות'], ['file', 'רשימת המסמכים']]
 const st = (r: Rec) => text(KINDS[r.kind].statuses[r.status])
 
 /** גיליונות של מודול שלם, רק ממה שפתוח למשתמש */
@@ -19,10 +19,9 @@ export function sheetsOf(k: string, all: Rec[], m: Meta, name: (id: string) => s
     case 'routine': return [['הגדרות', [['פעולה', 28], ['תיאור', 36], ['ימים', 28], ['שעה', 10], ['לא יאוחר מ', 12], ['אחראים', 28], ['רשימת בדיקה', 36], ['מצב', 12]], of('routine').map((r) => [text(r.title), text(r.body), text(r.data.days!.map((d) => DAYS[d]).join(', ')), text(r.data.start), text(r.data.due_time), who(r), text(r.data.checklist?.map((c) => c.text).join('\n')), st(r)])],
       runSheet(runs(all, '0', '9', name, today(), clock()).reverse())]
     case 'inventory': return stockSheets(of('inventory'), of('move'), name)
-    case 'textile': return [['טקסטיל', [['עבודה', 30], ['תיאור', 40], ['סוג', 14], ['כמות', 10], ['סטטוס', 14], ['מבצעים', 24], ['צוות', 16], ['התחלה', 13], ['סיום', 13], ['חומרים', 34], ['הערות', 30]],
-      of('textile').map((r) => [text(r.title), text(r.body), text(r.data.work_type), num(r.data.qty), st(r), who(r), team(r), date(r.on_date), date(r.done_date), text(r.data.materials?.map((x) => [x.name, x.qty, x.unit].filter(Boolean).join(' ')).join('\n')), text(r.data.notes)])]]
+    case 'textile': return [['תיעודים', [['כותרת', 30], ['תיאור', 40], ['סוג', 14], ['כמות', 10], ['סטטוס', 14], ['מבצעים', 24], ['צוות', 16], ['התחלה', 13], ['סיום', 13], ['חומרים', 34], ['הערות', 30]],
+      [...of('textile'), ...of('doc')].map((r) => [text(r.title), text(r.body), text(r.data.work_type), num(r.data.qty), st(r), who(r), team(r), date(r.on_date), date(r.done_date), text(r.data.materials?.map((x) => [x.name, x.qty, x.unit].filter(Boolean).join(' ')).join('\n')), text(r.data.notes)])]]
     case 'report': return [reportSheet(of('report'), name)]
-    case 'doc': return [['תיעודים', [['כותרת', 30], ['מה נעשה', 50], ['סוג עבודה', 16], ['תאריך', 13], ['מבצעים', 24], ['צוות', 16], ['סטטוס', 12]], of('doc').map((r) => [text(r.title), text(r.body), text(r.data.work_type), date(r.on_date), who(r), team(r), st(r)])]]
     case 'meeting': return [['פגישות', [['נושא', 30], ['עם מי', 20], ['תאריך', 13], ['שעה', 10], ['משתתפים', 24], ['סטטוס', 12], ['סיכום והחלטות', 50]], of('meeting').map((r) => [text(r.title), text(r.data.partner), date(r.on_date), text(r.data.time), who(r), st(r), text(r.body)])]]
     default: return [['מסמכים', [['שם', 32], ['תיאור', 36], ['קטגוריה', 16], ['תיקייה', 24], ['תגיות', 24], ['סוג', 10], ['גודל (KB)', 12], ['גרסה', 8], ['העלה', 20], ['תאריך', 13]],
       of('file').map((r) => { const v = cur(r); return [text(r.title), text(r.body), text(r.data.category), text(pathName(m, r.data.folder)), text(r.data.tags?.join(', ')), text(v?.ext ?? 'קישור'), num(v && Math.round(v.size / 1024)), num(v?.n), text(v?.who ?? name(r.created_by)), date(v?.at ?? r.created_at)] })]]

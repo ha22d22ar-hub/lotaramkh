@@ -69,7 +69,7 @@ export function Home() {
     {appCfg(m).banner && <div className="note"><span style={{ whiteSpace: 'pre-line' }}>{appCfg(m).banner}</span></div>}
     <div className="quick">
       {canCreate(m, 'task') && <button className="btn main" onClick={() => go('new/task')}>משימה חדשה</button>}
-      <button className="btn main" onClick={() => go(textileTeam ? 'new/textile' : 'new/doc')}>תיעוד חדש</button>
+      <button className="btn main" onClick={() => go('new/doc')}>תיעוד חדש</button>
       <button className="btn main" onClick={() => go('list/report')}>דוחות</button>
     </div>
     {!m.me.greet && <GreetPick />}
@@ -86,9 +86,9 @@ export function Home() {
     <PushCard quiet />
     <Menu />
     {checkDone.length > 0 && <Section title={`ביצועים שממתינים לאישורך (${checkDone.length})`}><RecList items={checkDone} empty="" max={5} /></Section>}
-    {(has(m, 'textile') || textileTeam) && <Section title="טקסטיל השבוע"><button className="week" onClick={() => go('list/textile')}>
+    {(has(m, 'textile') || textileTeam) && <Section title="תפוקה השבוע"><button className="week" onClick={() => go('list/doc')}>
       <span><b>{week.made}</b>פריטים יוצרו</span><span><b>{week.fixed}</b>תיקונים</span><span><b>{week.jobs}</b>משימות</span></button></Section>}
-    {textileApprove.length > 0 && <Section title={`תיעודי טקסטיל שממתינים לאישור (${textileApprove.length})`}><RecList items={textileApprove} empty="" max={5} /></Section>}
+    {textileApprove.length > 0 && <Section title={`תיעודים שממתינים לאישור (${textileApprove.length})`}><RecList items={textileApprove} empty="" max={5} /></Section>}
     {stale.length > 0 && <Section title="עבודות שעדיין בביצוע: הושלמו?"><RecList items={stale} empty="" max={5} /></Section>}
     {returned.length > 0 && <Section title="דוחות שהוחזרו אליך לתיקון"><RecList items={returned} empty="" /></Section>}
     {lateMine.length > 0 && <Section title={`באיחור (${lateMine.length})`}><RecList items={lateMine} empty="" max={5} /></Section>}

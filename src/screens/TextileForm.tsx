@@ -74,7 +74,7 @@ export function TextileForm({ rec, copy, scan }: { rec?: Rec; copy?: Rec; scan?:
   }
   const submit = (e: FormEvent) => {
     e.preventDefault(); setErr('')
-    if (v.status === 'done' && !isComplete(v) && !v.data.exception) return setStuck(true)
+    if (v.status === 'done' && !isComplete(v, m.teams) && !v.data.exception) return setStuck(true)
     setStuck(false); void store(v.status)
   }
   const setMat = (i: number, p: Partial<Material>) => data({ materials: materials.map((x, j) => (j === i ? { ...x, ...p } : x)) })
@@ -82,7 +82,7 @@ export function TextileForm({ rec, copy, scan }: { rec?: Rec; copy?: Rec; scan?:
   const shot = ({ label, type, read, main }: { label: string; type: Photo['type']; read?: boolean; main?: boolean }) =>
     <label className={'btn file' + (main ? ' main big' : '')}>{label}<input type="file" accept="image/*" multiple={!read} disabled={!!busy} onChange={(e) => { void take(e.target.files, type, read); e.target.value = '' }} /></label>
 
-  const qty = <F label="כמות פריטים"><input type="number" inputMode="numeric" min={0} step="any" value={v.data.qty ?? ''} onChange={(e) => data({ qty: e.target.value === '' ? null : Number(e.target.value) })} /></F>
+  const qty = <F label={isComplete({ data: {}, team_id: v.team_id }, m.teams) ? 'כמות פריטים (לא חובה)' : 'כמות פריטים'}><input type="number" inputMode="numeric" min={0} step="any" value={v.data.qty ?? ''} onChange={(e) => data({ qty: e.target.value === '' ? null : Number(e.target.value) })} /></F>
   const date = <F label="תאריך התחלה"><input type="date" required value={v.on_date ?? ''} onChange={(e) => d.set({ on_date: e.target.value || null })} /></F>
   const main = <>
     <F label="כותרת המשימה"><input value={v.title} maxLength={200} onChange={(e) => d.set({ title: e.target.value })} /></F>
@@ -125,7 +125,7 @@ export function TextileForm({ rec, copy, scan }: { rec?: Rec; copy?: Rec; scan?:
       </div>
       {busy && <p className="sub" role="status">{busy}</p>}
       <Err>{err}</Err>
-      {stuck && canFinish && !isComplete(v) && <div className="note bad" role="alert"><b>כדי לסגור כהושלם חסרה {[!(v.data.qty! > 0) && 'כמות', !photos.length && 'תמונה'].filter(Boolean).join(' וגם ')}.</b>
+      {stuck && canFinish && !isComplete(v, m.teams) && <div className="note bad" role="alert"><b>כדי לסגור כהושלם חסרה {[!(v.data.qty! > 0) && 'כמות', !photos.length && 'תמונה'].filter(Boolean).join(' וגם ')}.</b>
         <div className="btns">{approver ? <button type="button" className="btn" onClick={() => store('done', true)}>אשר סגירה חריגה</button> : <button type="button" className="btn" onClick={() => store('waiting_approval')}>שלח לאישור מנהל</button>}
           <button type="button" className="btn" onClick={() => store('in_progress')}>שמור בביצוע</button></div></div>}
       <button className="btn main big" disabled={!!busy}>שמור תיעוד</button>

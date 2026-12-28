@@ -14,13 +14,13 @@ export function SearchScreen() {
   const [hits, setHits] = useState<string[]>([])
   useEffect(() => { setHits([]); if (q.trim().length < 2) return; let live = true; const t = setTimeout(() => call<string[]>('search_files', { p_q: q }).then((x) => { if (live) setHits(x) }, () => {}), 350); return () => { live = false; clearTimeout(t) } }, [q])
   const active = q.trim() || kind || period || who
-  const found = active ? [...records.values()].filter((r) => !r.data.routine && (!kind || r.kind === kind) && (!who || r.assignees.includes(who) || r.created_by === who)
+  const found = active ? [...records.values()].filter((r) => !r.data.routine && (!kind || r.kind === kind || (kind === 'textile' && r.kind === 'doc')) && (!who || r.assignees.includes(who) || r.created_by === who)
     && (!range || (activityDate(r) >= range.from && activityDate(r) <= range.to)) && (hits.includes(r.id) || matches(r, q, name))).sort((a, b) => activityDate(b).localeCompare(activityDate(a))) : []
   const people = (q.trim() || kind === 'person') && !period && (!kind || kind === 'person') ? m.people.filter((p) => (!who || p.id === who) && [p.full_name, p.phone, p.email, roleName(p)].join(' ').includes(q.trim())) : []
   return <>
     <input type="search" aria-label="חיפוש" placeholder="מה לחפש?" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
     <div className="two">
-      <Pick label="סוג" value={kind} onChange={setKind} empty="הכול" options={[...KIND_LIST.map((k): [string, string] => [k, KINDS[k].many]), ['person', 'אנשים']]} />
+      <Pick label="סוג" value={kind} onChange={setKind} empty="הכול" options={[...KIND_LIST.filter((k) => k !== 'doc').map((k): [string, string] => [k, KINDS[k].many]), ['person', 'אנשים']]} />
       <Pick label="תקופה" value={period} onChange={setPeriod} empty="כל הזמן" options={PRESETS.map((p) => [p, p])} />
       <Pick label="מבצע" value={who} onChange={setWho} empty="כולם" options={m.people.map((p) => [p.id, p.full_name])} />
     </div>
