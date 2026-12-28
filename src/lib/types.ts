@@ -105,6 +105,8 @@ export interface SettingsMap {
   taps: { word: string; text?: string; sound?: 'bark' }[]
   /** חיילים שעורכים את המלאי של הצוות שלהם */
   stock_editors: string[]
+  /** חיילים שנותנים משימות לחיילי הצוות שלהם */
+  task_givers: string[]
   /** מי שומע צליל כשהבעלים שולח פקודה והאפליקציה פתוחה */
   cmd_sound: { people: string[]; sound: Sound }
   /** הציוד הקבוע שסופרים, עם הכמות שצריכה להיות */

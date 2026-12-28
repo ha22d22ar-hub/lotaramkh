@@ -3,7 +3,7 @@ import { celebrate } from '../fx'
 import { isShort } from '../lib/metrics'
 import { GreetPick } from '../Greet'
 import { addDays, parse, today } from '../lib/dates'
-import { appCfg, desks, GREETS, guestDesks, isLate, isOpen, seesClearance, soldierReports, stockEditor, teamNames } from '../lib/model'
+import { appCfg, desks, GREETS, guestDesks, isLate, isOpen, seesClearance, soldierReports, stockEditor, taskGiver, teamNames } from '../lib/model'
 import { addPhoto } from '../lib/photos'
 import { save, useStore } from '../lib/store'
 import { byDue, dueText } from '../lib/tasks'
@@ -19,7 +19,7 @@ import { ICONS } from './Menu'
 import { myRuns } from './Routines'
 
 const svg = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
-const FRESH = 10 * 60_000, CAMERA = 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7', WARN = 'M12 4l9 16H3zM12 10v4M12 17v.5'
+const FRESH = 10 * 60_000, CAMERA = 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7', TASK = 'M4 6h9M4 12h7M4 18h7M18 12v8M14 16h8', WARN = 'M12 4l9 16H3zM12 10v4M12 17v.5'
 const send = async (r: Rec, patch: Patch, msg: string) => { try { await save(r.id, patch, r); toast(navigator.onLine ? msg : msg + '. יישלח כשיחזור החיבור.'); return true } catch { toast('לא הצלחנו לשמור במכשיר. נסה שוב.'); return false } }
 
 /** מסך הבית של חייל: רק מה שקשור אליו */
@@ -42,6 +42,7 @@ export function SoldierHome() {
   const links: [string, string, string, number?][] = [
     ...soldierReports(m).map(([k, t]): [string, string, string] => [k === 'tzelem' ? k : 'new/report?type=' + k, t, '']),
     ...desks(m).map((t): [string, string, string] => ['desk?t=' + t.id, 'החתמות ' + t.name, ICONS.signouts]), ...guestDesks(m).map((t): [string, string, string] => ['guests?t=' + t.id, 'החתמות חוץ, ' + t.name, ICONS.signouts]),
+    ...(taskGiver(m) ? [['new/task', 'משימה לחיילי הצוות', TASK]] as [string, string, string][] : []),
     ...(editor ? [['list/inventory', 'מלאי', '']] as [string, string, string][] : []), ...(seesClearance(m) ? [['clearances', 'סטטוס סיווגים', '']] as [string, string, string][] : []),
     ['schedule', 'הלו״ז שלי', ''], ['signouts', 'הציוד שלי', '', m.signouts?.mine], ['messages/new', 'הודעה למפקדים', ''], ['fault', 'יש תקלה או חסר', WARN],
   ]

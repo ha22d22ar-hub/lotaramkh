@@ -56,7 +56,7 @@ export function TaskView({ r, ack }: { r: Rec; ack: boolean }) {
     <Section title="יומן ביצוע"><div className="card tl">{[...(d.log ?? [])].reverse().map((e) => <Entry key={e.id} r={r} e={e} />)}{!d.log?.length && <p className="empty">היומן יתמלא אחרי השליחה לשרת.</p>}</div></Section>
 
     {(mode === 'full' || mode === 'own' || canDelete(m, r)) && <div className="btns">
-      {(mode === 'full' || mode === 'own') && <button className="btn" onClick={() => go(`r/${r.id}/edit`)}>עריכה</button>}
+      {(mode === 'full' || mode === 'own') && <button className="btn" onClick={() => go(`r/${r.id}/edit`)}>{mode === 'own' && !mine && open ? 'שינוי המועד או פרטים' : 'עריכה'}</button>}
       {boss && d.repeat && !d.repeated && <button className="btn" onClick={() => put({ data: { repeat: null } }, 'המשימה לא תיפתח שוב')}>עצור חזרה</button>}
       {(mode === 'full' || mode === 'own') && open && <button className="btn" onClick={() => setAsking('cancel')}>ביטול המשימה</button>}
       {canDelete(m, r) && <button className="btn danger" onClick={() => setAsking('delete')}>מחיקה</button>}</div>}

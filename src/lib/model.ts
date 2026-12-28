@@ -91,6 +91,8 @@ export const teamNames = (m: Meta, p: Person) => m.teams.filter((t) => inTeam(p,
 export const has = (m: Meta, perm: string) => m.me.role === 'manager' || (m.me.role === 'deputy' && m.me.perms.includes(perm === 'move' ? 'inventory' : perm === 'routine' ? 'task' : perm))
 /** חייל שמנהל בחר לערוך את המלאי של הצוות שלו. מראה של app.stock_editor בשרת. */
 export const stockEditor = (m: Meta, t: string | null) => m.me.role === 'soldier' && !!t && t === m.me.team_id && !!m.settings.stock_editors?.value.includes(m.me.id)
+/** חייל שמנהל בחר לתת משימות לחיילי הצוות שלו. מראה של app.task_giver בשרת. */
+export const taskGiver = (m: Meta) => m.me.role === 'soldier' && !!m.me.team_id && !!m.settings.task_givers?.value.includes(m.me.id)
 export const canCreate = (m: Meta, k: Kind) => k === 'routine' ? has(m, 'task') : k === 'file' ? m.me.role !== 'reservist' || m.folders.some((f) => f.edit) : k !== 'move' &&
   (has(m, k) || m.me.role === 'team_lead' || (k === 'inventory' && stockEditor(m, m.me.team_id)) || k === 'doc' || k === 'textile' || k === 'report' || (k === 'task' && m.me.role !== 'reservist'))
 
