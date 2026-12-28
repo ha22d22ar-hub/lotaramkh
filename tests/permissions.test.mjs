@@ -1213,13 +1213,15 @@ test('דוח יומי ב-22:00: למנהלים בלבד, מה נעשה ומה ל
     await db.query(`insert into app.records (id, kind, title, status, on_date, data, created_by, updated_by) values (gen_random_uuid(), 'report', 'צל״ם', 'submitted', '2027-04-01', '{"report_type":"tzelem"}', $1, $1)`, [U.lead.id])
     await tick('2027-04-01 21:55'); expect(await got('2027-04-01')).toEqual([])
     await tick('2027-04-01 22:00'); await tick('2027-04-01 22:05'); const n = await got('2027-04-01')
-    expect(n.map((x) => x.p).sort()).toEqual(bosses.sort()); expect(n[0].b).toMatch(/לא נעשה: דוח אבטחה.*מסדר בדיקה.*\. נעשה: דוח צל״ם/); expect(n[0].u).toBe('routines?d=2027-04-01'); expect(n[0].t).toMatch(/^דוח יומי 1\.4: נעשו 1 מתוך/)
-    await tick('2027-04-02 22:00'); expect((await got('2027-04-02'))[0].b).toMatch(/לא נעשה: דוח אבטחה, דוח צל״ם/)
+    expect(n.map((x) => x.p).sort()).toEqual(bosses.sort()); expect(n[0].b).toMatch(/לא נעשה: .*מסדר בדיקה.*\. נעשה: דוח צל״ם/); expect(n[0].u).toBe('routines?d=2027-04-01'); expect(n[0].t).toMatch(/^דוח יומי 1\.4: נעשו 1 מתוך/)
+    await db.query(`insert into app.records (id, kind, title, status, due_date, assignees, data, created_by, updated_by) values (gen_random_uuid(), 'task', 'דוח אבטחה', 'done', '2027-04-03', array[$1::uuid], '{"routine":"x","done_time":"11:44"}', $2, $2)`, [U.soldier.id, U.manager.id])
+    expect((await db.query(`select app.day_items('2027-04-03') i`)).rows[0].i[0]).toMatchObject({ title: 'דוח אבטחה', state: 'done', who: 'חייל א׳', info: 'בשעה 11:44' })
+    await tick('2027-04-02 22:00'); expect((await got('2027-04-02'))[0].b).toMatch(/^לא נעשה: .*דוח צל״ם/)
   } finally { await db.query('rollback') }
   expect(await code(rpc(db, U.lead.claims, 'day_report', { p_day: s.today }))).toBe('DENIED')
   expect(await code(rpc(db, U.manager.claims, 'day_report', { p_day: s.day(1) }))).toBe('INVALID')
-  expect((await rpc(db, U.manager.claims, 'day_report', { p_day: s.today })).length).toBeGreaterThan(1)
-  expect((await pull('soldier')).meta.day).toBeNull(); expect((await pull('manager')).meta.day.items.length).toBeGreaterThan(1)
+  expect((await rpc(db, U.manager.claims, 'day_report', { p_day: s.today })).some((x) => x.title === 'דוח צל״ם')).toBe(true)
+  expect((await pull('soldier')).meta.day).toBeNull(); expect((await pull('manager')).meta.day.items.some((x) => x.title === 'דוח אבטחה')).toBe(false)
 })
 
 test('מערכת ההודעות נמחקה: אין פונקציות, טבלאות או הגדרת צליל', async () => {

@@ -533,8 +533,8 @@ try {
     await boss.locator('.row', { hasText: 'בוצע: בדיקת מצלמות המתחם' }).click(); await boss.locator('.row', { hasText: 'תקלה: חניון' }).click(); await boss.getByText('אין תמונה במסך').first().waitFor(); await boss.locator('.photos img').first().waitFor(); await shot(boss, 'fault')
   })
   await step('דוח יומי: מה נעשה ומה לא', async () => {
-    await go(boss, 'routines'); await boss.locator('.row', { hasText: 'בדיקת מצלמות המתחם' }).getByText('נעשה', { exact: true }).waitFor(); await boss.locator('.row', { hasText: 'דוח אבטחה' }).waitFor(); await boss.locator('.row', { hasText: 'דוח צל״ם' }).waitFor(); await shot(boss, 'day-report')
-    await boss.getByRole('button', { name: 'הקודם' }).click(); await boss.locator('.row', { hasText: 'דוח אבטחה' }).getByText('לא נעשה', { exact: true }).waitFor(); await shot(boss, 'day-report-before')
+    await go(boss, 'routines'); await boss.locator('.row', { hasText: 'בדיקת מצלמות המתחם' }).getByText('נעשה', { exact: true }).waitFor(); await boss.locator('.row', { hasText: 'דוח צל״ם' }).waitFor(); await shot(boss, 'day-report')
+    await boss.getByRole('button', { name: 'הקודם' }).click(); await boss.locator('.row', { hasText: 'דוח צל״ם' }).getByText('לא נעשה', { exact: true }).waitFor(); await shot(boss, 'day-report-before')
   })
   await step('דוח פעולות שבועי והיסטוריה', async () => {
     await go(boss, 'routines?v=week'); await boss.getByText('1 מתוך 1 פעולות בוצעו').waitFor(); await shot(boss, 'routines-week')
