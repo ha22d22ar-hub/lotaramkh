@@ -48,6 +48,19 @@ describe('צפייה', () => {
     expect(await titles('lead')).not.toContain('ספירת ציוד בסדנה')
     l = await row(); await saveUser('manager', U.lead.id, l.version, { role: 'team_lead' }); expect(await titles('lead')).not.toContain('ספירת ציוד בסדנה')
   })
+  test('אנשים שלא באפליקציה: שם וסוג בלבד, במשימה ובפגישה, בלי הרשאה או התראה', async () => {
+    const guests = [{ name: '  משה כהן ', kind: 'reservist', phone: '0501234567' }, { name: 'משה כהן', kind: 'soldier' }, { name: ' ' }, { name: 'דנה', kind: 'manager' }]
+    const want = [{ name: 'משה כהן', kind: 'reservist' }, { name: 'דנה', kind: 'soldier' }]
+    let t = await create('manager', { kind: 'task', title: 'עם אורחים', assignees: [U.soldier.id], data: { guests } }); expect(t.data.guests).toEqual(want)
+    expect((await create('manager', { kind: 'meeting', title: 'פגישה עם אורחים', on_date: '2027-03-01', data: { guests } })).data.guests).toEqual(want)
+    expect(await code(create('manager', { kind: 'task', title: 'רק אורחים', assignees: [], data: { guests } }))).toBe('INVALID')
+    expect(await code(create('manager', { kind: 'doc', title: 'x', data: { guests } }))).toBe('INVALID')
+    for (const bad of ['x', { a: 1 }, Array.from({ length: 51 }, (_, i) => ({ name: 'a' + i }))]) expect(await code(save('manager', t.id, t.version, { data: { guests: bad } }))).toBe('INVALID')
+    expect(await code(save('soldier', t.id, t.version, { data: { guests: [] } }))).toBe('DENIED')
+    t = (await save('manager', t.id, t.version, { data: { guests: [want[1]] } })).record; expect(t.data.guests).toEqual([want[1]]); expect(t.assignees).toEqual([U.soldier.id])
+    t = (await save('manager', t.id, t.version, { data: { guests: [] } })).record; expect(t.data.guests).toEqual([])
+    expect((await create('manager', { kind: 'meeting', title: 'ריקה', on_date: '2027-03-01', data: { guests: [] } })).data).not.toHaveProperty('guests')
+  })
   test('סגן רואה רק מודולים מאושרים', async () => {
     const kinds = new Set((await pull('deputy')).records.map((r) => r.kind))
     expect(kinds.has('task')).toBe(true)

@@ -2,7 +2,7 @@ import { VoicePlay, voices } from '../Voice'
 import { useState } from 'react'
 import { ApiError, call, message } from '../lib/api'
 import { fmtDate, fmtTime, today } from '../lib/dates'
-import { access, approvesReport, awaitingAccess, canDelete, has, REPORT_TYPES, reportList } from '../lib/model'
+import { GUEST_KINDS, access, approvesReport, awaitingAccess, canDelete, has, REPORT_TYPES, reportList } from '../lib/model'
 import { save, useStore } from '../lib/store'
 import type { AuditRow, Patch, Rec } from '../lib/types'
 import { go } from '../nav'
@@ -28,7 +28,7 @@ export function RecordView({ r }: { r: Rec }) {
    
     [r.kind === 'textile' ? 'התחלה' : 'תאריך', r.on_date && [fmtDate(r.on_date), d.time].filter(Boolean).join(' ')],
     ['יעד', r.due_date && fmtDate(r.due_date)], [r.kind === 'textile' ? 'סיום' : 'בוצע', r.done_date && fmtDate(r.done_date)],
-    [r.kind === 'meeting' ? 'משתתפים' : 'ביצוע', r.assignees.map(name).join(', ')], ['צוות', m.teams.find((t) => t.id === r.team_id)?.name],
+    [r.kind === 'meeting' ? 'משתתפים' : 'ביצוע', [...r.assignees.map(name), ...(d.guests ?? []).map((g) => `${g.name} (${GUEST_KINDS[g.kind]}, לא באפליקציה)`)].join(', ')], ['צוות', m.teams.find((t) => t.id === r.team_id)?.name],
     ['הערות', d.notes], ['סגירה', d.exception && 'חריגה, באישור מנהל'], ['אושר על ידי', r.approved_by && `${name(r.approved_by)}, ${fmtTime(r.approved_at)}`],
     ['פתוח לצפייה גם ל', r.shared_with.length && has(m, r.kind) ? r.shared_with.map(name).join(', ') : ''],
   ] as [string, React.ReactNode][]).filter(([, v]) => v !== undefined && v !== null && v !== false && v !== '' && v !== 0)

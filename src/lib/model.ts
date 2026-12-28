@@ -29,7 +29,7 @@ export const FIELDS: Record<string, string> = {
   assignees: 'אנשים', shared_with: 'פתוח לצפייה', sensitive: 'מידע רגיש', kind: 'סוג', approved_by: 'אושר על ידי', approved_at: 'מועד אישור',
   deleted_at: 'נמחק', created_by: 'נוצר על ידי',
   'data.priority': 'דחיפות', 'data.result': 'תוצאה', 'data.work_type': 'סוג עבודה', 'data.report_type': 'סוג דוח', 'data.sections': 'תוכן הדוח', 'data.counts': 'ספירה',
-  'data.partner': 'עם מי', 'data.time': 'שעה', 'data.category': 'קטגוריה', 'data.qty': 'כמות', 'data.min_qty': 'כמות מינימום', 'data.unit': 'יחידה',
+  'data.partner': 'עם מי', 'data.time': 'שעה', 'data.guests': 'אנשים שלא באפליקציה', 'data.category': 'קטגוריה', 'data.qty': 'כמות', 'data.min_qty': 'כמות מינימום', 'data.unit': 'יחידה',
   'data.type': 'סוג', 'data.sku': 'מק"ט או מספר סידורי', 'data.store': 'מחסן', 'data.shelf': 'מדף', 'data.cabinet': 'ארון', 'data.holder': 'מחזיק', 'data.repair': 'כמות בתיקון', 'data.last_check': 'בדיקה אחרונה', 'data.next_check': 'בדיקה הבאה',
   'data.item': 'פריט', 'data.before': 'לפני', 'data.after': 'אחרי', 'data.condition': 'מצב', 'data.opening': 'פתיחה', 'data.greeting': 'ברכה', 'data.titles': 'כותרות במצגת', 'data.deck_photos': 'תמונות במצגת', 'data.sent_at': 'נשלח', 'data.sent_to': 'נשלח אל', 'data.dept': 'סיכום מחלקתי', 'data.url': 'קישור', 'data.review_note': 'הערת מנהל',
   'data.due_time': 'שעת יעד', 'data.done_time': 'שעת סיום', 'data.whole_team': 'לכל הצוות', 'data.need_photo': 'חובה תמונת סיום', 'data.checklist': 'רשימת בדיקה', 'data.links': 'פריטים מקושרים', 'data.files': 'קבצים', 'data.repeat': 'חזרה', 'data.repeat_day': 'יום בחודש', 'data.repeated': 'נפתח המופע הבא', 'data.series': 'סדרה', 'data.folder': 'תיקייה', 'data.tags': 'תגיות', 'data.week': 'שבוע', 'data.acl': 'הרשאות', 'data.ver': 'גרסה', 'data.ext': 'סוג קובץ', 'data.upload': 'גרסה חדשה', 'data.revert': 'חזרה לגרסה', 'data.purged': 'נמחק סופית', parent_id: 'תיקיית אם', acl: 'הרשאות',
@@ -140,11 +140,15 @@ export const awaitingAccess = (m: Meta, r: Rec) =>
 export const activityDate = (r: Rec) => (r.kind === 'task' || (r.kind === 'textile' && r.status === 'done') ? r.done_date ?? r.on_date : r.on_date) ?? iso(r.created_at)
 const iso = (ts: string) => new Date(ts).toLocaleDateString('sv')
 
+export const GUEST_KINDS = { soldier: 'חייל', reservist: 'מילואימניק' }
+/** כל מי שמשתתף, כולל מי שלא באפליקציה */
+export const crew = (r: Rec, name: (id: string) => string) => [...r.assignees.map(name), ...(r.data.guests ?? []).map((g) => g.name)].join(', ')
+
 export function matches(r: Rec, q: string, name: (id: string) => string) {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return true
   const d = r.data
-  const hay = [r.title, r.body, d.result, ...(d.log ?? []).map((x) => x.text), ...(d.checklist ?? []).map((x) => x.text), d.work_type, d.partner, d.category, d.sku, ...(d.tags ?? []), d.versions?.find((x) => x.id === d.cur)?.name, place(d), r.kind === 'inventory' && KINDS.inventory.statuses[r.status], r.kind === 'move' && MOVES[d.type!], d.notes, ...(d.materials ?? []).map((x) => x.name), ...Object.values(d.sections ?? {}), ...(d.counts ?? []).flatMap((c) => [c.name, c.note, c.holder, c.serial]), r.kind === 'report' && REPORT_TYPES[d.report_type!], ...r.assignees.map(name), name(r.created_by)]
+  const hay = [r.title, r.body, d.result, ...(d.log ?? []).map((x) => x.text), ...(d.checklist ?? []).map((x) => x.text), d.work_type, d.partner, d.category, d.sku, ...(d.tags ?? []), d.versions?.find((x) => x.id === d.cur)?.name, place(d), r.kind === 'inventory' && KINDS.inventory.statuses[r.status], r.kind === 'move' && MOVES[d.type!], d.notes, ...(d.materials ?? []).map((x) => x.name), ...Object.values(d.sections ?? {}), ...(d.counts ?? []).flatMap((c) => [c.name, c.note, c.holder, c.serial]), r.kind === 'report' && REPORT_TYPES[d.report_type!], crew(r, name), name(r.created_by)]
     .join(' ').toLowerCase()
   return words.every((w) => hay.includes(w))
 }

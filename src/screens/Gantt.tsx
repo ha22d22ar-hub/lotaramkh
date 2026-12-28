@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { addDays, daysBetween, fmtDate, iso, parse, today, weekStart } from '../lib/dates'
-import { access, isOpen, PRIORITIES, inTeam } from '../lib/model'
+import { crew, access, isOpen, PRIORITIES, inTeam } from '../lib/model'
 import { save, useStore } from '../lib/store'
 import { byDue, load, mark, overloads, short, span, tone, TONES, type Tone } from '../lib/tasks'
 import { isTask } from '../lib/metrics.ts'
@@ -59,7 +59,7 @@ export function GanttScreen({ query }: { query: URLSearchParams }) {
     <div className={'card gantt by-' + s.by} ref={box} style={{ '--n': len } as CSSProperties}><div className="g-in">
       <div className="g-row g-head"><span className="g-name" /><div className="g-days">{days.map((d) => <span key={d} className={(d === now ? 'now ' : '') + (parse(d).getDay() > 4 ? 'off' : '')}>{s.by === 'week' && <small>{parse(d).toLocaleDateString('he-IL', { weekday: 'narrow' })}</small>}<b>{+d.slice(8)}</b></span>)}</div></div>
       {groups.map((g) => <div key={g.key}><div className="g-row g-group"><span className="g-name">{g.who ? <button onClick={() => go('people/' + g.who)}>{g.title}</button> : g.title}</span><div className="g-days">{days.map((d) => { const n = g.who ? load(all, g.who, d).length : 0; return <span key={d} className={n > max ? 'over' : ''}>{n > 0 && (n > max ? `⚠${n}` : n)}</span> })}</div></div>
-        {g.items.map((r) => <div className="g-row" key={r.id}><button className="g-name" onClick={() => go('r/' + r.id)}>{r.title}<small>{[r.data.due_time, s.g === 'team' && (r.data.whole_team ? 'כל הצוות' : r.assignees.map(name).join(', '))].filter(Boolean).join(' · ')}</small></button><div className="g-days g-area">{days.map((d) => <span key={d} className={(d === now ? 'now ' : '') + (parse(d).getDay() > 4 ? 'off' : '')} />)}{bar(r)}</div></div>)}</div>)}
+        {g.items.map((r) => <div className="g-row" key={r.id}><button className="g-name" onClick={() => go('r/' + r.id)}>{r.title}<small>{[r.data.due_time, s.g === 'team' && (r.data.whole_team ? 'כל הצוות' : crew(r, name))].filter(Boolean).join(' · ')}</small></button><div className="g-days g-area">{days.map((d) => <span key={d} className={(d === now ? 'now ' : '') + (parse(d).getDay() > 4 ? 'off' : '')} />)}{bar(r)}</div></div>)}</div>)}
       {!groups.length && <p className="empty">אין משימות עם תאריך יעד בתקופה הזו.</p>}</div></div>
     {move && move.days !== 0 && <div className="g-ask" role="dialog" aria-label="שינוי מועד"><span><b>{move.r.title}</b><br />מ-{short(move.r.due_date!)} ל-{fmtDate(target(move))}</span>
       <F label="או בחר תאריך"><input type="date" value={target(move)} onChange={(e) => e.target.value && setMove({ r: move.r, days: daysBetween(move.r.due_date!, e.target.value) })} /></F>

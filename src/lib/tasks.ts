@@ -1,7 +1,7 @@
 import { addDays, clock, daysBetween, parse, today } from './dates'
 import { dueIn, isTask, onTime, type Span } from './metrics.ts'
 import { exportSheets } from './inventory'
-import { isLate, isOpen, KINDS, PRIORITIES, inTeam } from './model'
+import { crew, isLate, isOpen, KINDS, PRIORITIES, inTeam } from './model'
 import type { Meta, Person, Rec } from './types'
 
 export const dueText = (r: Rec) => (r.due_date ? [short(r.due_date), r.data.due_time].filter(Boolean).join(' ') : '')
@@ -51,7 +51,7 @@ const cell = (s?: string | null) => (s ? { value: String(s), type: String, wrap:
 const date = (s?: string | null) => (s ? { value: new Date(s + 'T00:00:00Z'), type: Date, format: 'dd/mm/yyyy' } : null)
 export function exportPlan(rows: Rec[], name: (id: string) => string, teamName: (id: string | null) => string, file: string) {
   return exportSheets(file, [['תוכנית עבודה', [['יום', 12], ['תאריך יעד', 13], ['שעה', 9], ['משימה', 32], ['מה לעשות', 44], ['מבצעים', 28], ['צוות', 18], ['דחיפות', 11], ['סטטוס', 20], ['בוצע', 13]],
-    rows.map((r) => [cell(r.due_date && dayName(r.due_date)), date(r.due_date), cell(r.data.due_time), cell(r.title), cell(r.body), cell(r.assignees.map(name).join(', ')), cell(teamName(r.team_id)), cell(PRIORITIES[r.data.priority ?? 'normal']), cell(statusText(r)), date(r.done_date)])]])
+    rows.map((r) => [cell(r.due_date && dayName(r.due_date)), date(r.due_date), cell(r.data.due_time), cell(r.title), cell(r.body), cell(crew(r, name)), cell(teamName(r.team_id)), cell(PRIORITIES[r.data.priority ?? 'normal']), cell(statusText(r)), date(r.done_date)])]])
 }
 
 /** התאריכים המהירים בטופס */

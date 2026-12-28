@@ -1,7 +1,7 @@
 import { VoicePlay, voices } from '../Voice'
 import { useEffect, useState } from 'react'
 import { fmtDate, fmtTime, today } from '../lib/dates'
-import { access, awaitingAccess, canApprove, canDelete, has, isLate, isOpen, KINDS, PRIORITIES, REPEATS, toApprove, unacked } from '../lib/model'
+import { GUEST_KINDS, access, awaitingAccess, canApprove, canDelete, has, isLate, isOpen, KINDS, PRIORITIES, REPEATS, toApprove, unacked } from '../lib/model'
 import { openFile } from '../lib/photos'
 import { save, useStore } from '../lib/store'
 import { lateBy } from '../lib/tasks'
@@ -34,7 +34,7 @@ export function TaskView({ r, ack }: { r: Rec; ack: boolean }) {
         <dt>יעד</dt><dd>{r.due_date ? `${fmtDate(r.due_date)} ${d.due_time ?? ''}` : 'לא נקבע'}</dd>
         {r.on_date && <><dt>התחלה</dt><dd>{fmtDate(r.on_date)}</dd></>}
         {r.done_date && <><dt>בוצע</dt><dd>{fmtDate(r.done_date)} {d.done_time}{d.done_phone && <small className="late"> דווח באיחור. לפי הטלפון בוצע ב-{fmtTime(d.done_phone)}</small>}</dd></>}
-        <dt>מבצעים</dt><dd>{d.whole_team && <>{m.teams.find((t) => t.id === r.team_id)?.name ?? 'צוות שלם'}<br /></>}{r.assignees.map((a) => <span key={a} className="who">{name(a)}{d.acks?.[a] ? <small className="new"> ✓ אישר קבלה</small> : open && <small className="late"> עוד לא אישר</small>}</span>)}</dd>
+        <dt>מבצעים</dt><dd>{d.whole_team && <>{m.teams.find((t) => t.id === r.team_id)?.name ?? 'צוות שלם'}<br /></>}{r.assignees.map((a) => <span key={a} className="who">{name(a)}{d.acks?.[a] ? <small className="new"> ✓ אישר קבלה</small> : open && <small className="late"> עוד לא אישר</small>}</span>)}{d.guests?.map((g) => <span key={g.name} className="who">{g.name}<small className="sub"> {GUEST_KINDS[g.kind]}, לא באפליקציה</small></span>)}</dd>
         {d.repeat && <><dt>חוזרת</dt><dd>{REPEATS[d.repeat]}{d.repeated && ' (המופע הבא כבר נפתח)'}</dd></>}
         {r.approved_by && <><dt>אושר על ידי</dt><dd>{name(r.approved_by)}, {fmtTime(r.approved_at)}</dd></>}
       </dl>

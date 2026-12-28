@@ -8,6 +8,7 @@ import { availOn, load, quickDates, short, team } from '../lib/tasks'
 import type { Patch, Rec, RecordData } from '../lib/types'
 import { back, go } from '../nav'
 import { PhotoPicker } from '../Photos'
+import { useGuests } from '../Guests'
 import { VoicePicker, voices, withVoice } from '../Voice'
 import { Check, Chips, DraftNote, Err, F, Pick, toast, toggle, useDraft, useMeta, useName } from '../ui'
 
@@ -21,6 +22,7 @@ export function TaskForm({ rec, who, day }: { rec?: Rec; who?: string | null; da
   })
   const v = d.value, [err, setErr] = useState(''), [item, setItem] = useState(''), [q, setQ] = useState(''), [busy, setBusy] = useState(false), [rec1, setRec1] = useState(false), live = useRef(v.data); live.current = v.data
   const data = (p: RecordData) => { live.current = { ...live.current, ...p }; d.set({ data: live.current }) }
+  const guests = useGuests(v.data.guests ?? [], (g) => data({ guests: g }))
   if (rec && !['full', 'own'].includes(access(m, rec))) return <Err>אין לך הרשאה לערוך את המשימה הזו.</Err>
 
   const all = [...records.values()], whole = !!v.data.whole_team, max = m.settings.tasks.value.max_per_day, on = v.due_date ?? today()
@@ -48,12 +50,12 @@ export function TaskForm({ rec, who, day }: { rec?: Rec; who?: string | null; da
     if (!v.body.trim() && !said) return setErr('חסר תיאור המשימה. כתוב אותו או הקלט.')
     if (whole && !v.team_id) return setErr('בחר לאיזה צוות המשימה.')
     if (whole && !members.length) return setErr('אין אנשים פעילים בצוות הזה.')
-    if (!chosen.length) return setErr('בחר מי מבצע את המשימה.')
+    if (!chosen.length) return setErr(guests.all().length ? 'בחר גם מישהו מהאפליקציה שאחראי על המשימה, כדי שיהיה מי שיקבל אותה ויעדכן.' : 'בחר מי מבצע את המשימה.')
     const checklist = item.trim() ? [...list, { id: crypto.randomUUID(), text: item.trim() }] : list
     // משימה לאדם בצוות אחר שייכת לצוות שלו, כדי שהמפקד שלו יראה אותה
     const own = [...new Set(chosen.map((id) => m.people.find((p) => p.id === id)?.team_id ?? null))], one = own.length === 1 ? own[0] : null, team_id = whole || v.seen || !(admin || leads(m, one)) ? v.team_id : one
     const after: Patch = { title: v.title.trim(), body: v.body.trim() || 'ההנחיות בהקלטה', team_id, on_date: v.on_date, due_date: v.due_date, assignees: chosen, shared_with: v.shared_with, sensitive: v.sensitive,
-      data: { ...v.data, ...(checklist.length || v.seen?.data.checklist ? { checklist } : {}), whole_team: whole, due_time: v.due_date ? v.data.due_time || null : null } }
+      data: { ...v.data, ...(checklist.length || v.seen?.data.checklist ? { checklist } : {}), ...(guests.all().length || v.seen?.data.guests ? { guests: guests.all() } : { guests: undefined }), whole_team: whole, due_time: v.due_date ? v.data.due_time || null : null } }
     const patch = v.seen ? diffPatch(v.seen, after) : { ...after, kind: 'task' as const, status: 'open', done_date: null }
     if (v.seen && !Object.keys(patch).length) { d.done(); return back() }
     try { await save(v.id, patch, v.seen) } catch { return setErr('לא הצלחנו לשמור במכשיר. בדוק שיש מקום פנוי בטלפון ונסה שוב. הטיוטה שלך לא נמחקה.') }
@@ -75,6 +77,7 @@ export function TaskForm({ rec, who, day }: { rec?: Rec; who?: string | null; da
         {warn.length > 0 && <div className="note">{warn.slice(0, 4).map((x) => <span key={x}>{x}</span>)}{warn.length > 4 && <span>ועוד {warn.length - 4}.</span>}</div>}
         {reservists.length > 0 && <p className="sub">{admin ? `${reservists.map(name).join(', ')}: הצפייה במשימה הזו תיפתח עם השמירה.` : 'מילואימניק יקבל את המשימה רק אחרי שמנהל המחלקה יאשר לו צפייה.'}</p>}
       </>}
+      {guests.el}
       <fieldset className="f"><legend>עד מתי?</legend><div className="chips">{quickDates().map(([t, x]) => <button type="button" key={t} className="chip" aria-pressed={v.due_date === x} onClick={() => d.set({ due_date: v.due_date === x ? null : x })}>{t}</button>)}</div></fieldset>
       <div className="two"><F label="תאריך יעד"><input type="date" value={v.due_date ?? ''} onChange={(e) => d.set({ due_date: e.target.value || null })} /></F>
         <F label="שעת יעד"><input type="time" disabled={!v.due_date} value={v.data.due_time ?? ''} onChange={(e) => data({ due_time: e.target.value })} /></F></div>

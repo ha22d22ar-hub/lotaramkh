@@ -694,6 +694,15 @@ try {
     await go(boss, 'week-plan'); await boss.getByRole('button', { name: 'עריכת הלו״ז' }).click(); await boss.getByLabel('ראשון, בוקר').fill('!ספירה\nהגעה מהבית'); await boss.getByRole('button', { name: 'שמור', exact: true }).click(); await boss.getByRole('button', { name: 'כל השבוע' }).click(); await boss.locator('li.hot', { hasText: 'ספירה' }).waitFor(); await shot(boss, 'week-plan')
     const p = await login('0500000005'); await p.getByText('היום מסדר גדול').click(); await p.getByText('חייל ב׳').waitFor(); assert.equal(await p.getByRole('button', { name: 'תיקון' }).count(), 0); await go(p, 'week-plan'); await p.getByRole('button', { name: 'כל השבוע' }).click(); await p.getByText('הגעה מהבית').waitFor(); await p.context().close()
   })
+  if (PART === 3) await step('אנשים שלא באפליקציה: במשימה ובפגישה', async () => {
+    const guest = boss.getByLabel('שם של מי שלא באפליקציה'), kind = boss.getByLabel('חייל או מילואימניק')
+    await go(boss, 'new/task'); await boss.getByLabel('כותרת המשימה').fill('הובלה'); await boss.getByLabel('תיאור המשימה').fill('להעביר ציוד'); await guest.fill('משה כהן'); await kind.selectOption('reservist'); await guest.press('Enter'); await boss.getByRole('button', { name: 'הסר את משה כהן' }).waitFor()
+    await boss.getByRole('button', { name: 'שלח משימה' }).click(); await boss.getByText('בחר גם מישהו מהאפליקציה').waitFor(); await boss.locator('fieldset .chip', { hasText: 'חייל ב׳' }).first().click(); await guest.fill('דנה לוי'); await kind.selectOption('soldier'); await shot(boss, 'guests-form')
+    await boss.getByRole('button', { name: 'שלח משימה' }).click(); await boss.getByRole('heading', { name: 'הובלה' }).waitFor(); await boss.getByText('משה כהן מילואימניק, לא באפליקציה').waitFor(); await boss.getByText('דנה לוי חייל, לא באפליקציה').waitFor(); await shot(boss, 'guests-task')
+    await go(boss, 'new/meeting'); await boss.getByLabel('כותרת', { exact: true }).fill('תיאום הובלה'); await guest.fill('משה כהן'); assert.equal(await kind.inputValue(), 'reservist', 'שם מוכר זוכר את הסוג'); await boss.getByRole('button', { name: 'הוסף שם' }).click(); await shot(boss, 'guests-meeting-form')
+    await boss.getByRole('button', { name: 'שמור', exact: true }).click(); await boss.getByText('משה כהן (מילואימניק, לא באפליקציה)').waitFor(); await shot(boss, 'guests-meeting')
+    await go(boss, 'list/meeting'); await boss.locator('.row', { hasText: 'תיאום הובלה' }).getByText('משה כהן').waitFor()
+  })
   if (PART === 1) await step('תאריכי שחרור: מילוי, שמירה ופתיחה מחדש', async () => {
     await go(boss, ''); await boss.getByRole('button', { name: 'אנשים', exact: true }).click(); assert.equal(await boss.getByRole('button', { name: 'שחרור וימי הולדת' }).count(), 0)
     const row = boss.getByRole('button', { name: /חייל ב׳/ }).first(); await row.getByText(/שחרור: 1.1.2030.*יום הולדת: 15.6/).waitFor(); await row.click(); const f = boss.getByLabel('תאריך שחרור'); await f.fill('2027-08-15'); const url = boss.url().split('#/')[1]

@@ -6,6 +6,7 @@ import { save, useStore } from '../lib/store'
 import type { Count, Kind, Patch, Rec, RecordData, ReportType } from '../lib/types'
 import { back, go } from '../nav'
 import { PhotoPicker } from '../Photos'
+import { useGuests } from '../Guests'
 import { ArmsEditor, CountEditor } from './Counts'
 import { Check, Chips, DraftNote, Err, F, Pick, toast, toggle, useDraft, useMeta, useName } from '../ui'
 
@@ -37,6 +38,7 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
   // התמונה נשמרת ברקע, והכתיבה נמשכת בינתיים
   const live = useRef(v.data); live.current = v.data
   const data = (p: RecordData) => { live.current = { ...live.current, ...p }; d.set({ data: live.current }) }
+  const guests = useGuests(v.data.guests ?? [], (g) => data({ guests: g }))
   const S = m.settings, admin = has(m, kind)
   const list = (k: 'work_types' | 'meeting_partners') => S[k].value.map((x): [string, string] => [x, x])
   const mode = rec ? access(m, rec) : 'full'
@@ -59,7 +61,7 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
     if (counting && !arms && !counts.some((c) => c.have != null)) return setErr('הספירה ריקה. מלא כמה נספרו לפחות בפריט אחד.')
     if (kind === 'report' && !counting && !v.body.trim() && !Object.values(v.data.sections ?? {}).some((x) => x.trim())) return setErr('הדוח ריק. מלא לפחות סעיף אחד.')
     const after: Patch = { title, body: rest.body, status: rest.status, team_id: rest.team_id, on_date: rest.on_date, due_date: rest.due_date, done_date: rest.done_date,
-      assignees: rest.assignees, shared_with: rest.shared_with, sensitive: rest.sensitive, data: counting ? { ...rest.data, counts } : rest.data }
+      assignees: rest.assignees, shared_with: rest.shared_with, sensitive: rest.sensitive, data: counting ? { ...rest.data, counts } : kind === 'meeting' && (guests.all().length || seen?.data.guests) ? { ...rest.data, guests: guests.all() } : rest.data }
     if (kind === 'report' && rest.status === 'returned') after.status = 'submitted'
     const patch = seen ? diffPatch(seen, after) : { ...after, kind }
     if (seen && !Object.keys(patch).length) { d.done(); return back() }
@@ -104,7 +106,7 @@ export function RecordForm({ kind, rec, reportType }: { kind: Kind; rec?: Rec; r
             <F label="תאריך"><input type="date" required value={v.on_date ?? ''} onChange={(e) => d.set({ on_date: e.target.value || null, ...(!rec && e.target.value && { status: e.target.value < today() ? 'held' : 'planned' }) })} /></F>
             <F label="שעה"><input type="time" value={v.data.time ?? ''} onChange={(e) => data({ time: e.target.value })} /></F>
           </div>
-          {status}{assignees}
+          {status}{assignees}{guests.el}
           <F label="סיכום והחלטות"><textarea value={v.body} onChange={(e) => d.set({ body: e.target.value })} /></F>
         </>}
 

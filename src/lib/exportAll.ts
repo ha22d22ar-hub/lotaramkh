@@ -2,7 +2,7 @@ import { DAYS, runs } from './routines.ts'
 import { date, exportSheets, num, stockSheets, text, type Sheet } from './inventory'
 import { clock, today } from './dates'
 import { isTask } from './metrics.ts'
-import { armTotals, KINDS, missing, PRIORITIES, REPORT_TYPES, reportParts } from './model'
+import { crew, armTotals, KINDS, missing, PRIORITIES, REPORT_TYPES, reportParts } from './model'
 import { cur, pathName } from './library'
 import { runSheet } from '../screens/Routines'
 import type { Meta, Rec } from './types'
@@ -12,7 +12,7 @@ const st = (r: Rec) => text(KINDS[r.kind].statuses[r.status])
 
 /** גיליונות של מודול שלם, רק ממה שפתוח למשתמש */
 export function sheetsOf(k: string, all: Rec[], m: Meta, name: (id: string) => string): Sheet[] {
-  const of = (kind: string) => all.filter((r) => r.kind === kind).sort((a, b) => (b.on_date ?? b.due_date ?? b.created_at).localeCompare(a.on_date ?? a.due_date ?? a.created_at)), who = (r: Rec) => text(r.assignees.map(name).join(', ')), team = (r: Rec) => text(m.teams.find((t) => t.id === r.team_id)?.name)
+  const of = (kind: string) => all.filter((r) => r.kind === kind).sort((a, b) => (b.on_date ?? b.due_date ?? b.created_at).localeCompare(a.on_date ?? a.due_date ?? a.created_at)), who = (r: Rec) => text(crew(r, name)), team = (r: Rec) => text(m.teams.find((t) => t.id === r.team_id)?.name)
   switch (k) {
     case 'task': return [['משימות', [['משימה', 30], ['תיאור', 40], ['סטטוס', 14], ['דחיפות', 10], ['מבצעים', 24], ['צוות', 16], ['נפתחה', 13], ['יעד', 13], ['שעת יעד', 10], ['בוצעה', 13], ['תוצאה', 30], ['סעיפים', 34], ['אישר', 18]],
       of('task').filter(isTask).map((r) => [text(r.title), text(r.body), st(r), text(PRIORITIES[r.data.priority ?? 'normal']), who(r), team(r), date(r.created_at), date(r.due_date), text(r.data.due_time), date(r.done_date), text(r.data.result), text(r.data.checklist?.map((c) => (c.done ? '✓ ' : '') + c.text).join('\n')), text(r.approved_by && name(r.approved_by))])]]

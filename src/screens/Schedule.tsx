@@ -22,7 +22,7 @@ export function ScheduleScreen({ query }: { query: URLSearchParams }) {
   if (form) return <EventForm ev={form === 'new' ? undefined : form} who={who === 'all' ? m.me.id : who} people={[{ id: m.me.id, full_name: 'אני' }, ...mates]} day={daysBetween(from, today()) >= 0 && today() <= to ? today() : from} close={(again) => { setForm(undefined); if (again) void load() }} />
   const has = (id: string) => who === 'all' || id === who, mine = (r: Rec) => (who === 'all' ? r.assignees.some((a) => a === m.me.id || mates.some((p) => p.id === a)) : r.assignees.includes(who))
   const recs = [...records.values()].filter((r) => mine(r) && ((r.kind === 'task' && isOpen(r)) || (r.kind === 'meeting' && r.status === 'planned')))
-  const names = (r: Rec) => r.assignees.map((a) => (a === m.me.id ? 'אני' : m.people.find((p) => p.id === a)?.full_name)).filter(Boolean).join(', ')
+  const names = (r: Rec) => [...r.assignees.map((a) => (a === m.me.id ? 'אני' : m.people.find((p) => p.id === a)?.full_name)), ...(r.data.guests ?? []).map((g) => g.name)].filter(Boolean).join(', ')
   return <>{mates.length > 0 && <Pick label="הלו״ז של" value={who} onChange={setWho} options={[[m.me.id, 'שלי'], ...mates.map((p): [string, string] => [p.id, p.full_name]), ['all', boss ? 'כל המחלקה' : 'כל הצוות']]} />}
     <button className="btn main big" onClick={() => setForm('new')}>אירוע חדש</button>
     <div className="pager"><button className="btn" onClick={() => setFrom(addDays(from, -7))}>שבוע קודם</button><b>{short(from)} עד {short(to)}</b><button className="btn" onClick={() => setFrom(addDays(from, 7))}>שבוע הבא</button></div>

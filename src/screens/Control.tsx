@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { isTask } from '../lib/metrics.ts'
 import { fmtDate, PRESETS, preset, today, type Preset } from '../lib/dates'
-import { has, isLate, isOpen, matches, toApprove, unacked } from '../lib/model'
+import { crew, has, isLate, isOpen, matches, toApprove, unacked } from '../lib/model'
 import { useStore } from '../lib/store'
 import { byDue, overloads, perf, statusText } from '../lib/tasks'
 import type { Meta, Rec } from '../lib/types'
@@ -66,7 +66,7 @@ function Find({ all }: { all: Rec[] }) {
     <div className="two"><Pick label="על מי" value={f.who} onChange={(who) => set({ who })} empty="כולם" options={m.people.map((p) => [p.id, p.full_name])} />{m.teams.length > 1 && <Pick label="צוות" value={f.team} onChange={(team) => set({ team })} empty="כל הצוותים" options={m.teams.map((t) => [t.id, t.name])} />}
       <Pick label="מצב" value={f.st} onChange={(st) => set({ st })} empty="הכול" options={[['done', 'הושלמו'], ['open', 'פתוחות'], ['late', 'באיחור'], ['cancelled', 'בוטלו']]} /><Pick label="נפתחו או הושלמו ב" value={f.p} onChange={(p) => set({ p })} empty="כל הזמן" options={PRESETS.map((p) => [p, p])} /></div>
     <p aria-live="polite"><b>{items.length} משימות</b></p>
-    <div className="card">{items.slice(0, n).map((x) => <button key={x.id} className="row" onClick={() => go('r/' + x.id)}><span className="grow"><b>{x.title}</b><span className="sub">{x.assignees.map(name).join(', ')}</span>
+    <div className="card">{items.slice(0, n).map((x) => <button key={x.id} className="row" onClick={() => go('r/' + x.id)}><span className="grow"><b>{x.title}</b><span className="sub">{crew(x, name)}</span>
       <span className="sub">נפתחה {fmtDate(day(x.created_at))} על ידי {name(x.created_by)}{x.done_date ? `. הושלמה ${fmtDate(x.done_date)} ${x.data.done_time ?? ''}` : `. ${statusText(x)}`}</span></span></button>)}
       {!items.length && <p className="empty">לא נמצאו משימות.</p>}{items.length > n && <button className="row link" onClick={() => setN(n + 50)}>הצג עוד ({items.length - n})</button>}</div>
   </>

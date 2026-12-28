@@ -24,6 +24,8 @@ export interface Team { id: string; name: string; active: boolean; version: numb
 /** rec: הפריט שבו הקובץ נשמר, כשהוא הועתק ממשימה חוזרת */
 export interface Photo { id: string; type: 'doc' | 'product'; rec?: string }
 export interface FileRef { id: string; name: string; size: number; rec?: string; /** אורך הקלטה קולית בשניות */ voice?: number; type?: string }
+/** מי שלא באפליקציה: שם בלבד */
+export interface Guest { name: string; kind: 'soldier' | 'reservist' }
 export interface CheckItem { id: string; text: string; who?: string; done?: boolean; by?: string; at?: string; ok?: boolean; note?: string; photos?: Photo[] }
 /** מי נכלל: כולם (חוץ ממילואימניקים), צוותים, או אנשים בשמם */
 export interface Aud { all: boolean; teams: string[]; people: string[] }
@@ -49,6 +51,7 @@ export interface RecordData {
   sections?: Record<string, string>; partner?: string; time?: string
   category?: string; qty?: number | null; min_qty?: number | null; unit?: string
   url?: string; review_note?: string | null
+  guests?: Guest[]
   // ספרייה
   folder?: string | null; tags?: string[]; week?: string | null; acl?: Acl | null; versions?: FileVersion[]; cur?: string; ver?: number; ext?: string; upload?: Upload; revert?: string
   // פעולה חוזרת, והמשימה היומית שנפתחת ממנה
