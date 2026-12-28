@@ -1,4 +1,4 @@
-import { appCfg, canMessage, desks, guestDesks, has, KINDS, REPORTS, seesClearance } from '../lib/model'
+import { appCfg, desks, guestDesks, has, KINDS, REPORTS, seesClearance } from '../lib/model'
 import type { Meta } from '../lib/types'
 import { go } from '../nav'
 import { Section, useMeta } from '../ui'
@@ -7,7 +7,7 @@ import { canControl } from './Control'
 export const ICONS: Record<string, string> = {
   'new/report?type=infra': 'M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6', tzelem: 'M6 4h12v17H6zM9 2h6v4H9zM9 11h1M12 11h3M9 15h1M12 15h3', 'new/report?type=stock': 'M4 21V10l8-6 8 6v11zM8 21v-8h8v8M8 17h8', 'new/report?type=security': 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4',
   schedule: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M12 13v3l2 1', clearances: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM12 8v4M12 15v1',
-  guests: 'M5 3h14v18H5zM9 7h6M9 11h6M8 17c2-3 3 1 4-1s2 1 4 0', desk: 'M5 3h14v18H5zM9 7h6M9 11h6M8 17c2-3 3 1 4-1s2 1 4 0', signouts: 'M3 20h18M5 16l1-4L16 2l3 3L9 15zM14 4l3 3', messages: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', 'messages/new': 'M4 10v4h3l8 5V5l-8 5zM18 9a4 4 0 0 1 0 6',
+  guests: 'M5 3h14v18H5zM9 7h6M9 11h6M8 17c2-3 3 1 4-1s2 1 4 0', desk: 'M5 3h14v18H5zM9 7h6M9 11h6M8 17c2-3 3 1 4-1s2 1 4 0', signouts: 'M3 20h18M5 16l1-4L16 2l3 3L9 15zM14 4l3 3',
   'list/file': 'M3 6h6l2 3h10v10H3z', 'list/inventory': 'M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8', routines: 'M4 6l2 2 3-3M4 15l2 2 3-3M13 7h7M13 16h7',
   people: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 3.500a4 4 0 0 1 0 7M19 14.500a5 5 0 0 1 3 4.500v2',
   control: 'M4 20a9 9 0 1 1 16 0M12 15l4-5M12 15h.010', 'list/meeting': 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4', musters: 'M5 5h14v16H5zM9 3h6v4H9zM9 14l2 2 4-4', gantt: 'M4 6h9M8 12h9M12 18h8', 'print/plan': 'M4 5h16v15H4zM4 10h16M10 10v10M15 10v10',
@@ -26,7 +26,7 @@ export function allLinks(m: Meta): Group[] {
   const boss = m.me.role === 'manager', inside = m.me.role !== 'reservist', on = (ok: boolean, ...l: Link[]) => (ok ? l : [])
   return [
     ['יום יום', [...on(inside, ['signouts', 'חתימה על ציוד', m.signouts?.mine]), ...desks(m).map((t): Link => ['desk?t=' + t.id, 'החתמות ' + t.name]), ...guestDesks(m).map((t): Link => ['guests?t=' + t.id, 'החתמות חוץ, ' + t.name]),
-      ['messages', 'הודעות'], ...on(canMessage(m), ['messages/new', boss ? 'הודעה לחיילים' : 'שליחת הודעה']), ['list/file', 'מסמכים'], ['list/inventory', 'מלאי'], ['routines', 'פעולות יומיות'], ['people', 'אנשים']]],
+      ['list/file', 'מסמכים'], ['list/inventory', 'מלאי'], ['routines', 'פעולות יומיות'], ['people', 'אנשים']]],
     ['משימות ותכנון', [['schedule', 'לו״ז אישי'], ...on(canControl(m), ['control', 'שליטה']), ['list/meeting', KINDS.meeting.many], ...on(inside, ['musters', 'מסדרים'], ['week-plan', 'לו״ז שבועי']), ...on(boss, ['plans', 'תוכניות 2027'], ['releases', 'שחרור וימי הולדת']), ['gantt', 'גאנט'], ['print/plan', 'תוכנית שבועית']]],
     ['דוחות', [...Object.entries(REPORTS).map(([k, t]): Link => [k === 'tzelem' ? k : 'new/report?type=' + k, t]), ...on(boss, ['report-week', 'סיכום דוחות']), ['list/report', 'דוחות שהוגשו']]],
     ['תיעוד ונתונים', [['list/doc', KINDS.doc.many], ['list/textile', KINDS.textile.many], ['metrics', 'מדדים'], ['history', 'היסטוריה'], ['export', 'ייצוא נתונים']]],

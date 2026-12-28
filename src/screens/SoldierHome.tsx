@@ -44,7 +44,7 @@ export function SoldierHome() {
     ...desks(m).map((t): [string, string, string] => ['desk?t=' + t.id, 'החתמות ' + t.name, ICONS.signouts]), ...guestDesks(m).map((t): [string, string, string] => ['guests?t=' + t.id, 'החתמות חוץ, ' + t.name, ICONS.signouts]),
     ...(taskGiver(m) ? [['new/task', 'משימה לחיילי הצוות', TASK]] as [string, string, string][] : []),
     ...(editor ? [['list/inventory', 'מלאי', '']] as [string, string, string][] : []), ...(seesClearance(m) ? [['clearances', 'סטטוס סיווגים', '']] as [string, string, string][] : []),
-    ['schedule', 'הלו״ז שלי', ''], ['signouts', 'הציוד שלי', '', m.signouts?.mine], ['messages/new', 'הודעה למפקדים', ''], ['fault', 'יש תקלה או חסר', WARN],
+    ['schedule', 'הלו״ז שלי', ''], ['signouts', 'הציוד שלי', '', m.signouts?.mine], ['fault', 'יש תקלה או חסר', WARN],
   ]
   return <>
     <div className="hero"><div><h2>שלום {m.me.full_name.split(' ')[0]}</h2><p className="say">{GREETS[m.me.greet ?? 'name'].say}</p>

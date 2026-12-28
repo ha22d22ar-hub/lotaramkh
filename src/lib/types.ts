@@ -1,4 +1,3 @@
-import type { Sound } from './sound.ts'
 export type Role = 'manager' | 'deputy' | 'team_lead' | 'soldier' | 'reservist'
 export type Avail = 'available' | 'partial' | 'away'
 export type Kind = 'task' | 'doc' | 'textile' | 'report' | 'meeting' | 'inventory' | 'move' | 'file' | 'routine'
@@ -79,7 +78,7 @@ export interface Count { name: string; want: number | null; have: number | null;
 
 export interface SettingsMap {
   alerts: { daily_report_time: string; daily_report_deadline: string; daily_report_days: number[]; daily_report_people: string[]; due_soon_days: number; meetings_ahead_days: number }
-  tasks: { morning: string; before_days: number; day_time: string; near_hours: number; day_end: string; ack_hours: number; max_per_day: number }
+  tasks: { morning: string; ack_hours: number; max_per_day: number }
   textile: { stale_days: number }
   library: { max_mb: number }
   inventory: { check_days: number }
@@ -110,7 +109,6 @@ export interface SettingsMap {
   /** חיילים שנותנים משימות לחיילי הצוות שלהם */
   task_givers: string[]
   /** מי שומע צליל כשהבעלים שולח פקודה והאפליקציה פתוחה */
-  cmd_sound: { people: string[]; sound: Sound }
   /** הציוד הקבוע שסופרים, עם הכמות שצריכה להיות */
   stock_list: { name: string; want: number | null; group?: string }[]
   report_infra: string[]; report_tzelem: string[]; report_stock: string[]; report_security: string[]
@@ -119,9 +117,7 @@ export interface SettingsMap {
 }
 export interface CleanDay { kind: 'small' | 'big'; who: 'girls' | 'boys' | 'all'; place: string; remind: string; due: string }
 export type Settings = { [K in keyof SettingsMap]: { value: SettingsMap[K]; version: number } }
-export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; popups?: PopupMsg[]; /** מנהל המחלקה */ head?: string | null; cleaning?: { day: string; mark: boolean; done: { items: { t: string; ok: boolean }[]; note: string; by: string; at: string } | null } | null; signouts?: { mine: number; confirm: number; desk?: number }; requests?: { drive: boolean; wait: number }; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
-/** הודעת מנהל שמחכה לאישור */
-export interface PopupMsg { voice?: FileRef | null; id: string; body: string; at: string; from: string; cmd?: boolean; sound?: Sound | null }
+export interface Meta { me: User; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; /** מנהל המחלקה */ head?: string | null; cleaning?: { day: string; mark: boolean; done: { items: { t: string; ok: boolean }[]; note: string; by: string; at: string } | null } | null; signouts?: { mine: number; confirm: number; desk?: number }; requests?: { drive: boolean; wait: number }; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
 
 /** שינוי מקומי שטרם אושר על ידי השרת */
 export interface Pending {

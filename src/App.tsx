@@ -21,7 +21,6 @@ import { PlansScreen } from './screens/Plans'
 import { ClearancesScreen } from './screens/Clearances'
 import { ScheduleScreen } from './screens/Schedule'
 import { DeskScreen, SignoutsScreen } from './screens/Signouts'
-import { MessageForm, Messages, Popup, usePopups } from './screens/Messages'
 import { ExportScreen, RecPrint } from './screens/Export'
 import { Bell, Inbox } from './screens/Inbox'
 import { Login } from './screens/Login'
@@ -59,7 +58,7 @@ const NAV: [string, string, ReactNode][] = [
   ['search', 'חיפוש', icon('M11 4a7 7 0 100 14 7 7 0 000-14zM16.5 16.5L21 21')],
   ['account', 'חשבון', icon('M12 12a4 4 0 100-8 4 4 0 000 8zM5 21a7 7 0 0114 0')],
 ]
-const SOLDIER_NAV: typeof NAV = [NAV[0], NAV[1], ['messages', 'הודעות', icon('M5 5h14v11H9l-4 4z')], NAV[4]]
+const SOLDIER_NAV: typeof NAV = [NAV[0], NAV[1], NAV[4]]
 
 function SyncBadge() {
   const { pending, online, syncing, syncError } = useStore()
@@ -70,7 +69,7 @@ function SyncBadge() {
 }
 
 export function App() {
-  const s = useStore(), { parts, query } = useRoute(), path = parts.join('/'), [, asked] = useState(0), popup = usePopups().length > 0
+  const s = useStore(), { parts, query } = useRoute(), path = parts.join('/'), [, asked] = useState(0)
   useEffect(() => { void scrollTo(0, 0) }, [path])
   useEffect(() => noticeTo((t) => toastLater(t)), [])
   const logo = s.meta?.settings.logo?.value, ready = s.phase !== 'loading' || !!s.meta
@@ -123,7 +122,6 @@ export function App() {
       case 'report-log': return has(s.meta!, 'audit') ? ['פעולות בדוחות', <Audit only="report" />] : missing
       case 'tzelem': return ['ספירת צל״ם', <ArmsScreen />]
       case 'export': return ['ייצוא נתונים', <ExportScreen />]
-      case 'messages': return b === 'new' ? ['הודעה חדשה', <MessageForm />] : ['הודעות', <Messages />]
       case 'signouts': return ['חתימה על ציוד', <SignoutsScreen />]
       case 'schedule': return ['לו״ז אישי', <ScheduleScreen key={location.hash} query={query} />]
       case 'report-week': return s.meta!.me.role === 'manager' ? ['סיכום דוחות', <ReportWeekScreen key={location.hash} query={query} />] : missing
@@ -154,8 +152,8 @@ export function App() {
     }
   })()
   const at = nav.findIndex(([p]) => p === path)
-  return <><Popup /><Taps list={s.meta.settings.taps?.value} />
-    <div className="shell" inert={popup}>
+  return <><Taps list={s.meta.settings.taps?.value} />
+    <div className="shell">
       <header className="top">
         {a && !nav.some(([p]) => p === path) && <button className="back" aria-label="חזרה" onClick={back}>→</button>}
         <h1>{title}</h1><Bell /><SyncBadge />

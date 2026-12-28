@@ -6,7 +6,7 @@ import { Chips, DraftNote, Err, F, toast, toggle, useDraft, useMeta } from '../u
 import { SETTING_NAMES } from './Audit'
 import { CountEditor } from './Counts'
 
-type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'app' | 'stock_editors' | 'task_givers' | 'tzelem_people' | 'sign_desks' | 'guest_desks' | 'taps' | 'logo' | 'clearance_people' | 'cmd_sound' | 'cleaning' | 'week_plan' | 'stock_list' | 'library' | 'weekly' | 'presentation_template'>
+type ListKey = Exclude<keyof SettingsMap, 'alerts' | 'tasks' | 'textile' | 'inventory' | 'signouts' | 'requests' | 'app' | 'stock_editors' | 'task_givers' | 'tzelem_people' | 'sign_desks' | 'guest_desks' | 'taps' | 'logo' | 'clearance_people' | 'cleaning' | 'week_plan' | 'stock_list' | 'library' | 'weekly' | 'presentation_template'>
 
 export function SettingsScreen() {
   const { settings: s } = useMeta()
@@ -52,13 +52,13 @@ function Alerts() {
 
 function TaskRules() {
   const { settings } = useMeta(), d = useDraft('set-tasks', () => ({ ...settings.tasks.value, version: settings.tasks.version })), v = d.value, { save, err, busy } = useSave('tasks', v.version, d.done)
-  const n = (k: 'before_days' | 'near_hours' | 'ack_hours' | 'max_per_day', label: string, min: number, max: number) => <F label={label}><input type="number" min={min} max={max} value={v[k]} onChange={(e) => d.set({ [k]: +e.target.value })} /></F>
-  const bad = !v.morning || !v.day_time || !v.day_end || v.morning >= '12:00' || [v.near_hours, v.ack_hours, v.max_per_day].some((x) => !(x >= 1) || !Number.isInteger(x)) || !(v.before_days >= 0) || !Number.isInteger(v.before_days)
+  const n = (k: 'ack_hours' | 'max_per_day', label: string, min: number, max: number) => <F label={label}><input type="number" min={min} max={max} value={v[k]} onChange={(e) => d.set({ [k]: +e.target.value })} /></F>
+  const bad = !v.morning || v.morning >= '12:00' || [v.ack_hours, v.max_per_day].some((x) => !(x >= 1) || !Number.isInteger(x))
   return <details className="card pad"><summary>תזכורות ועומס במשימות</summary><div className="sec" style={{ gap: 16 }}><DraftNote d={d} />
-    <div className="two"><F label="סיכום הבוקר האישי" hint="לפני השעה הזו לא נשלחות תזכורות"><input type="time" max="11:59" value={v.morning} onChange={(e) => d.set({ morning: e.target.value })} /></F><F label="תזכורת ביום היעד"><input type="time" value={v.day_time} onChange={(e) => d.set({ day_time: e.target.value })} /></F>
-      <F label="סוף יום העבודה" hint="למשימה בלי שעת יעד"><input type="time" value={v.day_end} onChange={(e) => d.set({ day_end: e.target.value })} /></F>{n('before_days', 'להזכיר כמה ימים לפני היעד', 0, 30)}{n('near_hours', 'להתריע כמה שעות לפני איחור', 1, 12)}{n('ack_hours', 'להתריע אם לא אושרה קבלה אחרי כמה שעות', 1, 72)}{n('max_per_day', 'כמה משימות ביום לאדם לפני סימון עומס', 1, 30)}</div>
-    <p className="sub">במשימה דחופה ההתראה על קבלה שלא אושרה נשלחת אחרי שעה.</p>
-    <Err>{err || (bad && 'בדוק את הערכים. סיכום הבוקר צריך להיות לפני 12:00, והמספרים שלמים.')}</Err><button className="btn main" disabled={busy || bad} onClick={() => { const { version: _, ...x } = v; void save(x) }}>שמור</button></div></details>
+    <p className="sub">מי שמבצע משימה מקבל ארבע התראות: כשהיא נפתחת, שבוע לפני המועד, שלושה ימים לפני ויום לפני.</p>
+    <div className="two"><F label="שעת התזכורות" hint="בשעה הזו נשלח גם סיכום הבוקר למנהלים"><input type="time" max="11:59" value={v.morning} onChange={(e) => d.set({ morning: e.target.value })} /></F>{n('ack_hours', 'להתריע למנהל אם לא אושרה קבלה אחרי כמה שעות', 1, 72)}{n('max_per_day', 'כמה משימות ביום לאדם לפני סימון עומס', 1, 30)}</div>
+    <p className="sub">במשימה דחופה ההתראה למנהל על קבלה שלא אושרה נשלחת אחרי שעה.</p>
+    <Err>{err || (bad && 'בדוק את הערכים. שעת התזכורות צריכה להיות לפני 12:00, והמספרים שלמים.')}</Err><button className="btn main" disabled={busy || bad} onClick={() => { const { version: _, ...x } = v; void save(x) }}>שמור</button></div></details>
 }
 
 function TextileRules() {

@@ -77,8 +77,6 @@ export const GREETS = { king: { pick: 'מלך', say: 'מה קורה יא מלך?
 export const CLEAR = { none: ['אין סיווג', ''], process: ['בתהליך', 'warn'], ok: ['מאושר', 'ok'], denied: ['לא אושר', 'bad'] } as const
 export const seesClearance = (m: Meta) => m.me.role === 'manager' || (m.me.role !== 'reservist' && !!m.settings.clearance_people?.value.includes(m.me.id))
 /** למי חייל יכול לכתוב: מפקדי הצוות שלו ומנהלי המחלקה */
-export const soldierTo = (m: Meta) => m.me.role !== 'soldier' ? [] : m.people.filter((p) => p.active && ((p.role === 'team_lead' && inTeam(p, m.me.team_id)) || (p.role === 'manager' && !p.owner)))
-export const canMessage = (m: Meta) => ['manager', 'team_lead', 'soldier'].includes(m.me.role)
 /** צוותים עם החתמות נפרדות שהמשתמש מחתים בהם */
 /** החתמת חיילים שלא מהמחלקה: מנהלים, מפקד הצוות ומי שנבחר */
 export const guestDesks = (m: Meta) => m.teams.filter((t) => { const l = m.settings.guest_desks?.value[t.id]; return t.active && l && m.me.role !== 'reservist' && (m.me.role === 'manager' || (m.me.role === 'team_lead' && leads(m, t.id)) || l.includes(m.me.id)) })

@@ -49,14 +49,6 @@ export async function loadFile(rec: string, f: FileRef): Promise<Blob> {
   await putPhoto({ id: f.id, blob: data, sent: true })
   return data
 }
-/** מעלה מיד, בלי לחכות לסנכרון. קובץ שכבר עלה בניסיון קודם נחשב הצלחה. */
-export async function sendFile(rec: string, id: string) {
-  const l = await localPhoto(id)
-  if (!l || l.sent) return
-  const { error } = await supabase.storage.from('files').upload(`${rec}/${id}`, l.blob, { contentType: l.blob.type })
-  if (error && Number((error as { statusCode?: string }).statusCode) !== 409) { console.error(error); throw new Error('UPLOAD') }
-  await putPhoto({ ...l, sent: true })
-}
 export async function openFile(rec: string, f: FileRef) {
   const blob = await loadFile(rec, f)
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: f.name })

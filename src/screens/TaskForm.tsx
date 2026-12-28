@@ -43,9 +43,9 @@ export function TaskForm({ rec, who, day }: { rec?: Rec; who?: string | null; da
   }
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!v.title.trim()) return setErr('חסרה כותרת. כתוב בכמה מילים מה המשימה.')
+    if (!v.title.trim()) return setErr('חסרה כותרת המשימה.')
     const said = voices(v.data.files).length > 0
-    if (!v.body.trim() && !said) return setErr('חסר תיאור. כתוב בקצרה מה צריך לעשות, או הקלט.')
+    if (!v.body.trim() && !said) return setErr('חסר תיאור המשימה. כתוב אותו או הקלט.')
     if (whole && !v.team_id) return setErr('בחר לאיזה צוות המשימה.')
     if (whole && !members.length) return setErr('אין אנשים פעילים בצוות הזה.')
     if (!chosen.length) return setErr('בחר מי מבצע את המשימה.')
@@ -64,8 +64,8 @@ export function TaskForm({ rec, who, day }: { rec?: Rec; who?: string | null; da
   return <form onSubmit={submit} className="sec" style={{ gap: 16 }}>
     <DraftNote d={d} />
     <div className="card pad">
-      <F label="מה המשימה?"><input value={v.title} onChange={(e) => d.set({ title: e.target.value })} autoFocus={!rec} maxLength={200} placeholder="לדוגמה: לצבוע את הגשר" /></F>
-      <F label="מה צריך לעשות?"><textarea value={v.body} onChange={(e) => d.set({ body: e.target.value })} /></F>
+      <F label="כותרת המשימה"><input value={v.title} onChange={(e) => d.set({ title: e.target.value })} autoFocus={!rec} maxLength={200} placeholder="לדוגמה: לצבוע את הגשר" /></F>
+      <F label="תיאור המשימה"><textarea value={v.body} onChange={(e) => d.set({ body: e.target.value })} /></F>
       <VoicePicker rec={v.id} value={voices(v.data.files)[0]} onChange={(f) => data({ files: withVoice(live.current.files, f) })} onBusy={setRec1} />
       {can && <>
         {!giver && <Chips label="למי?" options={[['people', 'לאנשים מסוימים'], ['team', 'לצוות שלם']]} value={whole ? 'team' : 'people'} onChange={(x) => { data({ whole_team: x === 'team' }); if (x === 'team' && !teams.some((t) => t.id === v.team_id)) d.set({ team_id: teams.length === 1 ? teams[0].id : null }) }} />}
