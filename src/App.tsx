@@ -117,7 +117,7 @@ export function App() {
         return b in KINDS && b !== 'move' ? [KINDS[b as Kind].add, <RecordForm key={location.hash} kind={b as Kind} />] : missing
       case 'r': return !rec ? missing : c === 'edit' ? ['עריכת ' + KINDS[rec.kind].one, rec.kind === 'textile' ? <TextileForm key={b} rec={rec} /> : rec.kind === 'inventory' ? <InventoryForm key={b} rec={rec} /> : rec.kind === 'file' ? <FileForm key={b} rec={rec} /> : rec.kind === 'routine' ? <RoutineForm key={b} rec={rec} /> : rec.kind === 'task' ? <TaskForm key={b} rec={rec} /> : <RecordForm key={b} kind={rec.kind} rec={rec} />] : rec.kind === 'file' ? ['מסמך', <FileView key={b} r={rec} />] : rec.kind === 'routine' ? ['פעולה חוזרת', <RoutineView key={b} r={rec} />] : rec.data.routine ? ['פעולה יומית', <RunView key={b} r={rec} />] : rec.kind === 'inventory' ? ['פריט מלאי', <ItemView key={b} r={rec} />] : rec.kind === 'task' ? ['משימה', <TaskView key={b + query.get('ack')} r={rec} ack={query.has('ack')} />] : [KINDS[rec.kind].one, <RecordView key={b} r={rec} />]
       case 'library': return b === 'log' ? ['יומן ייצוא', <ExportLog />] : b === 'trash' ? ['סל מחזור', <TrashScreen />] : b === 'links' ? ['קישורים פעילים', <LinksScreen />] : missing
-      case 'routines': return ['פעולות יומיות', <RoutinesScreen key={query.get('v')} query={query} />]
+      case 'routines': return ['פעולות יומיות', <RoutinesScreen key={location.hash} query={query} />]
       case 'report-log': return has(s.meta!, 'audit') ? ['דוחות', <Audit only="report" />] : missing
       case 'tzelem': return ['דוחות', <ArmsScreen />]
       case 'export': return ['מדדים', <ExportScreen />]

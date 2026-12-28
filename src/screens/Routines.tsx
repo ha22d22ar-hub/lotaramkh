@@ -1,11 +1,12 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { call, message } from '../lib/api'
 import { addDays, clock, fmtDate, fmtTime, PRESETS, preset, today, weekStart, type Preset } from '../lib/dates'
 import { exportSheets, date, num, text } from '../lib/inventory'
 import { diffPatch } from '../lib/merge'
 import { has, KINDS } from '../lib/model'
 import { DAY, DAYS, dutyOn, isRun, nextDays, pct, ROTA, routineWeek, runs, STATE, type RunState } from '../lib/routines.ts'
 import { save, useStore } from '../lib/store'
-import type { Meta, Patch, Photo, Rec, RecordData } from '../lib/types'
+import type { DayItem, Meta, Patch, Photo, Rec, RecordData } from '../lib/types'
 import { celebrate } from '../fx'
 import { back, go } from '../nav'
 import { PhotoPicker } from '../Photos'
@@ -23,12 +24,25 @@ export function RunRow({ x, day }: { x: ReturnType<typeof runs>[number]; day?: b
 }
 export const myRuns = (all: Iterable<Rec>, m: Meta) => runs(all, today(), today(), () => '', today(), clock()).filter((x) => x.r.assignees.includes(m.me.id) && x.state !== 'done')
 
+/** הדוח היומי: דוח אבטחה, צל״ם, מסדרים ובדיקות. היום מגיע עם הסנכרון, יום שעבר נטען מהשרת. */
+function DayReport({ day }: { day: string }) {
+  const m = useMeta(), now = today(), mine = m.day?.day === day ? m.day.items : undefined, [got, setGot] = useState<DayItem[]>(), [err, setErr] = useState('')
+  useEffect(() => { if (!mine) call<DayItem[]>('day_report', { p_day: day }).then(setGot, (e) => setErr(message(e))) }, [day, !mine])
+  const items = mine ?? got, to = (d: string) => go('routines?d=' + d, true), label = { done: 'נעשה', part: 'נעשה חלקית', missed: day === now ? 'עוד לא נעשה' : 'לא נעשה' }, cls = { done: 'ok', part: 'warn', missed: 'bad' }
+  return <><div className="pager"><button className="btn" onClick={() => to(addDays(day, -1))}>הקודם</button><b>{day === now ? 'היום' : fmtDate(day)}</b><button className="btn" disabled={day >= now} onClick={() => to(addDays(day, 1))}>הבא</button></div>
+    <Err>{err}</Err>
+    {!items ? !err && <p className="empty">טוען…</p> : <><div className="hero"><div className="hero-top"><div><h2>{items.filter((x) => x.state === 'done').length} מתוך {items.length}</h2><p>{day === now ? 'נעשו היום' : 'נעשו'}</p></div></div></div>
+      <div className="card">{items.map((x, i) => <button key={i} className="row" onClick={() => go(x.url)}><span className="grow"><b>{x.title}</b><span className="sub">{[x.who && (x.state === 'missed' ? `אחראי: ${x.who}` : x.who), x.at && fmtTime(x.at), x.info].filter(Boolean).join(' · ')}</span></span><span className={'tag ' + cls[x.state]}>{label[x.state]}</span></button>)}</div>
+      <p className="sub">בכל יום ב-22:00 הדוח נשלח כהתראה לכל המנהלים.</p></>}</>
+}
+
 export function RoutinesScreen({ query }: { query: URLSearchParams }) {
   const { records } = useStore(), m = useMeta(), name = useName(), boss = has(m, 'task'), v = query.get('v') ?? 'today', now = today(), list = [...records.values()].filter((r) => r.kind === 'routine').sort((a, b) => (a.data.start ?? '').localeCompare(b.data.start ?? ''))
   const todays = runs(records.values(), now, now, name, now, clock()), done = todays.filter((x) => x.state === 'done').length
   return <>
-    <Chips label="" options={[['today', 'היום'], ['week', 'השבוע'], ['history', 'היסטוריה'], ...(boss ? [['set', 'הגדרות'] as [string, string]] : [])]} value={v} onChange={(x) => go('routines?v=' + x, true)} />
-    {v === 'today' && <>{todays.length > 0 && <div className="hero"><div className="hero-top"><div><h2>{done} מתוך {todays.length}</h2><p>בוצעו היום</p></div></div></div>}
+    <Chips label="" options={[['today', 'היום'], ['week', 'השבוע'], ['history', 'היסטוריה'], ...(boss ? [['set', 'הגדרות'] as [string, string]] : [])]} value={v} onChange={(x) => go(x === 'today' ? 'routines' : 'routines?v=' + x, true)} />
+    {v === 'today' && m.me.role === 'manager' && <DayReport key={query.get('d')} day={query.get('d') ?? now} />}
+    {v === 'today' && m.me.role !== 'manager' && <>{todays.length > 0 && <div className="hero"><div className="hero-top"><div><h2>{done} מתוך {todays.length}</h2><p>בוצעו היום</p></div></div></div>}
       <div className="card">{todays.map((x) => <RunRow key={x.id} x={x} />)}{!todays.length && <p className="empty">{list.length || !boss ? 'אין פעולות יומיות להיום.' : 'עוד לא הוגדרו פעולות חוזרות.'}</p>}</div>
       {boss && !list.length && <button className="btn main big" onClick={() => go('new/routine')}>הגדר פעולה חוזרת</button>}</>}
     {v === 'week' && <WeekGrid key={query.get('d')} from={weekStart(query.get('d') ?? now)} />}

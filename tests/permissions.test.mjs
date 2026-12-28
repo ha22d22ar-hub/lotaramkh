@@ -1204,6 +1204,24 @@ test('דוח צל״ם: כל יום ב-18:00, רק למי שממלא ועוד ל�
   } finally { await db.query('rollback') }
 })
 
+test('דוח יומי ב-22:00: למנהלים בלבד, מה נעשה ומה לא', async () => {
+  const got = async (d) => (await db.query(`select profile_id p, title t, body b, url u from app.notices where key like 'dayrep:' || $1 || ':%'`, [d])).rows, tick = (t) => db.query('select app.tick($1::timestamp)', [t])
+  await db.query('begin')
+  try {
+    const bosses = (await db.query(`select id from app.profiles where role = 'manager' and active order by id`)).rows.map((x) => x.id)
+    await db.query(`insert into app.musters (id, title, dow, remind, takers, report_to) values (gen_random_uuid(), 'מסדר בדיקה', 4, '08:00', array[$1::uuid], $2)`, [U.lead.id, U.manager.id])
+    await db.query(`insert into app.records (id, kind, title, status, on_date, data, created_by, updated_by) values (gen_random_uuid(), 'report', 'צל״ם', 'submitted', '2027-04-01', '{"report_type":"tzelem"}', $1, $1)`, [U.lead.id])
+    await tick('2027-04-01 21:55'); expect(await got('2027-04-01')).toEqual([])
+    await tick('2027-04-01 22:00'); await tick('2027-04-01 22:05'); const n = await got('2027-04-01')
+    expect(n.map((x) => x.p).sort()).toEqual(bosses.sort()); expect(n[0].b).toMatch(/לא נעשה: דוח אבטחה.*מסדר בדיקה.*\. נעשה: דוח צל״ם/); expect(n[0].u).toBe('routines?d=2027-04-01'); expect(n[0].t).toMatch(/^דוח יומי 1\.4: נעשו 1 מתוך/)
+    await tick('2027-04-02 22:00'); expect((await got('2027-04-02'))[0].b).toMatch(/לא נעשה: דוח אבטחה, דוח צל״ם/)
+  } finally { await db.query('rollback') }
+  expect(await code(rpc(db, U.lead.claims, 'day_report', { p_day: s.today }))).toBe('DENIED')
+  expect(await code(rpc(db, U.manager.claims, 'day_report', { p_day: s.day(1) }))).toBe('INVALID')
+  expect((await rpc(db, U.manager.claims, 'day_report', { p_day: s.today })).length).toBeGreaterThan(1)
+  expect((await pull('soldier')).meta.day).toBeNull(); expect((await pull('manager')).meta.day.items.length).toBeGreaterThan(1)
+})
+
 test('מערכת ההודעות נמחקה: אין פונקציות, טבלאות או הגדרת צליל', async () => {
   for (const f of ['send_message', 'list_messages', 'ack_message', 'remind_message', 'end_message']) await expect(rpc(db, U.manager.claims, f, {})).rejects.toThrow()
   expect((await pull('soldier')).meta.popups).toBeUndefined()
