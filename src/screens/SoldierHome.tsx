@@ -41,7 +41,7 @@ export function SoldierHome() {
   const links: [string, string, string, number?][] = [
     ...soldierReports(m).map(([k, t]): [string, string, string] => [k === 'tzelem' ? k : 'new/report?type=' + k, t, '']),
     ...desks(m).map((t): [string, string, string] => ['desk?t=' + t.id, 'החתמות ' + t.name, ICONS.signouts]), ...guestDesks(m).map((t): [string, string, string] => ['guests?t=' + t.id, 'החתמות חוץ, ' + t.name, ICONS.signouts]),
-    ...(taskGiver(m) ? [['new/task', 'משימה לחיילי הצוות', TASK]] as [string, string, string][] : []),
+    ...(taskGiver(m) ? [['new/task', 'משימה לחיילים', TASK]] as [string, string, string][] : []),
     ...(editor ? [['list/inventory', 'מלאי', '']] as [string, string, string][] : []), ...(seesClearance(m) ? [['clearances', 'סיווגים ורישיונות', '']] as [string, string, string][] : []),
     ['schedule', 'הלו״ז שלי', ''], ['signouts', 'הציוד שלי', '', m.signouts?.mine], ['fault', 'יש תקלה או חסר', WARN],
   ]

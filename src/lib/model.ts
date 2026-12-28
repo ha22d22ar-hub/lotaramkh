@@ -89,7 +89,7 @@ export const teamNames = (m: Meta, p: Person) => m.teams.filter((t) => inTeam(p,
 export const has = (m: Meta, perm: string) => m.me.role === 'manager' || (m.me.role === 'deputy' && m.me.perms.includes(perm === 'move' ? 'inventory' : perm === 'routine' ? 'task' : perm))
 /** חייל שמנהל בחר לערוך את המלאי של הצוות שלו. מראה של app.stock_editor בשרת. */
 export const stockEditor = (m: Meta, t: string | null) => m.me.role === 'soldier' && !!t && t === m.me.team_id && !!m.settings.stock_editors?.value.includes(m.me.id)
-/** חייל שמנהל בחר לתת משימות לחיילי הצוות שלו. מראה של app.task_giver בשרת. */
+/** חייל שמנהל בחר לתת משימות לחיילים אחרים. מראה של app.task_giver בשרת. */
 export const taskGiver = (m: Meta) => m.me.role === 'soldier' && !!m.me.team_id && !!m.settings.task_givers?.value.includes(m.me.id)
 export const canCreate = (m: Meta, k: Kind) => k === 'routine' ? has(m, 'task') : k === 'file' ? m.me.role !== 'reservist' || m.folders.some((f) => f.edit) : k !== 'move' &&
   (has(m, k) || m.me.role === 'team_lead' || (k === 'inventory' && stockEditor(m, m.me.team_id)) || k === 'doc' || k === 'textile' || k === 'report' || (k === 'task' && m.me.role !== 'reservist'))
@@ -124,6 +124,13 @@ export const canApprove = (m: Meta, r: Rec) => has(m, 'task') || (r.created_by =
 export const canDelete = (m: Meta, r: Rec) => r.kind === 'file' ? fileCan(m, r, 'delete') :
   has(m, r.kind) || runsTzelem(m, r) || (r.kind === 'task' && r.created_by === m.me.id && leads(m, r.team_id))
 
+/** כל החיילים, קודם מהצוות של המשתמש */
+export const soldiers = (m: Meta) => m.people.filter((p) => p.active && p.role === 'soldier').sort((a, b) => +(b.team_id === m.me.team_id) - +(a.team_id === m.me.team_id) || (a.team_id ?? '').localeCompare(b.team_id ?? ''))
+/** שם החייל, ולמי שמצוות אחר גם שם הצוות */
+export const withTeam = (m: Meta, p: Person) => [p.full_name, p.team_id !== m.me.team_id && m.teams.find((t) => t.id === p.team_id)?.name].filter(Boolean).join(', ')
+/** חיילים שחייל יכול לצרף למשימה שהוא נמצא בה. הסרה נשארת אצל המפקדים. */
+export const canAdd = (m: Meta, r: Rec) => m.me.role !== 'soldier' || !isOpen(r) || r.sensitive || !!r.data.routine || !r.assignees.includes(m.me.id) ? []
+  : soldiers(m).filter((p) => !r.assignees.includes(p.id))
 export const unacked = (r: Rec) => (isOpen(r) ? r.assignees.filter((a) => !r.data.acks?.[a]) : [])
 /** הושלמה ומחכה לעין של מי שפתח אותה. משימה שאדם רשם לעצמו לא צריכה אישור. */
 export const toApprove = (r: Rec) => isTask(r) && r.status === 'done' && !r.approved_by && !(r.assignees.length === 1 && r.assignees[0] === r.created_by)

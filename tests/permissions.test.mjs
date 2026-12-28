@@ -25,6 +25,8 @@ describe('צפייה', () => {
     expect((await titles('soldier')).sort()).toEqual(['גזירת בד לנרתיקים', 'תיקון 12 אפודים', 'תיקון תיקי נשיאה', ...own].sort())
     expect((await titles('soldier2')).sort()).toEqual(['דיסק חיתוך 115', 'דיסק חיתוך 115', 'ספירת ציוד בסדנה']) // אחראי על הדיסקים, ורואה גם את תנועת הפתיחה
     expect((await pull('soldier2')).meta.people.some((p) => p.phone && p.id !== U.soldier2.id)).toBe(false)
+    const seen = (await pull('soldier2')).meta.people.find((p) => p.id === U.soldier.id); expect(seen.full_name).toBeTruthy(); for (const k of ['phone', 'email', 'avail_note']) expect(seen).not.toHaveProperty(k)
+    expect((await pull('reservist')).meta.people.some((p) => p.id === U.soldier2.id)).toBe(false)
   })
   test('מפקד רואה את הצוות אבל לא מידע רגיש או צוות אחר', async () => {
     const t = await titles('lead')
@@ -100,7 +102,8 @@ describe('עריכה', () => {
     expect(r.done_date).toBe(s.today)
   })
   test('חייל לא יכול להעלות הרשאות ביצירה', async () => {
-    const t = await create('soldier', { kind: 'task', title: 'שלי', assignees: [U.soldier2.id], team_id: s.teams.workshop })
+    expect(await code(create('soldier', { kind: 'task', title: 'שלי', assignees: [U.lead.id] }))).toBe('DENIED') // לא מפקד
+    const t = await create('soldier', { kind: 'task', title: 'שלי', team_id: s.teams.workshop })
     expect(t.assignees).toEqual([U.soldier.id])
     expect(t.team_id).toBe(s.teams.textile)
     expect(await code(save('soldier', randomUUID(), 0, { kind: 'doc', title: 'x', on_date: s.today, shared_with: [U.soldier2.id] }))).toBe('DENIED')
@@ -1147,15 +1150,23 @@ test('חייל שנבחר עורך מלאי, רק של הצוות שלו', async
   await put('manager', []); expect(await sees('soldier')).toEqual([false, false]); expect(await code(move('soldier', mine, 7))).toBe('GONE')
 })
 
-test('חייל שנבחר נותן משימות, רק לחיילי הצוות שלו', async () => {
+test('חייל שנבחר נותן משימות, וכל חייל מצרף חיילים מכל הצוותים', async () => {
   const mate = randomUUID(), auth = randomUUID(), shop = (await pull('manager')).meta.teams.find((t) => t.name === 'צוות סדנה').id; await db.query(`insert into app.profiles (id, auth_user_id, full_name, role, team_id) values ($1, $2, 'חבר לצוות', 'soldier', $3)`, [mate, auth, shop])
   const give = (to, x = {}) => create('soldier2', { kind: 'task', title: 'משימה מחייל', assignees: to, data: { need_photo: true }, ...x }), v = async () => (await db.query(`select version v from app.settings where key = 'task_givers'`)).rows[0].v, put = async (u, x) => rpc(db, U[u].claims, 'save_setting', { p_key: 'task_givers', p_base: await v(), p_value: x })
-  expect((await give([mate])).assignees).toEqual([U.soldier2.id]) // בלי הרשאה המשימה נשארת אצל מי שפתח אותה
+  const mine = await give([mate]); expect(mine.assignees).toEqual([U.soldier2.id, mate]) // בלי הרשאה מיוחדת מי שפתח נשאר במשימה, ויכול לצרף
+  expect(await code(save('soldier2', mine.id, 1, { assignees: [mate] }))).toBe('DENIED'); expect((await save('soldier2', mine.id, 1, { assignees: [U.soldier2.id] })).record.assignees).toEqual([U.soldier2.id])
+  // משימה שמפקד נתן: רק הוספה, רק חיילים, ולא במשימה רגישה או סגורה
+  const cmd = await create('manager', { kind: 'task', title: 'לצרף', assignees: [U.soldier2.id, U.lead.id] }), add = (x, y = {}) => save('soldier2', cmd.id, cmd.version, { assignees: x, ...y })
+  for (const x of [[mate], [U.soldier2.id, mate], [U.soldier2.id, U.lead.id, U.reservist.id], [U.soldier2.id, U.lead.id, U.manager.id]]) expect(await code(add(x))).toBe('DENIED')
+  expect(await code(add([U.soldier2.id, U.lead.id, mate], { title: 'אחר' }))).toBe('DENIED')
+  const got = (await add([U.soldier2.id, U.lead.id, mate, U.soldier.id])).record; expect(got.assignees).toEqual([U.soldier2.id, U.lead.id, mate, U.soldier.id]); expect(await titles('soldier')).toContain('לצרף'); expect(Number((await db.query(`select count(*) c from app.notices where profile_id = $1 and key like 'tasknew:' || $2 || '%'`, [mate, cmd.id])).rows[0].c)).toBe(1)
+  for (const x of [{ sensitive: true }, { status: 'done' }]) { const z = await create('manager', { kind: 'task', title: 'סגור', assignees: [U.soldier2.id], ...x }); expect(await code(save('soldier2', z.id, z.version, { assignees: [U.soldier2.id, mate] }))).toBe('DENIED') }
+  expect(await code(save('reservist', cmd.id, got.version, { assignees: [...got.assignees, U.reservist.id] }))).not.toBe('OK')
   for (const u of ['soldier2', 'lead']) expect(await code(put(u, [U.soldier2.id]))).toBe('DENIED'); expect(await code(put('manager', {}))).toBe('INVALID'); await put('manager', [U.soldier2.id])
   const t = await give([mate], { team_id: null }); expect(t).toMatchObject({ assignees: [mate], team_id: shop }); expect(Number((await db.query(`select count(*) c from app.notices where profile_id = $1 and key like 'tasknew:' || $2 || '%'`, [mate, t.id])).rows[0].c)).toBe(1)
-  for (const to of [[U.soldier.id], [U.manager.id], [U.lead.id], [mate, U.reservist.id]]) expect(await code(give(to))).toBe('DENIED'); expect(await code(give([]))).toBe('INVALID')
+  for (const to of [[U.manager.id], [U.lead.id], [mate, U.reservist.id]]) expect(await code(give(to))).toBe('DENIED'); expect(await code(give([]))).toBe('INVALID')
   const e = (await save('soldier2', t.id, t.version, { assignees: [mate, U.soldier2.id] })).record; expect(e.assignees).toEqual([mate, U.soldier2.id])
-  expect(await code(save('soldier2', t.id, e.version, { assignees: [U.soldier.id] }))).toBe('DENIED'); expect(await code(save('soldier2', t.id, e.version, { team_id: null }))).toBe('DENIED'); expect(await code(save('soldier2', t.id, e.version, { approve: true }))).toBe('DENIED')
+  expect(await code(save('soldier2', t.id, e.version, { assignees: [U.lead.id] }))).toBe('DENIED'); expect(await code(save('soldier2', t.id, e.version, { team_id: null }))).toBe('DENIED'); expect(await code(save('soldier2', t.id, e.version, { approve: true }))).toBe('DENIED')
   // מי שנתן את המשימה משנה את המועד שלה, והמבצע מקבל הודעה
   const w = (await save('soldier2', t.id, e.version, { due_date: '2030-05-01', data: { due_time: '14:30' } })).record; expect(w).toMatchObject({ due_date: '2030-05-01', data: { due_time: '14:30' } })
   expect(Number((await db.query(`select count(*) c from app.notices where profile_id = $1 and key like 'taskdue:' || $2 || '%'`, [mate, t.id])).rows[0].c)).toBe(1)
@@ -1164,7 +1175,7 @@ test('חייל שנבחר נותן משימות, רק לחיילי הצוות ש
   await rpc(db, c, 'save_record', { p_id: plain.id, p_base: plain.version, p_patch: { status: 'done' }, p_op: randomUUID(), p_ops: [], p_client_at: null })
   expect(await code(save('soldier2', other.id, other.version, { due_date: '2030-05-01' }))).toBe('DENIED')
   const told = (await db.query(`select profile_id p from app.notices where key like 'taskdone:' || $1 || '%'`, [plain.id])).rows.map((x) => x.p); expect(told).toContain(U.soldier2.id); expect(told).toContain(U.manager.id)
-  await put('manager', []); expect((await give([mate])).assignees).toEqual([U.soldier2.id]); await db.query('update app.profiles set team_id = null where id = $1', [mate])
+  await put('manager', []); expect((await give([mate])).assignees).toEqual([U.soldier2.id, mate]); await db.query('update app.profiles set team_id = null where id = $1', [mate])
 })
 
 test('דוח 1: כל שבת ב-19:30, פעם אחת לכל משתמש פעיל', async () => {

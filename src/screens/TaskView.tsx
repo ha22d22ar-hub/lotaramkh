@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fmtDate, fmtTime, today } from '../lib/dates'
-import { GUEST_KINDS, access, awaitingAccess, canApprove, canDelete, has, isLate, isOpen, KINDS, PRIORITIES, REPEATS, toApprove, unacked } from '../lib/model'
+import { GUEST_KINDS, access, awaitingAccess, canAdd, canApprove, canDelete, has, isLate, isOpen, KINDS, PRIORITIES, REPEATS, toApprove, unacked, withTeam } from '../lib/model'
 import { openFile } from '../lib/photos'
 import { save, useStore } from '../lib/store'
 import { lateBy } from '../lib/tasks'
@@ -8,7 +8,7 @@ import type { LogEntry, Patch, Photo, Rec } from '../lib/types'
 import { celebrate } from '../fx'
 import { go } from '../nav'
 import { PhotoPicker } from '../Photos'
-import { Err, F, Section, Status, toast, useDraft, useMeta, useName } from '../ui'
+import { Chips, Err, F, Section, Status, toast, toggle, useDraft, useMeta, useName } from '../ui'
 import { Ask, PendingNote, RecHistory } from './RecordView'
 import { Photos, PhotoView } from './Textile'
 import { LinkedFiles } from './Library'
@@ -45,6 +45,7 @@ export function TaskView({ r, ack }: { r: Rec; ack: boolean }) {
     </div>
     {wait.length > 0 && <div className="note"><span>{wait.map(name).join(', ')} עוד לא רואה את המשימה. מילואימניק צריך אישור שלך.</span><button className="btn" onClick={() => put({ shared_with: [...r.shared_with, ...wait] }, 'הצפייה אושרה')}>אשר צפייה</button></div>}
     {boss && open && miss.length > 0 && !need && <p className="sub">עוד לא אישרו קבלה: {miss.map(name).join(', ')}. מי שלא יאשר יקבל תזכורת.</p>}
+    {!need && canAdd(m, r).length > 0 && <AddMates key={r.assignees.length} r={r} put={put} />}
     {act && !need && <Work key={r.status} r={r} put={put} boss={boss} left={list.filter((c) => !c.done).length} />}
     {boss && toApprove(r) && <div className="card pad"><h2>בדיקת הביצוע</h2><p className="sub">הביצוע והתמונות ביומן למטה.</p><div className="btns"><button className="btn main" onClick={() => put({ approve: true }, 'הביצוע אושר')}>אשר ביצוע</button><button className="btn" onClick={() => setAsking('return')}>החזר עם הערה</button></div></div>}
     {boss && r.approved_by && asking !== 'return' && <button className="btn" onClick={() => setAsking('return')}>פתח מחדש עם הערה</button>}
@@ -64,6 +65,13 @@ export function TaskView({ r, ack }: { r: Rec; ack: boolean }) {
     <p className="sub">נפתחה על ידי {name(r.created_by)}, {fmtTime(r.created_at)}.</p>
     {r.version > 0 && <RecHistory id={r.id} />}
   </>
+}
+
+function AddMates({ r, put }: { r: Rec; put: (p: Patch, m: string) => Promise<void> }) {
+  const m = useMeta(), [on, set] = useState<string[]>([])
+  return <details className="card pad"><summary>הוספת חיילים למשימה</summary><div className="sec" style={{ gap: 14 }}>
+    <Chips label="את מי לצרף" options={canAdd(m, r).map((p) => [p.id, withTeam(m, p)])} value={on} onChange={(x) => set(toggle(on, x))} />
+    <button className="btn main" disabled={!on.length} onClick={() => void put({ assignees: [...r.assignees, ...on] }, on.length === 1 ? 'החייל צורף למשימה' : 'החיילים צורפו למשימה')}>צרף למשימה</button><p className="sub">מי שמצורף מקבל התראה. אפשר לצרף חיילים מכל הצוותים. להוריד מישהו יכול רק מפקד.</p></div></details>
 }
 
 const NEXT: [string, string][] = [['in_progress', 'התחלתי'], ['waiting_material', 'ממתין לחומר'], ['waiting_approval', 'ממתין לאישור']]

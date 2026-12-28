@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { fmtDate, today } from '../lib/dates'
 import { diffPatch } from '../lib/merge'
-import { access, AVAIL, has, isOpen, KINDS, matches, PRIORITIES, REPEATS, inTeam, leads, taskGiver } from '../lib/model'
+import { access, AVAIL, has, isOpen, KINDS, matches, PRIORITIES, REPEATS, inTeam, leads, soldiers, taskGiver, withTeam } from '../lib/model'
 import { addFile } from '../lib/photos'
 import { save, useStore } from '../lib/store'
 import { availOn, load, short, team } from '../lib/tasks'
@@ -14,7 +14,7 @@ import { Check, Chips, DraftNote, Err, F, Pick, toast, toggle, useDraft, useMeta
 type V = Pick<Rec, 'title' | 'body' | 'team_id' | 'on_date' | 'due_date' | 'assignees' | 'shared_with' | 'sensitive' | 'data'> & { id: string; seen: Rec | null }
 
 export function TaskForm({ rec, who, day }: { rec?: Rec; who?: string | null; day?: string | null }) {
-  const m = useMeta(), name = useName(), { records } = useStore(), me = m.me, admin = has(m, 'task'), lead = me.role === 'team_lead', giver = taskGiver(m), can = admin || lead || giver
+  const m = useMeta(), name = useName(), { records } = useStore(), me = m.me, admin = has(m, 'task'), lead = me.role === 'team_lead', giver = taskGiver(m), can = admin || lead || giver, mate = me.role === 'soldier' && !giver
   const d = useDraft<V>(rec ? 'edit-' + rec.id : 'new-task' + (who ?? ''), () => rec ? { ...rec, seen: rec } : {
     id: crypto.randomUUID(), seen: null, title: '', body: '', team_id: me.team_id, on_date: null, due_date: day ?? null, assignees: who ? [who] : can ? [] : [me.id], shared_with: [], sensitive: false,
     data: { priority: 'normal', ...(can && { need_photo: true }) },
@@ -26,7 +26,7 @@ export function TaskForm({ rec, who, day }: { rec?: Rec; who?: string | null; da
 
   const all = [...records.values()], whole = !!v.data.whole_team, max = m.settings.tasks.value.max_per_day, on = v.due_date ?? today()
   const teams = m.teams.filter((t) => t.active && (admin || leads(m, t.id))), members = whole && v.team_id ? team(m, v.team_id) : []
-  const people = m.people.filter((p) => (p.active && (admin || (lead ? m.teams.some((t) => leads(m, t.id) && inTeam(p, t.id)) : p.team_id === me.team_id && p.role === 'soldier'))) || v.assignees.includes(p.id))
+  const people = (me.role === 'soldier' && !admin ? [...soldiers(m), ...m.people.filter((p) => !p.active || p.role !== 'soldier')] : m.people).filter((p) => (p.active && (admin || (lead ? m.teams.some((t) => leads(m, t.id) && inTeam(p, t.id)) : p.role === 'soldier'))) || v.assignees.includes(p.id))
   const hint = (id: string) => { const p = m.people.find((x) => x.id === id)!, a = availOn(p, on), n = load(all, id, on).filter((r) => r.id !== v.id).length; return [a !== 'available' && AVAIL[a], n > 0 && `${n} באותו יום`].filter(Boolean).join(', ') }
   const chosen = whole ? members.map((p) => p.id) : v.assignees
   const warn = chosen.flatMap((id) => { const p = m.people.find((x) => x.id === id); if (!p) return []
@@ -66,11 +66,11 @@ export function TaskForm({ rec, who, day }: { rec?: Rec; who?: string | null; da
     <div className="card pad">
       <F label="כותרת המשימה"><input value={v.title} onChange={(e) => d.set({ title: e.target.value })} autoFocus={!rec} maxLength={200} placeholder="לדוגמה: לצבוע את הגשר" /></F>
       <F label="תיאור המשימה"><textarea value={v.body} onChange={(e) => d.set({ body: e.target.value })} /></F>
-      {can && <>
-        {!giver && <Chips label="משתתפים" options={[['people', 'לאנשים מסוימים'], ['team', 'לצוות שלם']]} value={whole ? 'team' : 'people'} onChange={(x) => { data({ whole_team: x === 'team' }); if (x === 'team' && !teams.some((t) => t.id === v.team_id)) d.set({ team_id: teams.length === 1 ? teams[0].id : null }) }} />}
+      {(can || (mate && soldiers(m).some((p) => p.id !== me.id))) && <>
+        {(admin || lead) && <Chips label="משתתפים" options={[['people', 'לאנשים מסוימים'], ['team', 'לצוות שלם']]} value={whole ? 'team' : 'people'} onChange={(x) => { data({ whole_team: x === 'team' }); if (x === 'team' && !teams.some((t) => t.id === v.team_id)) d.set({ team_id: teams.length === 1 ? teams[0].id : null }) }} />}
         {whole ? <><Chips label="איזה צוות" options={teams.map((t) => [t.id, t.name])} value={v.team_id ?? ''} onChange={(team_id) => d.set({ team_id })} />
           {v.team_id && <p className="sub">{members.length ? `תישלח ל: ${members.map((p) => p.full_name).join(', ')}` : 'אין אנשים פעילים בצוות הזה.'}</p>}</>
-          : <fieldset className="f"><legend>משתתפים</legend><div className="chips">{people.map((p) => <button type="button" key={p.id} className="chip" aria-pressed={v.assignees.includes(p.id)} onClick={() => d.set({ assignees: toggle(v.assignees, p.id) })}>{p.full_name}{hint(p.id) && <small> · {hint(p.id)}</small>}</button>)}</div></fieldset>}
+          : <fieldset className="f"><legend>משתתפים</legend><div className="chips">{people.map((p) => <button type="button" key={p.id} className="chip" aria-pressed={v.assignees.includes(p.id)} disabled={mate && p.id === me.id} onClick={() => d.set({ assignees: toggle(v.assignees, p.id) })}>{me.role === 'soldier' ? withTeam(m, p) : p.full_name}{hint(p.id) && <small> · {hint(p.id)}</small>}</button>)}</div></fieldset>}
         {warn.length > 0 && <div className="note">{warn.slice(0, 4).map((x) => <span key={x}>{x}</span>)}{warn.length > 4 && <span>ועוד {warn.length - 4}.</span>}</div>}
         {reservists.length > 0 && <p className="sub">{admin ? `${reservists.map(name).join(', ')}: הצפייה במשימה הזו תיפתח עם השמירה.` : 'מילואימניק יקבל את המשימה רק אחרי שמנהל המחלקה יאשר לו צפייה.'}</p>}
       </>}

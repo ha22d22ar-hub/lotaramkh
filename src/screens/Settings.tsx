@@ -103,7 +103,7 @@ function SignDesks({ name }: { name: 'sign_desks' | 'guest_desks' }) {
 
 function TeamSoldiers({ name }: { name: 'stock_editors' | 'task_givers' }) {
   const { settings: s, people, teams } = useMeta(), { value, version } = s[name], [v, set] = useState(value), { save, err, busy } = useSave(name, version, () => {})
-  return <details className="card pad"><summary>{SETTING_NAMES[name]}</summary><div className="sec" style={{ gap: 16 }}><p className="sub">{name === 'task_givers' ? 'מנהלים ומפקדי צוותים כבר נותנים משימות. כאן בוחרים חיילים שיוכלו לתת משימות לחיילים בצוות שלהם בלבד.' : 'מנהלים ומפקדי צוותים כבר עורכים. כאן בוחרים חיילים שיוכלו להוסיף ולעדכן את המלאי של הצוות שלהם בלבד.'}</p>
+  return <details className="card pad"><summary>{SETTING_NAMES[name]}</summary><div className="sec" style={{ gap: 16 }}><p className="sub">{name === 'task_givers' ? 'מנהלים ומפקדי צוותים כבר נותנים משימות. כל חייל יכול לצרף חיילים למשימה שהוא נמצא בה. מי שנבחר כאן יכול לתת לחיילים גם משימה שהוא לא נמצא בה.' : 'מנהלים ומפקדי צוותים כבר עורכים. כאן בוחרים חיילים שיוכלו להוסיף ולעדכן את המלאי של הצוות שלהם בלבד.'}</p>
     {teams.filter((t) => t.active).map((t) => { const l = people.filter((p) => p.role === 'soldier' && p.active && p.team_id === t.id); return l.length > 0 && <Chips key={t.id} label={t.name} options={l.map((p) => [p.id, p.full_name])} value={v} onChange={(x) => set(toggle(v, x))} /> })}
     <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => void save(v)}>שמור</button></div></details>
 }
