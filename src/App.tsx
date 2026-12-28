@@ -73,6 +73,9 @@ export function App() {
   const s = useStore(), { parts, query } = useRoute(), path = parts.join('/'), [, asked] = useState(0), popup = usePopups().length > 0
   useEffect(() => { void scrollTo(0, 0) }, [path])
   useEffect(() => noticeTo((t) => toastLater(t)), [])
+  const logo = s.meta?.settings.logo?.value, ready = s.phase !== 'loading' || !!s.meta
+  useEffect(() => { try { if (logo) localStorage.setItem('lotar-logo', logo); else if (logo === '') localStorage.removeItem('lotar-logo') } catch { /* האחסון מלא */ } }, [logo])
+  useEffect(() => { if (ready) dispatchEvent(new Event('app-ready')) }, [ready])
   useEffect(() => watchIdle(() => asked((n) => n + 1)), [])
   if (!configured) return <div className="gate"><h1>האפליקציה עוד לא חוברה לשרת</h1><p>חסרות כתובת השרת והמפתח. ההוראות נמצאות בקובץ README.</p></div>
   // קישור חיצוני למסמך נפתח גם למי שאין לו חשבון

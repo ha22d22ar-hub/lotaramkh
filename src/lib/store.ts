@@ -178,7 +178,7 @@ export async function start(uid: string) {
 /** חסימה: הנתונים שהורדו נמחקים מהמכשיר, שינויים שלא נשלחו נשארים עד שהגישה תחזור */
 async function lock(reason: string, wipe = true) {
   if (!wipe) return set({ phase: 'locked', lockReason: reason, syncing: false })
-  await db?.clear('records'); await db?.clear('kv'); await clearPhotos()
+  await db?.clear('records'); await db?.clear('kv'); await clearPhotos(); localStorage.removeItem('lotar-logo')
   clearDrafts()
   base = new Map()
   set({ phase: 'locked', lockReason: reason, meta: undefined, records: new Map(), syncing: false })
@@ -193,7 +193,7 @@ export async function signOut(discard = false) {
   if (discard || !state.pending.size) clearDrafts()
   void supabase.removeAllChannels()
   await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
-  localStorage.removeItem(UID)
+  localStorage.removeItem(UID); localStorage.removeItem('lotar-logo')
   db?.close(); db = undefined; base = new Map()
   set({ phase: 'login', uid: undefined, meta: undefined, records: new Map(), pending: new Map(), lockReason: undefined })
   if (uid) channel.postMessage('signout')

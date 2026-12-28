@@ -646,6 +646,15 @@ try {
     await l.getByRole('button', { name: /פגישת בדיקה/ }).click(); await l.getByRole('button', { name: 'בטל אירוע' }).click(); await l.getByText('פגישת בדיקה').waitFor({ state: 'detached' }); await l.context().close()
   })
 
+  if (PART === 6) await step('מסך טעינה: הלוגו מגיע מהשרת, מוצג בפתיחה הבאה', async () => {
+    const p = await login('0500000005'), saved = () => p.evaluate(() => localStorage.getItem('lotar-logo')), mark = process.env.LOGO ? readFileSync(process.env.LOGO, 'utf8') : 'data:image/png;base64,' + readFileSync('public/icon-192.png').toString('base64')
+    assert.equal(await saved(), null); await p.reload(); await p.getByText('שלום').waitFor(); assert.equal(await p.locator('#splash').count(), 0)
+    await p.route('**/rpc/sync_pull', async (r) => { const q = r.request().postDataJSON(), a = await r.fetch({ postData: JSON.stringify({ ...q, p_meta: '' }) }), j = await a.json(); if (j.meta) j.meta.settings.logo = { value: mark, version: 2 }; await r.fulfill({ response: a, json: j }) })
+    await p.reload(); await p.waitForFunction(() => localStorage.getItem('lotar-logo')); assert.equal(await saved(), mark)
+    await p.reload({ waitUntil: 'commit' }); await p.locator('#splash img').waitFor(); assert.ok(await p.locator('#splash img').evaluate((i) => i.decode().then(() => i.naturalWidth > 0)))
+    if (shots) { await p.waitForTimeout(750); await p.screenshot({ path: shots + '/splash.png' }) }
+    await p.locator('#splash').waitFor({ state: 'detached' }); await p.getByText('שלום').waitFor(); await p.context().close()
+  })
   if (PART === 6) await step('תוכניות 2027: אותם גיליונות, פרקים ועמודות כמו באקסל', async () => {
     await go(boss, 'plans'); await boss.getByRole('group', { name: 'גיליון' }).waitFor(); assert.deepEqual(await boss.getByRole('group', { name: 'גיליון' }).getByRole('button').allInnerTexts(), ['סיכום', 'פרויקטים', 'משימות - מפה פרויקטאלית', 'שגרות', 'מדדים', 'סיווגים ורשיונות', 'דמצים'])
     const tab = (x) => boss.getByRole('group', { name: 'גיליון' }).getByRole('button', { name: x, exact: true }).click(), row = (x) => boss.locator('details.plan', { hasText: x }), done = async (c) => { await c.getByRole('button', { name: 'שמור' }).click(); await boss.getByText('השורה נשמרה').waitFor(); await boss.getByText('השורה נשמרה').waitFor({ state: 'detached' }) }
