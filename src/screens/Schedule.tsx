@@ -11,6 +11,9 @@ interface Ev { id: string; who: string; name: string; kind: 'meeting' | 'task' |
 const EV_KINDS = { meeting: 'פגישה', task: 'משימה', other: 'אחר' } as const
 const long = (d: string) => new Date(d + 'T12:00').toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' }), short = (d: string) => `${+d.slice(8)}.${+d.slice(5, 7)}`
 
+/** למשימה יש שעת יעד, לפגישה שעת התחלה */
+const hour = (r: Rec) => (r.kind === 'task' ? r.data.due_time : r.data.time)
+
 /** לו״ז אישי. מפקד ומנהל רואים וממלאים גם לאנשים שלהם. משימות ופגישות מהאפליקציה מוצגות לצד האירועים. */
 export function ScheduleScreen({ query }: { query: URLSearchParams }) {
   const m = useMeta(), { records, lastSync } = useStore(), boss = m.me.role === 'manager', meet = canCreate(m, 'meeting')
@@ -29,13 +32,13 @@ export function ScheduleScreen({ query }: { query: URLSearchParams }) {
     <Err>{err}</Err>{!rows && !err && <p className="empty">טוען…</p>}
     {rows && Array.from({ length: 7 }, (_, i) => addDays(from, i)).map((day) => {
       const list = [...rows.filter((e) => e.day === day && has(e.who)).map((e) => ({ at: e.from ?? '', el: <button key={e.id} className="row" disabled={!e.edit} onClick={() => setForm(e)}><span className="grow"><b>{e.from && <><bdi>{e.from}{e.to && `-${e.to}`}</bdi>{' '}</>}{e.title}</b><span className="sub">{[who === 'all' && (e.who === m.me.id ? 'אני' : e.name), e.place, e.note, e.by && `הוסיף: ${e.by}`].filter(Boolean).join(' · ')}</span></span><span className="tag">{EV_KINDS[e.kind]}</span></button> })),
-        ...recs.filter((r) => (r.kind === 'task' ? r.due_date : r.on_date) === day).map((r) => ({ at: r.data.time ?? '', el: <button key={r.id} className="row" onClick={() => go('r/' + r.id)}><span className="grow"><b>{r.data.time && <><bdi>{r.data.time}</bdi>{' '}</>}{r.title}</b><span className="sub">{[who === 'all' && names(r), r.kind === 'task' && 'לביצוע עד היום הזה'].filter(Boolean).join(' · ')}</span></span><span className="tag">{KINDS[r.kind].one}</span></button> }))].sort((a, b) => a.at.localeCompare(b.at))
+        ...recs.filter((r) => (r.kind === 'task' ? r.due_date : r.on_date) === day).map((r) => ({ at: hour(r) ?? '', el: <button key={r.id} className="row" onClick={() => go('r/' + r.id)}><span className="grow"><b>{hour(r) && <><bdi>{hour(r)}</bdi>{' '}</>}{r.title}</b><span className="sub">{[who === 'all' && names(r), r.kind === 'task' && 'לביצוע עד היום הזה'].filter(Boolean).join(' · ')}</span></span><span className="tag">{KINDS[r.kind].one}</span></button> }))].sort((a, b) => a.at.localeCompare(b.at))
       return <Section key={day} title={long(day) + (day === today() ? ' (היום)' : '')}><div className="card">{list.map((x) => x.el)}{!list.length && <p className="empty">אין אירועים.</p>}</div></Section> })}
   </>
 }
 
 function EventForm({ ev, who, meet, people, day, close }: { ev?: Ev; who: string; meet: boolean; people: { id: string; full_name: string }[]; day: string; close: (again: boolean) => void }) {
-  const d = useDraft(ev ? 'event-' + ev.id : 'event-new', () => ({ id: ev?.id ?? (crypto.randomUUID() as string), base: ev?.version ?? 0, who: ev?.who ?? who, kind: (ev?.kind ?? (meet ? 'other' : 'meeting')) as keyof typeof EV_KINDS, title: ev?.title ?? '', day: ev?.day ?? day, from: ev?.from ?? '', to: ev?.to ?? '', place: ev?.place ?? '', note: ev?.note ?? '' })), v = d.value, [err, setErr] = useState(''), [busy, setBusy] = useState(false)
+  const d = useDraft(ev ? 'event-' + ev.id : 'event-new-' + who, () => ({ id: ev?.id ?? (crypto.randomUUID() as string), base: ev?.version ?? 0, who: ev?.who ?? who, kind: (ev?.kind ?? (meet ? 'other' : 'meeting')) as keyof typeof EV_KINDS, title: ev?.title ?? '', day: ev?.day ?? day, from: ev?.from ?? '', to: ev?.to ?? '', place: ev?.place ?? '', note: ev?.note ?? '' })), v = d.value, [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const send = async (event: object | null, msg: string) => {
     setBusy(true); setErr('')
     try { await call('save_event', { p_id: v.id, p_base: v.base, p_event: event }); d.done(); toast(msg); close(true) } catch (e) { setErr(message(e)); if (e instanceof ApiError && (e.code === 'CONFLICT' || e.code === 'GONE')) { d.done(); toast(message(e)); close(true) } } finally { setBusy(false) }

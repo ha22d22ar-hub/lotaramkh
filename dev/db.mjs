@@ -89,7 +89,7 @@ export async function seed(db) {
   await db.query(`insert into app.plan_rows (year, sheet, section, pos, n, title, cells) values
     (2027,'projects','פרק לדוגמה',1,1,'פרויקט ראשון','{"kind":"תוכנית","cluster":"מטה","priority":"1","lead":"","step":"מחזור א׳","due":"2027-06-30","days_plan":"14","days_done":"","status":"ירוק","need":""}'),
     (2027,'projects','פרק לדוגמה',2,2,'פרויקט שני','{"kind":"ממתין","status":"ירוק"}'), (2027,'tasks','פרק לדוגמה',1,1,'משימה במפה','{"area":"פרק לדוגמה","kind":"משימה","urgent":"דחוף","status":"טרם התחיל"}'),
-    (2027,'routines','',1,1,'שגרה לדוגמה','{"every":"שבועי"}'), (2027,'metrics','',1,1,'מדד לדוגמה','{"goal":"80%","avg":"1"}'), (2027,'metrics','',2,2,'דוח לדוגמה','{"goal":"הוגש כל חודש"}'),
+    (2027,'routines','',1,1,'שגרה לדוגמה','{"every":"שבועי"}'), (2027,'routines','',2,2,'סיור לדוגמה','{"every":"שבועי","into":"דוח","auto":"infra"}'), (2027,'metrics','',1,1,'מדד לדוגמה','{"goal":"80%","avg":"1"}'), (2027,'metrics','',2,2,'דוח לדוגמה','{"goal":"הוגש כל חודש"}'),
     (2027,'people','',1,1,'אדם לדוגמה','{"cluster":"מטה","coi":"לא נחתם"}'), (2027,'demos','',1,1,'פריט לדוגמה','{}')`)
   await db.query(`update app.settings set value = '[{"word":"חייל א׳","text":"כיתוב לבדיקה"},{"word":"חייל ב׳","sound":"bark"}]' where key = 'taps'`)
   await db.query(`insert into app.profiles (full_name, role, team_id, name_login) values ('דוגמה', 'soldier', $1, true)`, [T.workshop])

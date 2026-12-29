@@ -1103,6 +1103,22 @@ test('תוכניות: רק מנהלים רואים ומעדכנים', async () =
   await expect(db.query('delete from app.plan_rows')).rejects.toThrow()
 })
 
+test('שגרות: נכנס לדוח או למדד, ומה שנרשם באפליקציה מעדכן את "בוצע לאחרונה"', async () => {
+  await db.exec('begin'); try {
+    const ids = Object.fromEntries(['report', 'cleaning', 'task', 'hand'].map((k) => [k, randomUUID()])), routine = randomUUID(), row = async (k) => (await rpc(db, U.manager.claims, 'list_plan_rows', { p_year: 2027 })).find((x) => x.id === ids[k]).cells
+    const put = (k, c, base = 1) => rpc(db, U.manager.claims, 'save_plan_row', { p_id: ids[k], p_base: base, p_cells: c }), auto = { report: 'infra', cleaning: 'cleaning', task: routine }
+    let n = 900; for (const k in ids) await db.query(`insert into app.plan_rows (id, year, sheet, pos, n, title, cells) values ($1, 2027, 'routines', $2, 1, $3, $4)`, [ids[k], n++, k, JSON.stringify({ every: 'שבועי', ...(auto[k] && { auto: auto[k] }) })])
+    const rec = (kind, status, on, done, data) => db.query(`insert into app.records (id, kind, title, status, on_date, done_date, data, created_by, updated_by) values ($1, $2, 'x', $3, $4, $5, $6, $7, $7)`, [randomUUID(), kind, status, on, done, JSON.stringify(data), U.manager.id])
+    await rec('report', 'submitted', '2098-01-03', null, { report_type: 'infra' }); await rec('report', 'submitted', '2098-01-09', null, { report_type: 'stock' })
+    await rec('task', 'done', null, '2098-01-04', { routine }); await rec('task', 'open', null, null, { routine })
+    await db.query(`insert into app.cleanings (day, kind, items, by_id) values ('2098-01-05', 'small', '[]', $1)`, [U.manager.id])
+    expect((await row('report')).last).toBe('2098-01-03'); expect((await row('task')).last).toBe('2098-01-04'); expect((await row('cleaning')).last).toBe('2098-01-05'); expect((await row('hand')).last).toBeUndefined()
+    await put('report', { last: '2098-02-01', into: 'דוח' }); expect(await row('report')).toMatchObject({ last: '2098-02-01', into: 'דוח' })
+    await put('hand', { last: '2027-01-05', into: 'מדד' }); expect(await row('hand')).toMatchObject({ last: '2027-01-05', into: 'מדד' })
+    for (const c of [{ into: 'x' }, { auto: 'infra' }, { every: 'יומי' }]) expect(await code(put('hand', c, 2))).toBe('INVALID')
+  } finally { await db.exec('rollback') }
+})
+
 test('החתמת חיילים שלא מהמחלקה: פרטים חובה, גישה, התראות והחזרה', async () => {
   const team = (await db.query('select team_id t from app.profiles where id = $1', [U.lead.id])).rows[0].t, ink = 'M10 10L50 60L90 20L140 80', G = { num: '8080246', first: 'אורח', last: 'לבדיקה', phone: '052-8080246' }
   const sign = (u, x = {}) => rpc(db, U[u].claims, 'guest_sign', { p_id: randomUUID(), p_team: team, p_guest: G, p_items: [{ title: 'פטיש חוץ', qty: 2 }, { title: 'מסור חוץ', qty: 1 }], p_note: '', p_signature: ink, ...x }), list = (u) => rpc(db, U[u].claims, 'list_guests', { p_team: team }), back = (u, id, items) => rpc(db, U[u].claims, 'guest_return', { p_signout: id, p_items: items })

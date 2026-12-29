@@ -143,7 +143,7 @@ export async function start(uid: string) {
   localStorage.setItem(UID, uid)
   // אחסון קבוע מונע מהדפדפן לפנות שינויים שטרם נשלחו
   void navigator.storage?.persist?.()
-  base = new Map()
+  base = new Map(); seenNotice = undefined
   set({ uid, phase: 'loading', meta: undefined, records: new Map(), pending: new Map(), lockReason: undefined, syncError: undefined })
   await open(uid)
   await loadLocal()
@@ -226,7 +226,8 @@ export async function resolve(id: string, keep: Record<string, unknown>) {
 let registered = false, running: Promise<void> | null = null, again = false
 export function sync(): Promise<void> {
   if (running) { again = true; return running }
-  running = navigator.locks.request('lotar-sync', run).then(() => {
+  // גם תקלה לא צפויה משחררת את התור, אחרת הסנכרון נעצר עד טעינה מחדש
+  running = navigator.locks.request('lotar-sync', run).catch((e) => { console.error(e); set({ syncing: false }) }).then(() => {
     running = null
     if (again) { again = false; return sync() }
   })

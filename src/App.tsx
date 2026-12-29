@@ -124,7 +124,7 @@ export function App() {
       case 'signouts': return [s.meta!.me.role === 'soldier' ? 'חתימה על ציוד' : 'ניהול מלאי', <SignoutsScreen />]
       case 'schedule': return ['לו״ז ופגישות', <ScheduleScreen key={location.hash} query={query} />]
       case 'report-week': return ['דוחות', <KindList key={location.hash} kind="report" day={query.get('d')} />] // קישור מההתראה השבועית
-      case 'plans': return s.meta!.me.role === 'manager' ? ['תוכניות 2027', <PlansScreen />] : missing
+      case 'plans': return s.meta!.me.role === 'manager' ? ['תוכניות 2027', <PlansScreen first={query.get('t')} />] : missing
       case 'clearances': return seesClearance(s.meta!) ? ['אנשים', <ClearancesScreen />] : missing
       case 'desk': { const t = desks(s.meta!).find((x) => x.id === query.get('t')); return t ? ['החתמות ' + t.name, <DeskScreen key={t.id} team={t} />] : missing }
       case 'guests': { const t = guestDesks(s.meta!).find((x) => x.id === query.get('t')); return t ? ['החתמות חוץ, ' + t.name, <DeskScreen key={'g' + t.id} team={t} guest />] : missing }

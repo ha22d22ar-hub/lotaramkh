@@ -86,21 +86,21 @@ export function useDraft<T>(key: string, initial: () => T) {
   return {
     value, restored, set,
     done: () => { live.current = false; clearDraft(key) },
-    reset: () => { clearDraft(key); setS({ value: initial(), restored: false }) },
+    reset: () => { live.current = true; clearDraft(key); setS({ value: initial(), restored: false }) },
   }
 }
 export const DraftNote = ({ d }: { d: { restored: boolean; reset: () => void } }) =>
   d.restored ? <div className="note">המשכנו מהטיוטה ששמרנו לך. <button type="button" className="link" onClick={d.reset}>התחל מחדש</button></div> : null
 
-let show: (t: string) => void = () => {}
+let show: (t: { text: string }) => void = () => {}
 let until = 0
-export const toast = (t: string) => { until = Date.now() + 3500; show(t) }
+export const toast = (t: string) => { until = Date.now() + 3500; show({ text: t }) }
 /** התראה שנכנסה: מחכה שהודעה שכבר מוצגת תסיים, כדי לא למחוק אישור שמירה */
 export const toastLater = (t: string) => { setTimeout(() => toast(t), Math.max(0, until - Date.now())) }
 export function Toast() {
-  const [t, set] = useState('')
+  const [t, set] = useState<{ text: string } | null>(null)
   useEffect(() => { show = set }, [])
-  useEffect(() => { if (t) { const x = setTimeout(() => set(''), 3500); return () => clearTimeout(x) } }, [t])
-  return <div role="status">{t && <div className="toast">{t}</div>}</div>
+  useEffect(() => { if (t) { const x = setTimeout(() => set(null), 3500); return () => clearTimeout(x) } }, [t])
+  return <div role="status">{t && <div className="toast">{t.text}</div>}</div>
 }
 export const Err = ({ children }: { children?: ReactNode }) => (children ? <div className="note bad" role="alert">{children}</div> : null)

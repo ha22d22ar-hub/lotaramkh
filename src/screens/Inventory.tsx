@@ -139,7 +139,7 @@ export function ItemView({ r }: { r: Rec }) {
     </div>
     {r.status !== 'retired' && r.version > 0 && <MoveForm r={r} full={full} />}
     {full && <div className="btns"><button className="btn" onClick={() => go(`r/${r.id}/edit`)}>עריכת פרטים ומצב</button>{canDelete(m, r) && !locked && <button className="btn danger" onClick={() => setAsking(true)}>מחיקה</button>}</div>}
-    {asking && <div className="note bad"><span>למחוק את "{r.title}"? המנהל יוכל לשחזר מיומן הביקורת.</span><div className="btns"><button className="btn danger" onClick={() => { void save(r.id, { deleted: true }, r); go('list/inventory', true) }}>מחק</button><button className="btn" onClick={() => setAsking(false)}>השאר</button></div></div>}
+    {asking && <div className="note bad"><span>למחוק את "{r.title}"? המנהל יוכל לשחזר מיומן הביקורת.</span><div className="btns"><button className="btn danger" onClick={() => { save(r.id, { deleted: true }, r).catch(() => toast('לא הצלחנו לשמור במכשיר. נסה שוב.')); go('list/inventory', true) }}>מחק</button><button className="btn" onClick={() => setAsking(false)}>השאר</button></div></div>}
     <Section title={`היסטוריית תנועות וטיפולים (${mine.length})`}><div className="card">{mine.map((x) => <MoveRow key={x.id} r={x} />)}{!mine.length && <p className="empty">עוד אין תנועות.</p>}</div></Section>
     <p className="sub">נוצר על ידי {name(r.created_by)}, {fmtTime(r.created_at)}. עודכן על ידי {name(r.updated_by)}, {fmtTime(r.updated_at)}.</p>
     {r.version > 0 && <RecHistory id={r.id} />}

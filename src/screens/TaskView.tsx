@@ -16,7 +16,7 @@ import { LinkedFiles } from './Library'
 export function TaskView({ r, ack }: { r: Rec; ack: boolean }) {
   const m = useMeta(), name = useName(), { records } = useStore(), me = m.me.id, d = r.data, mode = access(m, r), boss = canApprove(m, r), mine = r.assignees.includes(me), open = isOpen(r)
   const [asking, setAsking] = useState<'' | 'delete' | 'return' | 'cancel'>('')
-  const put = async (patch: Patch, msg: string) => { try { await save(r.id, patch, r); toast(navigator.onLine ? msg : msg + '. יישלח כשיחזור החיבור.') } catch { toast('לא הצלחנו לשמור במכשיר. נסה שוב.') } }
+  const put = async (patch: Patch, msg: string) => { try { await save(r.id, patch, r); toast(navigator.onLine ? msg : msg + '. יישלח כשיחזור החיבור.'); return true } catch { toast('לא הצלחנו לשמור במכשיר. נסה שוב.'); return false } }
   const need = mine && open && !d.acks?.[me], accept = () => put({ ack: true }, 'הקבלה אושרה')
   // הגעה מכפתור "אישור קבלה" שבהתראה
   useEffect(() => { if (ack) { if (need) void accept(); history.replaceState(null, '', '#/r/' + r.id) } }, [])
@@ -67,7 +67,7 @@ export function TaskView({ r, ack }: { r: Rec; ack: boolean }) {
   </>
 }
 
-function AddMates({ r, put }: { r: Rec; put: (p: Patch, m: string) => Promise<void> }) {
+function AddMates({ r, put }: { r: Rec; put: (p: Patch, m: string) => Promise<boolean> }) {
   const m = useMeta(), [on, set] = useState<string[]>([])
   return <details className="card pad"><summary>הוספת חיילים למשימה</summary><div className="sec" style={{ gap: 14 }}>
     <Chips label="את מי לצרף" options={canAdd(m, r).map((p) => [p.id, withTeam(m, p)])} value={on} onChange={(x) => set(toggle(on, x))} />
@@ -75,14 +75,15 @@ function AddMates({ r, put }: { r: Rec; put: (p: Patch, m: string) => Promise<vo
 }
 
 const NEXT: [string, string][] = [['in_progress', 'התחלתי'], ['waiting_material', 'ממתין לחומר'], ['waiting_approval', 'ממתין לאישור']]
-function Work({ r, put, boss, left }: { r: Rec; put: (p: Patch, m: string) => Promise<void>; boss: boolean; left: number }) {
+function Work({ r, put, boss, left }: { r: Rec; put: (p: Patch, m: string) => Promise<boolean>; boss: boolean; left: number }) {
   const m = useMeta(), d = useDraft('progress-' + r.id, () => ({ text: '', photos: [] as Photo[] })), v = d.value, [err, setErr] = useState('')
   const has = !!v.text.trim() || v.photos.length > 0, needPhoto = r.data.need_photo && !boss && !v.photos.length && !(r.data.log ?? []).some((x) => x.photos?.length)
-  const send = (status: string | null, msg: string) => {
+  const send = async (status: string | null, msg: string) => {
     if (status === 'done' && needPhoto) return setErr('חסרה תמונת סיום. צלם את מה שבוצע ולחץ שוב.')
-    d.done(); if (status === 'done') celebrate()
-    void put({ ...(status && status !== r.status && { status }), ...(status === 'done' && { done_date: today(), ...(v.text.trim() && { data: { result: v.text.trim() } }) }), ...(has && { log_add: [{ id: crypto.randomUUID(), text: v.text.trim(), photos: v.photos }] }) }, msg)
-    if (!status) d.reset()
+    if (status) d.done(); else d.reset()
+    const ok = await put({ ...(status && status !== r.status && { status }), ...(status === 'done' && { done_date: today(), ...(v.text.trim() && { data: { result: v.text.trim() } }) }), ...(has && { log_add: [{ id: crypto.randomUUID(), text: v.text.trim(), photos: v.photos }] }) }, msg)
+    // השמירה נכשלה: מה שנכתב וצולם חוזר לטופס
+    if (!ok) { d.reset(); d.set(v) } else if (status === 'done') celebrate()
   }
   return <div className="card pad"><h2>{r.assignees.includes(m.me.id) ? 'עדכון הביצוע' : 'הערה למשימה'}</h2>
     <div className="btns">{NEXT.filter(([k]) => k !== r.status).map(([k, t]) => <button key={k} className="btn" onClick={() => send(k, 'עודכן: ' + KINDS.task.statuses[k])}>{t}</button>)}</div>

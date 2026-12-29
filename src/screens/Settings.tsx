@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { call, message } from '../lib/api'
+import { ApiError, call, message } from '../lib/api'
 import { sync } from '../lib/store'
 import type { SettingsMap, Team } from '../lib/types'
 import { Chips, DraftNote, Err, F, toast, toggle, useDraft, useMeta } from '../ui'
@@ -32,7 +32,11 @@ export function useSave<K extends keyof SettingsMap>(k: K, version: number, done
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const save = async (value: SettingsMap[K]) => {
     setBusy(true); setErr('')
-    try { await call('save_setting', { p_key: k, p_base: version, p_value: value }); done(); toast('ההגדרה נשמרה'); await sync() } catch (e) { setErr(message(e)) } finally { setBusy(false) }
+    try { await call('save_setting', { p_key: k, p_base: version, p_value: value }); done(); toast('ההגדרה נשמרה'); await sync() } catch (e) {
+      setErr(message(e))
+      // הטיוטה נשענת על גרסה ישנה. בלי למחוק אותה כל שמירה הבאה הייתה נדחית שוב.
+      if (e instanceof ApiError && e.code === 'CONFLICT') { toast(message(e)); done(); void sync() }
+    } finally { setBusy(false) }
   }
   return { save, err, busy }
 }
@@ -63,19 +67,19 @@ function TaskRules() {
 
 function TextileRules() {
   const { settings } = useMeta(), d = useDraft('set-textile', () => ({ ...settings.textile.value, version: settings.textile.version })), { save, err, busy } = useSave('textile', d.value.version, d.done)
-  return <details className="card pad"><summary>תזכורות לתיעוד שעדיין בביצוע</summary><div className="sec" style={{ gap: 16 }}>
+  return <details className="card pad"><summary>תזכורות לתיעוד שעדיין בביצוע</summary><div className="sec" style={{ gap: 16 }}><DraftNote d={d} />
     <F label="להזכיר למבצע אחרי כמה ימים בביצוע"><input type="number" min={1} max={90} value={d.value.stale_days} onChange={(e) => d.set({ stale_days: +e.target.value })} /></F>
     <Err>{err}</Err><button className="btn main" disabled={busy || d.value.stale_days < 1} onClick={() => save({ stale_days: d.value.stale_days })}>שמור</button></div></details>
 }
 
 function Library() {
   const { settings: s } = useMeta(), d = useDraft('set-library', () => ({ ...s.library.value, version: s.library.version })), { save, err, busy } = useSave('library', d.value.version, d.done), n = d.value.max_mb
-  return <details className="card pad"><summary>ספריית מסמכים</summary><div className="sec" style={{ gap: 16 }}><F label="גודל מרבי לקובץ, ב-MB" hint="אחרי ההקטנה האוטומטית. השרת החינמי מקבל עד 50MB לקובץ."><input type="number" min={1} max={50} value={n} onChange={(e) => d.set({ max_mb: +e.target.value })} /></F>
+  return <details className="card pad"><summary>ספריית מסמכים</summary><div className="sec" style={{ gap: 16 }}><DraftNote d={d} /><F label="גודל מרבי לקובץ, ב-MB" hint="אחרי ההקטנה האוטומטית. השרת החינמי מקבל עד 50MB לקובץ."><input type="number" min={1} max={50} value={n} onChange={(e) => d.set({ max_mb: +e.target.value })} /></F>
     <Err>{err}</Err><button className="btn main" disabled={busy || !(n >= 1 && n <= 50) || !Number.isInteger(n)} onClick={() => save({ max_mb: n })}>שמור</button></div></details>
 }
 function Checks() {
   const { settings: s } = useMeta(), d = useDraft('set-inventory', () => ({ ...s.inventory.value, version: s.inventory.version })), { save, err, busy } = useSave('inventory', d.value.version, d.done)
-  return <details className="card pad"><summary>בדיקות ציוד</summary><div className="sec" style={{ gap: 16 }}><F label="להציג בדיקות כמה ימים מראש"><input type="number" min={1} max={365} value={d.value.check_days} onChange={(e) => d.set({ check_days: +e.target.value })} /></F>
+  return <details className="card pad"><summary>בדיקות ציוד</summary><div className="sec" style={{ gap: 16 }}><DraftNote d={d} /><F label="להציג בדיקות כמה ימים מראש"><input type="number" min={1} max={365} value={d.value.check_days} onChange={(e) => d.set({ check_days: +e.target.value })} /></F>
     <Err>{err}</Err><button className="btn main" disabled={busy || d.value.check_days < 1} onClick={() => save({ check_days: d.value.check_days })}>שמור</button></div></details>
 }
 
@@ -110,7 +114,7 @@ function TeamSoldiers({ name }: { name: 'stock_editors' | 'task_givers' }) {
 
 function SignoutRules() {
   const { settings: s, people } = useMeta(), d = useDraft('set-signouts', () => ({ ...s.signouts.value, version: s.signouts.version })), { save, err, busy } = useSave('signouts', d.value.version, d.done), v = d.value.report_to
-  return <details className="card pad"><summary>חתימה על ציוד</summary><div className="sec" style={{ gap: 16 }}><p className="sub">מפקדי המחלקה שהציוד שייך לה מקבלים הודעה תמיד. כאן בוחרים מי עוד מקבל. אם לא נבחר אף אחד, כל המנהלים מקבלים.</p>
+  return <details className="card pad"><summary>חתימה על ציוד</summary><div className="sec" style={{ gap: 16 }}><DraftNote d={d} /><p className="sub">מפקדי המחלקה שהציוד שייך לה מקבלים הודעה תמיד. כאן בוחרים מי עוד מקבל. אם לא נבחר אף אחד, כל המנהלים מקבלים.</p>
     <Chips label="מי עוד מקבל הודעה על כל חתימה" options={people.filter((p) => p.active || v.includes(p.id)).map((p) => [p.id, p.full_name])} value={v} onChange={(x) => d.set({ report_to: toggle(v, x) })} />
     <Err>{err}</Err><button className="btn main" disabled={busy} onClick={() => save({ report_to: v })}>שמור</button></div></details>
 }

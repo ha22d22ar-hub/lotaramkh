@@ -3,7 +3,7 @@ import { message, readForm } from '../lib/api'
 import { today } from '../lib/dates'
 import { diffPatch } from '../lib/merge'
 import { access, has, KINDS, leads, teamChoice } from '../lib/model'
-import { addPhoto, toBase64 } from '../lib/photos'
+import { addPhoto, thumbAfter, toBase64 } from '../lib/photos'
 import { save, useStore } from '../lib/store'
 import { isComplete } from '../lib/textile'
 import type { Material, Patch, Photo, Rec, RecordData } from '../lib/types'
@@ -43,6 +43,11 @@ export function TextileForm({ rec, copy, scan }: { rec?: Rec; copy?: Rec; scan?:
         if (read) await fill(blob)
       }
     } catch (e) { console.error(e); setErr('לא הצלחנו לפתוח את התמונה. נסה לצלם שוב.') } finally { setBusy('') }
+  }
+  const drop = async (id: string) => {
+    const cur = latest.current.data.photos ?? [], rest = cur.filter((x) => x.id !== id)
+    setBusy('מסיר תמונה…'); const t = await thumbAfter(v.id, cur, rest, latest.current.data.thumb)
+    setBusy(''); data({ photos: rest, ...t })
   }
   const fill = async (blob: Blob) => {
     try {
@@ -91,7 +96,7 @@ export function TextileForm({ rec, copy, scan }: { rec?: Rec; copy?: Rec; scan?:
   </>
   const pics = <fieldset className="f"><legend>תמונות</legend>
     {photos.length > 0 && <div className="photos">{photos.map((p) => <div key={p.id}><PhotoView rec={v.id} id={p.id} label={p.type === 'doc' ? 'מסמך' : 'תוצר'} />
-      <button type="button" className="link" onClick={() => { const rest = photos.filter((x) => x.id !== p.id); data({ photos: rest, ...(!rest.length && { thumb: '' }) }) }}>הסר</button></div>)}</div>}
+      <button type="button" className="link" disabled={!!busy} onClick={() => void drop(p.id)}>הסר</button></div>)}</div>}
     <div className="btns">{shot({ label: 'תמונת המשימה', type: 'product' })}{shot({ label: 'תמונת מסמך', type: 'doc' })}</div></fieldset>
   const rest = <>
     <Chips label="מי ביצע" options={people.map((p) => [p.id, p.full_name])} value={v.assignees} onChange={(x) => d.set({ assignees: toggle(v.assignees, x) })} />

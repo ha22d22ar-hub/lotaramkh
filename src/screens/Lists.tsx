@@ -7,6 +7,7 @@ import { FaceCard } from '../Face'
 import { fmtDate, today } from '../lib/dates'
 import { canControl } from './Control'
 import { MonthTabs } from './Counts'
+import { Runs } from './Plans'
 import { ReportWeek } from './ReportWeek'
 import { BUILD, checkUpdate } from '../update'
 import type { Kind } from '../lib/types'
@@ -27,7 +28,7 @@ export function KindList({ kind, initial, day: from }: { kind: Kind; initial?: s
     {kind === 'report'
       ? <div className="reports">{(m.me.role === 'soldier' ? soldierReports(m) : Object.entries(REPORTS)).map(([k, t]) => <button key={k} className="btn main" onClick={() => go(k === 'tzelem' ? k : 'new/report?type=' + k)}>{t}</button>)}</div>
       : canCreate(m, kind) && <button className="btn main big" onClick={() => go('new/' + kind)}>{KINDS[kind].add}</button>}
-    {report && m.me.role === 'manager' && <ReportWeek day={from} />}
+    {report && m.me.role === 'manager' && <><Runs into="דוח" /><ReportWeek day={from} /></>}
     {kind === 'task' && m.me.role !== 'soldier' && <div className="btns">{canControl(m) && <button className="btn" onClick={() => go('control')}>שליטה</button>}<button className="btn" onClick={() => go('print/plan')}>תוכנית שבועית</button><button className="btn" onClick={() => go('routines')}>פעולות יומיות</button></div>}
     <input type="search" aria-label="חיפוש ברשימה" placeholder="חיפוש ברשימה" value={q} onChange={(e) => setQ(e.target.value)} />
     <div className="two">

@@ -25,6 +25,16 @@ export async function addPhoto(file: File, type: Photo['type']): Promise<{ photo
   await putPhoto({ id: photo.id, blob, sent: false })
   return { photo, thumb, blob }
 }
+/** התמונה הממוזערת אחרי הסרה: של התמונה שמייצגת עכשיו את הפריט, ולא של זו שהוסרה */
+export async function thumbAfter(rec: string, old: Photo[], rest: Photo[], thumb?: string): Promise<{ thumb?: string }> {
+  const main = (l: Photo[]) => l.find((p) => p.type === 'product') ?? l[0], next = main(rest)
+  if (!next) return { thumb: '' }
+  if (!thumb || next.id === main(old).id) return {}
+  try {
+    const src = await createImageBitmap(await loadPhoto(next.rec ?? rec, next.id)), out = await toDataUrl(await draw(src, 112, 0.6))
+    src.close(); return { thumb: out }
+  } catch { return { thumb: '' } }
+}
 export async function loadPhoto(rec: string, id: string): Promise<Blob> {
   const local = await localPhoto(id)
   if (local) return local.blob

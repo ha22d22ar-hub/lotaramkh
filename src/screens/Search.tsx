@@ -16,7 +16,7 @@ export function SearchScreen() {
   const active = q.trim() || kind || period || who
   const found = active ? [...records.values()].filter((r) => !r.data.routine && (!kind || r.kind === kind || (kind === 'textile' && r.kind === 'doc')) && (!who || r.assignees.includes(who) || r.created_by === who)
     && (!range || (activityDate(r) >= range.from && activityDate(r) <= range.to)) && (hits.includes(r.id) || matches(r, q, name))).sort((a, b) => activityDate(b).localeCompare(activityDate(a))) : []
-  const people = (q.trim() || kind === 'person') && !period && (!kind || kind === 'person') ? m.people.filter((p) => (!who || p.id === who) && [p.full_name, p.phone, p.email, roleName(p)].join(' ').includes(q.trim())) : []
+  const people = (q.trim() || kind === 'person') && !period && (!kind || kind === 'person') ? m.people.filter((p) => (!who || p.id === who) && [p.full_name, p.phone, p.phone?.replace(/^\+972/, '0'), p.email, roleName(p)].join(' ').includes(q.trim())) : []
   return <>
     <input type="search" aria-label="חיפוש" placeholder="מה לחפש?" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
     <div className="two">
