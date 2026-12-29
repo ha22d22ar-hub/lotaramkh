@@ -316,3 +316,7 @@ body { touch-action: manipulation; }
 .bubble { align-self: flex-end; max-width: min(82%, 34rem); padding: 10px 14px; border-radius: 18px 18px 18px 4px; background: #fff; border: 1px solid var(--line); } .bubble.mine { align-self: flex-start; border-radius: 18px 18px 4px 18px; background: var(--brand-soft); border-color: transparent; }
 .bubble p { margin: 0; } .bubble small { color: var(--muted); font-size: .78rem; }
 .chat-send { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; margin-top: 8px; scroll-margin-bottom: 110px; } .chat-send > :not(textarea, button) { grid-column: 1 / -1; } .chat-send textarea { min-height: 52px; field-sizing: content; max-height: 40dvh; }
+.popup { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: #2a0108d9; backdrop-filter: blur(8px); overflow-y: auto; overscroll-behavior: contain; }
+.popup > div { width: min(440px, 100%); display: grid; gap: 14px; padding: 26px 22px 22px; border-radius: 28px; background: #fff; border-top: 10px solid var(--brand); box-shadow: 0 30px 80px #000a; animation: rise .45s var(--ease); }
+.popup h2 { font-size: 1.5rem; font-weight: 900; color: var(--brand); } .popup .pre { font-size: 1.25rem; line-height: 1.5; overflow-wrap: anywhere; }
+.popup #popup-t { font-size: 2.4rem; line-height: 1.1; }

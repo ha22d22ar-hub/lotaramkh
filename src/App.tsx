@@ -21,6 +21,7 @@ import { ScheduleScreen } from './screens/Schedule'
 import { DeskScreen, SignoutsScreen } from './screens/Signouts'
 import { ExportScreen, RecPrint } from './screens/Export'
 import { AppCheck } from './screens/AppCheck'
+import { ChatPopup } from './screens/ChatPopup'
 import { Chat } from './screens/Chat'
 import { Bell, Inbox } from './screens/Inbox'
 import { Login } from './screens/Login'
@@ -154,7 +155,7 @@ export function App() {
     }
   })()
   const at = nav.findIndex(([p]) => p === path)
-  return <><Taps list={s.meta.settings.taps?.value} />
+  return <>{s.meta.dm && a !== 'dm' && <ChatPopup />}<Taps list={s.meta.settings.taps?.value} />
     <div className="shell">
       <header className="top">
         {a && !nav.some(([p]) => p === path) && <button className="back" aria-label="חזרה" onClick={back}>→</button>}

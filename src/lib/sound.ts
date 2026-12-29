@@ -19,3 +19,23 @@ export function bark() {
     }
   }).catch(() => {})
 }
+
+const NOTES = { horn: ['sawtooth', [[233, 0, .35], [294, 0, .35], [233, .5, 1.1], [294, .5, 1.1]]], bell: ['sine', [[880, 0, 1.2], [1320, 0, .8], [880, .6, 1.4], [1320, .6, 1]]] } as const
+/** פותח את הצליל בנגיעה הראשונה במסך */
+export function armSound() { addEventListener('pointerdown', unlock); return () => removeEventListener('pointerdown', unlock) }
+/** צופר או פעמון. אם עוד לא נגעו במסך, מחכה לנגיעה הראשונה. מחזיר פונקציה שמבטלת. */
+export function play(s: keyof typeof NOTES) {
+  let off = false
+  unlock()
+  void ctx!.resume().then(() => {
+    if (off) return
+    const c = ctx!, [type, notes] = NOTES[s], t = c.currentTime + .03
+    for (const [f, at, len] of notes) {
+      const o = c.createOscillator(), g = c.createGain()
+      o.type = type; o.frequency.value = f
+      g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(.22, t + at + .02); g.gain.setValueAtTime(.22, t + at + len * .6); g.gain.linearRampToValueAtTime(0, t + at + len)
+      o.connect(g).connect(c.destination); o.start(t + at); o.stop(t + at + len + .05)
+    }
+  }).catch(() => {})
+  return () => { off = true }
+}

@@ -4,7 +4,7 @@ import { fmtTime } from '../lib/dates'
 import { sync } from '../lib/store'
 import { Err, useMeta } from '../ui'
 
-interface Msg { seq: number; id: string; mine: boolean; body: string; at: string; read: boolean }
+export interface Msg { seq: number; id: string; mine: boolean; body: string; at: string; read: boolean }
 
 /** צ'אט של שני אנשים בלבד. ההודעות לא נשמרות במכשיר, רק נטענות מהשרת כשהמסך פתוח. */
 export function Chat() {
