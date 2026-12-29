@@ -13,7 +13,7 @@ export const nextRun = (x: Record<string, string>) => (x.last && EVERY[x.every] 
 export const runState = (x: Record<string, string>) => { const d = nextRun(x); return !d ? '' : today() > addDays(d, x.every === 'יומי' ? 2 : 0) ? 'באיחור' : 'בזמן' }
 const left = (x: Record<string, string>) => { const l = [x.clear_until, x.license_until].filter(Boolean).map((d) => daysBetween(today(), d)); return l.length ? Math.min(...l) : null }
 export const expiry = (x: Record<string, string>) => { const d = left(x); return d === null ? '' : d < 0 ? 'פג תוקף' : d <= 30 ? 'פג בתוך 30 יום' : 'תקין' }
-const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר']
+export const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר']
 /** מדד שמסמנים בו רק אם הדוח הוגש */
 export const isFiled = (x: Record<string, string>) => (x.goal ?? '').startsWith('הוגש')
 const year = (x: Record<string, string>) => {

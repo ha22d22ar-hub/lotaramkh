@@ -12,6 +12,7 @@ import { back, go } from '../nav'
 import { PhotoPicker } from '../Photos'
 import { Check, Chips, DraftNote, Err, F, Pick, Section, toast, toggle, useDraft, useMeta, useName } from '../ui'
 import { PrintPage } from './Inventory'
+import { Runs } from './Plans'
 import { PendingNote, RecHistory } from './RecordView'
 import { PhotoView } from './Textile'
 
@@ -41,7 +42,7 @@ export function RoutinesScreen({ query }: { query: URLSearchParams }) {
   const todays = runs(records.values(), now, now, name, now, clock()), done = todays.filter((x) => x.state === 'done').length
   return <>
     <Chips label="" options={[['today', 'היום'], ['week', 'השבוע'], ['history', 'היסטוריה'], ...(boss ? [['set', 'הגדרות'] as [string, string]] : [])]} value={v} onChange={(x) => go(x === 'today' ? 'routines' : 'routines?v=' + x, true)} />
-    {v === 'today' && m.me.role === 'manager' && <DayReport key={query.get('d')} day={query.get('d') ?? now} />}
+    {v === 'today' && m.me.role === 'manager' && <><DayReport key={query.get('d')} day={query.get('d') ?? now} />{!query.get('d') && <Runs into="יומי" />}</>}
     {v === 'today' && m.me.role !== 'manager' && <>{todays.length > 0 && <div className="hero"><div className="hero-top"><div><h2>{done} מתוך {todays.length}</h2><p>בוצעו היום</p></div></div></div>}
       <div className="card">{todays.map((x) => <RunRow key={x.id} x={x} />)}{!todays.length && <p className="empty">{list.length || !boss ? 'אין פעולות יומיות להיום.' : 'עוד לא הוגדרו פעולות חוזרות.'}</p>}</div>
       {boss && !list.length && <button className="btn main big" onClick={() => go('new/routine')}>הגדר פעולה חוזרת</button>}</>}

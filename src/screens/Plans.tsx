@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, call, message } from '../lib/api'
 import { fmtDate, today } from '../lib/dates'
-import { colValue, isDate, isFiled, nextRun, pastDue, runState, SHEETS, summary, type Col, type PlanRow, type SheetKey } from '../lib/plans'
-import { go } from '../nav'
+import { colValue, isDate, isFiled, MONTHS, nextRun, pastDue, runState, SHEETS, summary, type Col, type PlanRow, type SheetKey } from '../lib/plans'
 import { Chips, Err, F, toast } from '../ui'
 
 const TONE: Record<string, string> = { 'ירוק': 'ok', 'הושלם': 'ok', 'בזמן': 'ok', 'תקין': 'ok', 'נחתם': 'ok', 'צהוב': 'warn', 'בטיפול': 'warn', 'פג בתוך 30 יום': 'warn', 'אדום': 'bad', 'באיחור': 'bad', 'פג תוקף': 'bad' }
@@ -36,19 +35,41 @@ export function PlansScreen({ only, first }: { only?: SheetKey; first?: string |
     {!list.length && <p className="empty">אין שורות שמתאימות.</p>}</>
 }
 
-/** השגרות מהתוכנית לפי המקום שלהן: דוחות או מדדים. לכל שגרה שני תאריכים, מתי בוצעה ומתי הבאה. */
-export function Runs({ into }: { into: 'דוח' | 'מדד' }) {
+/** שורות מהתוכנית שמוצגות במסך אחר. למי שאין הרשאה לא מוצג כלום. */
+function usePlan(pick: (r: PlanRow) => boolean) {
   const [rows, setRows] = useState<PlanRow[]>(), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
-  const load = () => call<PlanRow[]>('list_plan_rows', { p_year: 2027 }).then((x) => { setRows(x.filter((r) => r.sheet === 'routines' && r.cells.into === into)); setErr('') }, (e) => { if (!(e instanceof ApiError && e.code === 'DENIED')) setErr(message(e)) })
-  useEffect(() => { void load() }, [into])
-  const mark = async (r: PlanRow) => { setBusy(true); setErr(''); try { await call('save_plan_row', { p_id: r.id, p_base: r.version, p_cells: { last: today() } }); toast('השגרה סומנה'); await load() } catch (e) { const t = message(e); if (e instanceof ApiError && e.code === 'CONFLICT') await load(); setErr(t) } finally { setBusy(false) } }
+  const load = () => call<PlanRow[]>('list_plan_rows', { p_year: 2027 }).then((x) => { setRows(x.filter(pick)); setErr('') }, (e) => { if (!(e instanceof ApiError && e.code === 'DENIED')) setErr(message(e)) })
+  useEffect(() => { void load() }, [])
+  const put = async (r: PlanRow, cells: Record<string, string>, done: string) => { setBusy(true); setErr(''); try { await call('save_plan_row', { p_id: r.id, p_base: r.version, p_cells: cells }); toast(done); await load() } catch (e) { const t = message(e); if (e instanceof ApiError && e.code === 'CONFLICT') await load(); setErr(t) } finally { setBusy(false) } }
+  return { rows, err, busy, put }
+}
+
+const RUNS = { 'יומי': ['דוחות יומיים', (r: PlanRow) => r.cells.into === 'דוח' && r.cells.every === 'יומי'], 'דוח': ['דוחות קבועים', (r: PlanRow) => r.cells.into === 'דוח' && r.cells.every !== 'יומי'], 'מדד': ['מדדים קבועים', (r: PlanRow) => r.cells.into === 'מדד'] } as const
+/** השגרות מהתוכנית לפי המקום שלהן: דוחות יומיים, דוחות או מדדים. לכל אחת שני תאריכים, מתי בוצעה ומתי הבאה. */
+export function Runs({ into }: { into: keyof typeof RUNS }) {
+  const [title, pick] = RUNS[into], { rows, err, busy, put } = usePlan((r) => r.sheet === 'routines' && pick(r))
   if (!rows?.length) return err ? <Err>{err}</Err> : null
   const late = rows.filter((r) => runState(r.cells) === 'באיחור').length
-  return <details className="card pad runs"><summary><span>שגרות שנכנסות {into === 'דוח' ? 'לדוחות' : 'למדדים'} ({rows.length}) {late > 0 && <span className="tag bad">{late} באיחור</span>}</span></summary>
-    <div className="sec"><Err>{err}</Err>{rows.map((r) => <div key={r.id} className="row"><span className="grow"><b>{r.title}</b>
+  return <section className="sec runs"><h2>{title} ({rows.length}) {late > 0 && <span className="tag bad">{late} באיחור</span>}</h2><Err>{err}</Err>
+    <div className="card">{rows.map((r) => <div key={r.id} className="row"><span className="grow"><b>{r.title}</b>
       <span className="sub">{[r.cells.every, r.cells.owner].filter(Boolean).join(' · ')}</span><br /><span className="sub">בוצע לאחרונה: {r.cells.last ? fmtDate(r.cells.last) : 'עוד לא'}</span>{r.cells.last && <><br /><span className="sub">המועד הבא: {fmtDate(nextRun(r.cells))}</span></>}</span><Tag v={runState(r.cells)} />
-      {r.cells.auto ? <span className="sub">מתעדכן לבד</span> : r.cells.last !== today() && <button className="btn" disabled={busy} onClick={() => void mark(r)}>בוצע היום</button>}</div>)}
-      <button className="link" onClick={() => go('plans?t=routines')}>לכל השגרות בתוכנית</button></div></details>
+      {r.cells.auto ? <span className="sub">מתעדכן לבד</span> : r.cells.last !== today() && <button className="btn" disabled={busy} onClick={() => void put(r, { last: today() }, 'סומן שבוצע היום')}>בוצע היום</button>}</div>)}</div></section>
+}
+
+/** המדדים החודשיים: בוחרים חודש וממלאים. filed: רק מה שמסמנים אם הוגש, ומוצג עם הדוחות. */
+export function Monthly({ filed }: { filed: boolean }) {
+  const { rows, err, busy, put } = usePlan((r) => r.sheet === 'metrics' && isFiled(r.cells) === filed), now = today(), [n, setN] = useState(now < '2027' ? 1 : now > '2028' ? 12 : Number(now.slice(5, 7))), k = 'm' + n
+  if (!rows?.length) return err ? <Err>{err}</Err> : null
+  const total = SHEETS.metrics.cols.find((x) => x.k === 'year')!
+  return <section className="sec monthly"><h2>{filed ? 'דוחות חודשיים' : 'מדדים חודשיים'} ({rows.length})</h2>
+    <div className="pager"><button className="btn" disabled={n === 1} onClick={() => setN(n - 1)}>הקודם</button><b>{MONTHS[n - 1]} 2027</b><button className="btn" disabled={n === 12} onClick={() => setN(n + 1)}>הבא</button></div><Err>{err}</Err>
+    <div className="card">{rows.map((r) => <Month key={r.id + r.version + k} r={r} k={k} total={colValue(total, r)} busy={busy} put={put} />)}</div></section>
+}
+function Month({ r, k, total, busy, put }: { r: PlanRow; k: string; total: string; busy: boolean; put: (r: PlanRow, c: Record<string, string>, done: string) => Promise<void> }) {
+  const was = r.cells[k] ?? '', [v, setV] = useState(was), info = [r.cells.goal && `יעד: ${r.cells.goal}`, total && `שנתי: ${total}`].filter(Boolean).join(' · ')
+  return <div className="row"><span className="grow"><b>{r.title}</b>{info && <span className="sub">{info}</span>}</span>
+    {isFiled(r.cells) ? <div className="btns">{['הוגש', 'לא הוגש'].map((x) => <button key={x} className={'btn' + (was === x ? ' main' : '')} aria-pressed={was === x} disabled={busy} onClick={() => void put(r, { [k]: was === x ? '' : x }, 'הסימון נשמר')}>{x}</button>)}</div>
+      : <><input aria-label={r.title} inputMode="decimal" maxLength={12} style={{ width: 90 }} value={v} onChange={(e) => setV(e.target.value.replace(/[^\d.-]/g, ''))} />{v !== was && <button className="btn main" disabled={busy} onClick={() => void put(r, { [k]: v }, 'המדד נשמר')}>שמור</button>}</>}</div>
 }
 
 /** דמ״ץ: נושא וסטטוס, פתוחים לעדכון בלי לחיצה נוספת */
