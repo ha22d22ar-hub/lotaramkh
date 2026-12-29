@@ -1,3 +1,5 @@
+// צבע האפליקציה שנבחר במכשיר
+try { if (localStorage.getItem('lotar-theme') === 'black') { document.documentElement.dataset.theme = 'black'; document.querySelector('meta[name=theme-color]').content = '#18181a' } } catch { /* אין אחסון */ }
 // מסך הטעינה: הלוגו נשמר במכשיר אחרי הכניסה הראשונה, ולכן לא נמצא בקוד של האתר
 (() => {
   let src = null

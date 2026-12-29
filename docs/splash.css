@@ -5,3 +5,4 @@
 @keyframes splash-in { from { opacity: 0; transform: translateY(18px) scale(.86); } }
 @keyframes splash-bar { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { #splash img, #splash i { animation: none; } }
+:root[data-theme=black] #splash { background: linear-gradient(135deg, #3a3a3e -30%, #18181a 35%, #000); }

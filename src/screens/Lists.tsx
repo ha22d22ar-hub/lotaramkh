@@ -9,10 +9,11 @@ import { canControl } from './Control'
 import { MonthTabs } from './Counts'
 import { Monthly, Runs } from './Plans'
 import { ReportWeek } from './ReportWeek'
+import { setTheme, theme, type Theme } from '../theme'
 import { BUILD, checkUpdate } from '../update'
 import type { Kind } from '../lib/types'
 import { go } from '../nav'
-import { F, Pick, RecList, Section, useMeta, useName } from '../ui'
+import { Chips, F, Pick, RecList, Section, useMeta, useName } from '../ui'
 
 export function KindList({ kind, initial, day: from }: { kind: Kind; initial?: string | null; day?: string | null }) {
   const { records } = useStore(), m = useMeta(), name = useName()
@@ -58,6 +59,10 @@ function Version() {
   return <div className="card pad"><p>גרסה מ־<bdi>{BUILD}</bdi></p><button className="btn" onClick={() => void run()}>בדוק אם יש עדכון</button>{t && <p role="status">{t}</p>}</div>
 }
 
+function ColorPick() {
+  const [v, set] = useState(theme)
+  return <div className="card pad"><Chips label="צבע האפליקציה" options={[['red', 'אדום'], ['black', 'שחור']]} value={v} onChange={(x) => { setTheme(x as Theme); set(x as Theme) }} /><p className="sub">הבחירה היא רק במכשיר הזה.</p></div>
+}
 export function Account() {
   const m = useMeta(), { pending } = useStore()
   const out = async () => {
@@ -66,5 +71,5 @@ export function Account() {
   }
   return <><div className="card pad"><h2>{m.me.full_name}</h2><p className="sub">{roleName(m.me)}</p></div>
     {m.me.role === 'soldier' && <Section title="מה שעשיתי"><div className="btns"><button className="btn" onClick={() => go('list/report')}>הדוחות שלי</button><button className="btn" onClick={() => go('list/doc?period=השנה')}>התיעודים שלי</button></div></Section>}
-    <FaceCard /><PushCard /><GreetPick /><button className="btn" onClick={() => go('sync')}>מצב סנכרון</button><Version /><button className="btn danger" onClick={out}>התנתקות</button></>
+    <ColorPick /><FaceCard /><PushCard /><GreetPick /><button className="btn" onClick={() => go('sync')}>מצב סנכרון</button><Version /><button className="btn danger" onClick={out}>התנתקות</button></>
 }

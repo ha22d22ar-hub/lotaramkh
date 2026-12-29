@@ -685,6 +685,13 @@ try {
     await go(g, 'new/task'); const w = g.getByRole('group', { name: 'משתתפים', exact: true }); assert.equal(await w.getByRole('button', { name: 'חייל ב׳' }).isDisabled(), true); await w.getByRole('button', { name: 'דוגמה' }).click(); await shot(g, 'soldier-new-task'); await g.getByLabel('כותרת המשימה').fill('סידור רכב'); await g.getByLabel('תיאור המשימה').fill('לשטוף'); await g.locator('main form button.big').click(); await g.locator('.who', { hasText: 'דוגמה' }).waitFor(); await synced(g); await g.context().close()
   })
 
+  if (PART === 7) await step('צבע האפליקציה: אדום או שחור, ונשאר אחרי טעינה', async () => {
+    const bg = () => boss.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()); await go(boss, 'account'); assert.equal(await bg(), '#c8102e')
+    await boss.getByRole('button', { name: 'שחור' }).click(); const dark = await bg(); assert.notEqual(dark, '#c8102e'); await boss.reload(); await boss.getByRole('button', { name: 'שחור', pressed: true }).waitFor(); assert.equal(await bg(), dark)
+    for (const h of ['account', '', 'list/task', 'metrics', 'tzelem', 'list/inventory']) { await go(boss, h); await shot(boss, 'black-' + (h.replace('/', '-') || 'home')) }
+    await go(boss, 'account'); await boss.getByRole('button', { name: 'אדום' }).click(); assert.equal(await bg(), '#c8102e'); await go(boss, '')
+  })
+
   if (PART === 7) await step('צ׳אט של שניים, ואף אחד אחר לא רואה אותו', async () => {
     const other = await login('0500000002'), lead = await login('0500000003'); await fetch(`http://localhost:${BACK}/dev/pair`)
     for (const p of [boss, lead, other]) { await go(p, ''); await p.reload(); await p.locator('.sync').waitFor(); await synced(p) }

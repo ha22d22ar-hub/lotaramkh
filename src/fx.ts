@@ -15,7 +15,7 @@ addEventListener('pointerdown', (e) => {
 export function celebrate() {
   if (calm()) return
   navigator.vibrate?.([20, 40, 30])
-  const colors = ['#c8102e', '#ff3b4e', '#ffcf33', '#14080a', '#ff8a3d']
+  const black = document.documentElement.dataset.theme === 'black', colors = [black ? '#18181a' : '#c8102e', black ? '#6a6a70' : '#ff3b4e', '#ffcf33', '#14080a', '#ff8a3d']
   for (let n = 0; n < 46; n++) {
     const s = document.createElement('i'), a = Math.random() * Math.PI * 2, d = 110 + Math.random() * 240
     s.className = 'spark'
