@@ -91,6 +91,7 @@ createServer(async (req, res) => {
       await sendWeek(jobs, body.id, await rpc(db, claims, 'can_send_week', { p_id: body.id }))
       return send(200, { ok: true })
     }
+    if (path === '/dev/pair') { await db.query(`insert into app.dm_pair (a, b) select (select id from app.profiles where phone = '+972500000001'), (select id from app.profiles where phone = '+972500000003')`); return send(200, {}) }
     if (path === '/dev/owner') { await db.query(`select app.make_owner(id) from app.profiles where full_name = 'מנהל לדוגמה'`); return send(200, {}) }
     if (path === '/dev/outbox') return send(200, { mails, pushes })
     if (path.startsWith('/rest/v1/rpc/') && token === 'service') return send(200, await rpc(db, {}, path.slice(13), body, 'service_role'))

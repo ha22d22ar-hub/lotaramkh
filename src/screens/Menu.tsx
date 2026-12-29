@@ -16,6 +16,7 @@ export const ICONS: Record<string, string> = {
   'report-week': 'M5 3h14v18H5zM9 8h6M9 12l2 2 4-4M9 17h6',
   plans: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM14 17l2 2 4-4',
   'week-plan': 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h3M13 14h3M8 17h3',
+  'app-check': 'M6 2h12v20H6zM9 12l2 2 4-4M11 19h2',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', audit: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.500 16.500L21 21M8 9h6M8 13h4', 'library/log': 'M12 3v12M8 11l4 4 4-4M4 19h16', account: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21a7 7 0 0 1 14 0',
 }
 type Link = [string, string, number?]
@@ -54,6 +55,8 @@ const RANK = { lead: 1, manager: 2, owner: 3 }
 
 export function Menu() {
   const m = useMeta(), a = appCfg(m), rank = m.me.owner ? 3 : m.me.role === 'manager' ? 2 : m.me.role === 'team_lead' || m.me.role === 'deputy' ? 1 : 0
-  const groups = allLinks(m).map(([t, l]): Group => [a.names[t] || t, sorted(l, a.order).filter(([k]) => FIXED.includes(k) || !a.who[k] || rank >= RANK[a.who[k]])])
+  // לא חלק מ-allLinks, כדי שלא ייכנס לעריכת האפליקציה ולהגדרות שכולם מקבלים
+  const extra = (l: Link[]): Link[] => (m.dm && l.some(([k]) => k === 'account') ? [...l, ['app-check', 'בדיקת אפליקציה']] : l)
+  const groups = allLinks(m).map(([t, l]): Group => [a.names[t] || t, sorted(l, a.order).filter(([k]) => FIXED.includes(k) || !a.who[k] || rank >= RANK[a.who[k]])]).map(([t, l]): Group => [t, extra(l)])
   return <>{groups.filter(([, l]) => l.length).map(([t, l]) => <Section key={t} title={t}><div className="menu">{l.map(([to, x, n]) => <button key={to} className="btn" onClick={() => go(to)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICONS[to] ?? ICONS[to.split('?')[0]]} /></svg>{a.names[to] || x}{!!n && <i aria-label={`${n} חתומים עליך`}>{n}</i>}</button>)}</div></Section>)}</>
 }

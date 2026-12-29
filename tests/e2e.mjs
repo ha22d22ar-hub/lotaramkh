@@ -1,5 +1,5 @@
 // בדיקת קצה לקצה בדפדפן מול שרת הפיתוח. הרצה: npm run e2e
-// הבדיקה רצה בשישה חלקים במקביל, כל אחד עם שרת ונתונים משלו. חלק יחיד: PART=1 npm run e2e
+// הבדיקה רצה בשבעה חלקים במקביל, כל אחד עם שרת ונתונים משלו. חלק יחיד: PART=1 npm run e2e
 import { createRequire } from 'node:module'
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -12,7 +12,7 @@ const build = () => assert.equal(spawnSync('npx', ['vite', 'build', '--mode', 'd
 const PART = Number(process.env.PART ?? 0)
 if (!PART) {
   build()
-  const codes = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => new Promise((ok) => spawn(process.execPath, [process.argv[1]], { env: { ...process.env, PART: String(n), BUILT: '1' }, stdio: 'inherit' }).on('exit', ok))))
+  const codes = await Promise.all([1, 2, 3, 4, 5, 6, 7].map((n) => new Promise((ok) => spawn(process.execPath, [process.argv[1]], { env: { ...process.env, PART: String(n), BUILT: '1' }, stdio: 'inherit' }).on('exit', ok))))
   console.log(codes.every((c) => c === 0) ? 'כל החלקים עברו' : 'יש כישלון')
   process.exit(codes.every((c) => c === 0) ? 0 : 1)
 }
@@ -685,6 +685,17 @@ try {
     await go(g, 'new/task'); const w = g.getByRole('group', { name: 'משתתפים', exact: true }); assert.equal(await w.getByRole('button', { name: 'חייל ב׳' }).isDisabled(), true); await w.getByRole('button', { name: 'דוגמה' }).click(); await shot(g, 'soldier-new-task'); await g.getByLabel('כותרת המשימה').fill('סידור רכב'); await g.getByLabel('תיאור המשימה').fill('לשטוף'); await g.locator('main form button.big').click(); await g.locator('.who', { hasText: 'דוגמה' }).waitFor(); await synced(g); await g.context().close()
   })
 
+  if (PART === 7) await step('צ׳אט של שניים, ואף אחד אחר לא רואה אותו', async () => {
+    const other = await login('0500000002'), lead = await login('0500000003'); await fetch(`http://localhost:${BACK}/dev/pair`)
+    for (const p of [boss, lead, other]) { await go(p, ''); await p.reload(); await p.locator('.sync').waitFor(); await synced(p) }
+    await boss.getByRole('button', { name: 'בדיקת אפליקציה' }).click(); await boss.locator('.check-row').first().waitFor(); assert.equal(await boss.locator('.check-row').count(), 6); await boss.getByText(/השרת ענה/).waitFor(); await boss.getByText(/הכל נשלח/).waitFor(); await boss.locator('.check-row').first().dblclick(); await boss.waitForTimeout(300); assert.match(boss.url(), /app-check$/); await boss.locator('.check-row').last().click(); await boss.waitForTimeout(900); assert.match(boss.url(), /app-check$/); await boss.locator('.check-row').last().dblclick(); await boss.getByText('עוד אין הודעות').waitFor(); await boss.getByLabel(/^הודעה ל/).fill('שלום\nמה המצב?'); await boss.getByRole('button', { name: 'שלח', exact: true }).click(); await boss.locator('.bubble.mine', { hasText: 'נשלח' }).waitFor(); assert.equal(await boss.getByLabel(/^הודעה ל/).inputValue(), '')
+    await go(lead, 'inbox'); await lead.reload(); await lead.getByRole('button', { name: /יש לך עדכון חדש/ }).click(); await lead.locator('.check-row .dot').waitFor(); await lead.waitForTimeout(700); await shot(lead, 'app-check'); await lead.locator('.check-row').last().dblclick(); await lead.getByText('מה המצב?').waitFor(); await lead.getByLabel(/^הודעה ל/).fill('הכל טוב'); await lead.getByRole('button', { name: 'שלח', exact: true }).click(); await lead.locator('.bubble.mine').waitFor()
+    await boss.locator('.bubble:not(.mine)', { hasText: 'הכל טוב' }).waitFor({ timeout: 15000 }); await boss.locator('.bubble.mine', { hasText: 'נקרא' }).waitFor(); await shot(boss, 'dm')
+    assert.ok(await boss.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    assert.equal(await other.getByText('בדיקת אפליקציה').count(), 0); await go(other, 'app-check'); await other.getByText('הפריט לא נמצא').waitFor(); await go(other, ''); await other.getByText('שלום').waitFor(); await go(other, 'dm'); await other.getByText('הפריט לא נמצא').waitFor()
+    await lead.context().close(); await other.context().close(); await go(boss, '')
+  })
+
   if (PART === 5) await step('חייל שנבחר עורך את המלאי של הצוות שלו', async () => {
     await go(boss, 'settings'); { const c = boss.locator('details', { hasText: 'חיילים שנותנים משימות' }); await c.locator('summary').click(); await c.getByRole('button', { name: 'חייל ב׳' }).click(); await c.getByRole('button', { name: 'שמור' }).click(); await boss.getByText('ההגדרה נשמרה').waitFor(); await boss.getByText('ההגדרה נשמרה').waitFor({ state: 'detached' })
       const g = await login('0500000005'); await shot(g, 'giver-home'); await g.getByRole('button', { name: 'משימה לחיילים' }).click(); const who = g.getByRole('group', { name: 'משתתפים', exact: true }); assert.deepEqual((await who.getByRole('button').allInnerTexts()).map((x) => x.split(' · ')[0].trim()).sort(), ['דוגמה', 'חייל א׳, צוות טקסטיל', 'חייל ב׳']); assert.equal(await g.getByText('לצוות שלם').count(), 0)
@@ -747,7 +758,7 @@ try {
     await shot(wide, 'desktop')
     await boss.setViewportSize({ width: 340, height: 700 })
     for (const h of ['', 'fault', 'account', 'list/task']) { await go(soldier, h); await soldier.waitForTimeout(150); assert.ok(await soldier.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'גלילה לרוחב: ' + h) }
-    for (const p of [boss, wide]) for (const h of ['', 'add', 'account', 'list/inventory', 'list/inventory?team=all', 'list/doc', 'new/doc', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=infra', 'new/report?type=stock', 'tzelem', 'report-log', 'releases', 'plans', 'report-week', 'musters', 'week-plan', 'new/task', 'list/task', 'clearances', 'signouts', 'library/log', 'export', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
+    for (const p of [boss, wide]) for (const h of ['', 'add', 'account', 'list/inventory', 'list/inventory?team=all', 'list/doc', 'new/doc', 'shortages', 'checks', 'list/move', 'metrics', 'list/report', 'new/report?type=infra', 'new/report?type=stock', 'tzelem', 'report-log', 'releases', 'plans', 'app-check', 'report-week', 'musters', 'week-plan', 'new/task', 'list/task', 'clearances', 'signouts', 'library/log', 'export', 'control', 'control?tab=perf', 'control?tab=find', 'people', 'print/plan', 'new/meeting', 'new/inventory', 'search', 'history', 'users', 'settings', 'audit', 'sync', 'list/file', 'new/file', 'library/log', 'library/trash', 'library/links', 'routines', 'routines?v=week', 'routines?v=history', 'routines?v=set', 'new/routine', 'export', 'inbox', 'safe']) {
       await go(p, h); await p.waitForTimeout(120)
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'גלישה במסך ' + h)
     }

@@ -20,6 +20,8 @@ import { ClearancesScreen } from './screens/Clearances'
 import { ScheduleScreen } from './screens/Schedule'
 import { DeskScreen, SignoutsScreen } from './screens/Signouts'
 import { ExportScreen, RecPrint } from './screens/Export'
+import { AppCheck } from './screens/AppCheck'
+import { Chat } from './screens/Chat'
 import { Bell, Inbox } from './screens/Inbox'
 import { Login } from './screens/Login'
 import { Home } from './screens/Home'
@@ -145,6 +147,8 @@ export function App() {
       case 'audit': return ['יומן ביקורת', <Audit />]
       case 'sync': return ['מצב סנכרון', <SyncScreen />]
       case 'edit': return ['עריכת האפליקציה', <EditApp key={s.meta!.settings.app?.version} />]
+      case 'app-check': return s.meta!.dm ? ['בדיקת אפליקציה', <AppCheck />] : missing
+      case 'dm': return s.meta!.dm ? [s.meta!.dm.name, <Chat />] : missing
       case 'more': case 'account': return ['החשבון שלי', <Account />]
       default: return missing
     }

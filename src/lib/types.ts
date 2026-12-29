@@ -122,7 +122,7 @@ export interface CleanDay { kind: 'small' | 'big'; who: 'girls' | 'boys' | 'all'
 export type Settings = { [K in keyof SettingsMap]: { value: SettingsMap[K]; version: number } }
 /** שורה בדוח היומי. part: המסדר נעשה, אבל לא הכול. */
 export interface DayItem { title: string; state: 'done' | 'part' | 'missed'; who: string | null; info: string | null; at: string | null; url: string }
-export interface Meta { me: User; /** הדוח של היום, למנהלים */ day?: { day: string; items: DayItem[] } | null; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; /** מנהל המחלקה */ head?: string | null; cleaning?: { day: string; mark: boolean; done: { items: { t: string; ok: boolean }[]; note: string; by: string; at: string } | null } | null; signouts?: { mine: number; confirm: number; desk?: number }; requests?: { drive: boolean; wait: number }; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
+export interface Meta { me: User; /** קיים רק אצל שני המשתתפים */ dm?: { name: string; unread: number; last: number | null; seen: number | null }; /** הדוח של היום, למנהלים */ day?: { day: string; items: DayItem[] } | null; people: Person[]; teams: Team[]; settings: Settings; folders: Folder[]; inbox: Notice[]; /** מנהל המחלקה */ head?: string | null; cleaning?: { day: string; mark: boolean; done: { items: { t: string; ok: boolean }[]; note: string; by: string; at: string } | null } | null; signouts?: { mine: number; confirm: number; desk?: number }; requests?: { drive: boolean; wait: number }; musters?: { id: string; title: string; at: string | null; mark: boolean; sent: boolean }[] }
 
 /** שינוי מקומי שטרם אושר על ידי השרת */
 export interface Pending {

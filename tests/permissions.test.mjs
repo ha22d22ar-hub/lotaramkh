@@ -1288,6 +1288,48 @@ describe('פרופיל מלא', () => {
   })
 })
 
+describe('צ׳אט של שניים', () => {
+  const list = (u, before = null) => rpc(db, U[u].claims, 'list_dm', { p_before: before }), send = (u, body, id = randomUUID()) => rpc(db, U[u].claims, 'send_dm', { p_id: id, p_body: body })
+  const all = async (q, a = []) => (await db.query(q, a)).rows
+  test('בלי זוג מוגדר אין צ׳אט לאף אחד', async () => {
+    expect(await pull('manager').then((x) => x.meta)).not.toHaveProperty('dm'); expect(await code(send('manager', 'x'))).toBe('DENIED')
+  })
+  test('רק השניים שולחים, מקבלים וקוראים. מנהל שלישי לא רואה שום סימן', async () => {
+    const third = U.deputy, was = (await all('select * from app.profiles where id = $1', [third.id]))[0]
+    await saveUser('manager', third.id, was.version, { role: 'manager' })
+    const clean = async (u) => { const { settings, people, ...x } = (await pull(u)).meta; return JSON.stringify([x, settings, people]) }, before = await clean('deputy')
+    await db.query('insert into app.dm_pair (a, b) values ($1, $2)', [U.manager.id, U.lead.id])
+    const audits = (await all('select count(*)::int n from app.audit_log'))[0].n
+    const id = randomUUID(); await send('manager', '  סוד כמוס ', id); await send('manager', 'סוד כמוס', id); await send('manager', 'עוד סוד')
+    expect((await list('lead')).map((x) => [x.body, x.mine, x.read])).toEqual([['סוד כמוס', false, false], ['עוד סוד', false, false]])
+    const m = (await pull('lead')).meta; expect(m.dm).toMatchObject({ name: 'מנהל לדוגמה', unread: 2, seen: null })
+    // התראה אחת, רק לנמען, בלי תוכן ובלי שם
+    const n = await all(`select * from app.notices where key like 'dm:%'`); expect(n).toHaveLength(1); expect(n[0].profile_id).toBe(U.lead.id); expect(n[0].title + n[0].body).not.toMatch(/סוד|מנהל|הודעה/)
+    // כל מי שאינו אחד מהשניים
+    for (const u of Object.keys(U).filter((x) => !['manager', 'lead'].includes(x))) {
+      if (await code(pull(u)) !== 'OK') { expect(await code(list(u))).not.toBe('OK'); continue } // נותק בבדיקה קודמת
+      expect(await code(list(u))).toBe('DENIED'); expect(await code(send(u, 'x'))).toBe('DENIED'); expect(await code(rpc(db, U[u].claims, 'read_dm', { p_upto: 999 }))).toBe('DENIED')
+      const x = await pull(u); expect(x.meta).not.toHaveProperty('dm'); expect(JSON.stringify(x)).not.toMatch(/סוד כמוס|עוד סוד|dm_pair|"dm"/)
+    }
+    expect(await clean('deputy')).toBe(before)
+    expect((await all('select count(*)::int n from app.audit_log'))[0].n).toBe(audits)
+    expect(JSON.stringify(await audit('deputy'))).not.toMatch(/סוד כמוס|עוד סוד|"dm/)
+    // קריאה ותשובה
+    const l = await list('lead'); await rpc(db, U.lead.claims, 'read_dm', { p_upto: l[0].seq }); expect((await pull('lead')).meta.dm.unread).toBe(1); await rpc(db, U.lead.claims, 'read_dm', { p_upto: l[1].seq })
+    expect((await pull('lead')).meta.dm.unread).toBe(0); expect(await all(`select 1 from app.notices where key like 'dm:%'`)).toHaveLength(0); expect((await list('manager')).every((x) => x.read)).toBe(true)
+    expect((await pull('manager')).meta.dm.seen).toBe(l[1].seq)
+    // השולח לא מסמן את שלו כנקרא
+    await send('lead', 'תשובה'); await rpc(db, U.lead.claims, 'read_dm', { p_upto: 999 }); expect((await pull('manager')).meta.dm.unread).toBe(1)
+    for (const bad of ['', ' \n ', 'x'.repeat(4001)]) expect(await code(send('lead', bad))).toBe('INVALID')
+    for (let i = 0; i < 52; i++) await send('lead', 'm' + i)
+    const p1 = await list('manager'); expect(p1).toHaveLength(50); expect((await list('manager', p1[0].seq)).map((x) => x.body)).toEqual(['סוד כמוס', 'עוד סוד', 'תשובה', 'm0', 'm1'])
+    // אין גישה ישירה לטבלאות
+    for (const t of ['dm', 'dm_pair']) expect((await all(`select has_table_privilege('authenticated', 'app.${t}', 'select') or has_table_privilege('anon', 'app.${t}', 'select') x`))[0].x).toBe(false)
+    await db.query('delete from app.dm_pair'); await db.query('delete from app.dm'); await db.query(`delete from app.notices where key like 'dm:%'`)
+    await saveUser('manager', third.id, (await all('select version from app.profiles where id = $1', [third.id]))[0].version, { role: 'deputy', perms: was.perms })
+  })
+})
+
 describe('בעלים', () => {
   const row = async (id) => (await db.query('select * from app.profiles where id = $1', [id])).rows[0]
   const v = async () => (await db.query(`select version v from app.settings where key = 'app'`)).rows[0].v
