@@ -5,12 +5,13 @@ import { GUEST_KINDS, countText, FIELDS, GREETS, AVAIL, CLEAR, KINDS, PERMS, pla
 import { sync } from '../lib/store'
 import { entries, LEVELS, pathName, whoName } from '../lib/library'
 import { DAYS, ROTA } from '../lib/routines.ts'
+import { EVERY, type Every } from '../lib/cycles'
 import { MOVES } from '../lib/metrics.ts'
 import type { Acl, AuditRow, Guest, FileVersion, CheckItem, FileRef, ItemState, Count, LogEntry, Kind, Material, Meta } from '../lib/types'
 import { Err, F, Pick, toast, useMeta } from '../ui'
 
 const ACTIONS: Record<string, string> = { create: 'יצירה', update: 'עדכון', delete: 'מחיקה', restore: 'שחזור', approve: 'אישור', login: 'כניסה', disable: 'השבתה', enable: 'הפעלה מחדש', disconnect: 'ניתוק מכשירים', invite: 'קישור אישי', face_on: 'הפעלת זיהוי במכשיר', face_off: 'ביטול זיהוי במכשיר', code_set: 'בחירת קוד כניסה', code_reset: 'איפוס קוד כניסה' }
-const ENTITIES: Record<string, string> = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.one])), profiles: 'משתמש', teams: 'צוות', folders: 'תיקייה', musters: 'מסדר', releases: 'שחרור ויום הולדת', cleanings: 'מסדר ניקיון', signouts: 'חתימה על ציוד', events: 'אירוע בלו״ז', clearances: 'סיווג', plans: 'תוכנית 2027', requests: 'בקשה', settings: 'הגדרה' }
+const ENTITIES: Record<string, string> = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.one])), profiles: 'משתמש', teams: 'צוות', folders: 'תיקייה', musters: 'מסדר', releases: 'שחרור ויום הולדת', cleanings: 'מסדר ניקיון', signouts: 'חתימה על ציוד', events: 'אירוע בלו״ז', clearances: 'סיווג', plans: 'תוכנית 2027', requests: 'בקשה', settings: 'הגדרה', posts: 'תפקיד', cycles: 'פריט בלוח המחזורי' }
 export const SETTING_NAMES: Record<string, string> = { taps: 'כיתוב בלחיצות', logo: 'לוגו במסך הטעינה', alerts: 'התראות', tasks: 'תזכורות ועומס במשימות', textile: 'תזכורות תיעוד', inventory: 'בדיקות ציוד', signouts: 'חתימה על ציוד', requests: 'בקשות', stock_list: 'רשימת הציוד של בינוי מבצעי', cleaning: 'הגדרות מסדרים', stock_editors: 'חיילים שעורכים מלאי', task_givers: 'חיילים שנותנים משימות', clearance_people: 'מי רואה סיווגים', tzelem_people: 'מי שולט בספירת צל״ם', sign_desks: 'החתמות נפרדות לצוות', guest_desks: 'החתמת חיילים שלא מהמחלקה', week_plan: 'לו״ז שבועי', report_infra: 'סעיפים: סיור בתשתיות אימון', report_tzelem: 'פריטים: ספירת צל״ם', report_stock: 'פריטים: ספירת מלאי בינוי מבצעי, ציוד קבוע', report_security: 'סעיפים: ניהול אבטחה', app: 'עריכת האפליקציה', library: 'ספריית מסמכים', file_categories: 'קטגוריות מסמכים', weekly: 'סיכום שבועי במייל', daily_template: 'תבנית דוח יומי', weekly_template: 'תבנית סיכום שבועי', presentation_template: 'תבנית מצגת', work_types: 'סוגי עבודה', inventory_categories: 'קטגוריות מלאי', meeting_partners: 'עם מי נפגשים' }
 
 /** ערך טכני לטקסט קריא */
@@ -44,6 +45,8 @@ export function show(m: Meta, field: string, v: unknown, entity: string): string
   if (field === 'data.before' || field === 'data.after') { const x = v as ItemState; return [`כמות ${x.qty}`, KINDS.inventory.statuses[x.status ?? ''], place(x)].filter(Boolean).join(', ') }
   if (field === 'data.condition') return KINDS.inventory.statuses[String(v)]
   if (field === 'auth_user_id') return 'חובר'
+  if (field === 'cyc_every') return EVERY[v as Every] ?? String(v)
+  if (field === 'cyc_first') return fmtDate(String(v))
   if (field === 'team_id') return m.teams.find((t) => t.id === v)?.name ?? String(v)
   if (field === 'kind') return KINDS[v as Kind].one
   if (field === 'status') return KINDS[entity as Kind]?.statuses[String(v)] ?? String(v)

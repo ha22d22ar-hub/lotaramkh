@@ -1,3 +1,4 @@
+import { CycleReports } from './Cycles'
 import { useState } from 'react'
 import { soldierReports, canCreate, isLate, isOpen, KIND_LIST, KINDS, activityDate, matches, roleName, REPORT_HINTS, REPORT_TYPES, REPORTS, type NewReport } from '../lib/model'
 import { signOut, useStore } from '../lib/store'
@@ -26,6 +27,7 @@ export function KindList({ kind, initial, day: from }: { kind: Kind; initial?: s
     .sort((a, b) => kind === 'inventory' || kind === 'file' ? a.title.localeCompare(b.title, 'he')
       : kind === 'task' && ['active', 'mine', 'today', 'late'].includes(status) ? (a.due_date ?? '9').localeCompare(b.due_date ?? '9') : activityDate(b).localeCompare(activityDate(a)))
   return <>
+    {kind === 'report' && m.cycles && !from && <CycleReports />}
     {kind === 'report'
       ? <div className="reports">{(m.me.role === 'soldier' ? soldierReports(m) : Object.entries(REPORTS)).map(([k, t]) => <button key={k} className="btn main" onClick={() => go(k === 'tzelem' ? k : 'new/report?type=' + k)}>{t}</button>)}</div>
       : canCreate(m, kind) && <button className="btn main big" onClick={() => go('new/' + kind)}>{KINDS[kind].add}</button>}

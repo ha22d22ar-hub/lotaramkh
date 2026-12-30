@@ -39,6 +39,7 @@ export const FIELDS: Record<string, string> = {
   ev_title: 'אירוע', ev_day: 'תאריך', ev_time: 'שעה', ev_place: 'מקום', ...PLAN_LABELS, clear_state: 'סטטוס סיווג', clear_level: 'רמת סיווג', clear_until: 'בתוקף עד',
   full_name: 'שם מלא', role: 'תפקיד', phone: 'טלפון', email: 'מייל', active: 'פעיל', access_until: 'סיום גישה', perms: 'הרשאות',
   owner: 'בעלים', head: 'מנהל המחלקה הראשי', sessions_revoked_at: 'ניתוק מכשירים', auth_user_id: 'חשבון כניסה', name: 'שם', value: 'ערך', key: 'הגדרה', device: 'מכשיר',
+  post_holder: 'מחזיק התפקיד', cyc_every: 'תדירות', cyc_first: 'תאריך יעד ראשון', cyc_owner: 'אחראי', cyc_ok: 'מאשר', cyc_warn: 'התראות לאחראי, ימים לפני', cyc_warn_ok: 'התראות למאשר, ימים לפני', cyc_secret: 'גישה מוגבלת', cyc_see: 'תפקידים נוספים שרואים',
 }
 export const REPORTS = { infra: 'סיור בתשתיות אימון', tzelem: 'דוח ספירת צל״ם', stock: 'דוח ספירת מלאי בינוי מבצעי, ציוד קבוע', security: 'דוח ניהול אבטחה' } as const
 export type NewReport = keyof typeof REPORTS

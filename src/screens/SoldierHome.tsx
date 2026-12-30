@@ -15,6 +15,7 @@ import { PushCard } from '../Push'
 import { DraftNote, Err, F, RecList, Section, toast, useDraft, useMeta } from '../ui'
 import { KIND, WHO } from './Cleaning'
 import { ICONS } from './Menu'
+import { CycleCards } from './Cycles'
 import { myRuns } from './Routines'
 
 const svg = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
@@ -43,11 +44,12 @@ export function SoldierHome() {
     ...desks(m).map((t): [string, string, string] => ['desk?t=' + t.id, 'החתמות ' + t.name, ICONS.signouts]), ...guestDesks(m).map((t): [string, string, string] => ['guests?t=' + t.id, 'החתמות חוץ, ' + t.name, ICONS.signouts]),
     ...(taskGiver(m) ? [['new/task', 'משימה לחיילים', TASK]] as [string, string, string][] : []),
     ...(editor ? [['list/inventory', 'מלאי', '']] as [string, string, string][] : []), ...(seesClearance(m) ? [['clearances', 'סיווגים ורישיונות', '']] as [string, string, string][] : []),
-    ['schedule', 'הלו״ז שלי', ''], ['signouts', 'הציוד שלי', '', m.signouts?.mine], ['fault', 'יש תקלה או חסר', WARN],
+    ...(m.cycles ? [['cycles', 'דוחות ומשימות מחזוריים', '']] as [string, string, string][] : []), ['schedule', 'הלו״ז שלי', ''], ['signouts', 'הציוד שלי', '', m.signouts?.mine], ['fault', 'יש תקלה או חסר', WARN],
   ]
   return <>
     <div className="hero"><div><h2>שלום {m.me.full_name.split(' ')[0]}</h2><p className="say">{GREETS[m.me.greet ?? 'name'].say}</p>
       <p style={{ marginTop: 4 }}>{[team, n ? (n === 1 ? 'דבר אחד מחכה לך' : `${n} דברים מחכים לך`) : 'אין כלום פתוח להיום'].filter(Boolean).join(', ')}</p></div></div>
+    <CycleCards />
     {a.banner && <div className="note"><span style={{ whiteSpace: 'pre-line' }}>{a.banner}</span></div>}
     {!m.me.greet && <GreetPick />}
     {!!m.signouts?.confirm && <div className="ask"><b>החזרת ציוד</b><span>{m.signouts.confirm === 1 ? 'פריט אחד ממתין' : `${m.signouts.confirm} פריטים ממתינים`} לאישור שלך.</span><button className="btn main" onClick={() => go('signouts')}>בדוק ואשר</button></div>}

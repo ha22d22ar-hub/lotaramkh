@@ -1,5 +1,5 @@
 // בדיקת קצה לקצה בדפדפן מול שרת הפיתוח. הרצה: npm run e2e
-// הבדיקה רצה בשבעה חלקים במקביל, כל אחד עם שרת ונתונים משלו. חלק יחיד: PART=1 npm run e2e
+// הבדיקה רצה בשמונה חלקים במקביל, כל אחד עם שרת ונתונים משלו. חלק יחיד: PART=1 npm run e2e
 import { createRequire } from 'node:module'
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -12,7 +12,7 @@ const build = () => assert.equal(spawnSync('npx', ['vite', 'build', '--mode', 'd
 const PART = Number(process.env.PART ?? 0)
 if (!PART) {
   build()
-  const codes = await Promise.all([1, 2, 3, 4, 5, 6, 7].map((n) => new Promise((ok) => spawn(process.execPath, [process.argv[1]], { env: { ...process.env, PART: String(n), BUILT: '1' }, stdio: 'inherit' }).on('exit', ok))))
+  const codes = await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map((n) => new Promise((ok) => spawn(process.execPath, [process.argv[1]], { env: { ...process.env, PART: String(n), BUILT: '1' }, stdio: 'inherit' }).on('exit', ok))))
   console.log(codes.every((c) => c === 0) ? 'כל החלקים עברו' : 'יש כישלון')
   process.exit(codes.every((c) => c === 0) ? 0 : 1)
 }
@@ -701,6 +701,35 @@ try {
     assert.ok(await boss.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     assert.equal(await other.getByText('בדיקת אפליקציה').count(), 0); assert.equal(await other.getByRole('alertdialog').count(), 0); await go(other, 'app-check'); await other.getByText('הפריט לא נמצא').waitFor(); await go(other, ''); await other.getByText('שלום').waitFor(); await go(other, 'dm'); await other.getByText('הפריט לא נמצא').waitFor()
     await lead.context().close(); await other.context().close(); await go(boss, '')
+  })
+
+  if (PART === 8) await step('מערך מחזורי: אדום, הגשה, אישור, לוח והחלפת מחזיק תפקיד', async () => {
+    await fetch(`http://localhost:${BACK}/dev/cycles`); const lead = await login('0500000003'), wide = await login('0500000001', { viewport: { width: 1280, height: 900 } }), all = [boss, soldier, deputy, lead]
+    for (const p of all) { await go(p, ''); await p.reload(); await synced(p) }
+    const fits = async (p) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'גלישה: ' + await p.evaluate(() => location.hash))
+    // המפקד רואה אדום בבית ובעדכונים, והוא לא נעלם בצבע שחור
+    await boss.locator('.redbox', { hasText: 'שטיפת רכבים' }).getByText(/עוד לא סימן ביצוע/).waitFor(); await fits(boss); await shot(boss, 'cyc-home'); await go(boss, 'inbox'); await boss.locator('.redbox', { hasText: 'שטיפת רכבים' }).waitFor()
+    // החייל מגיש את מה שבאיחור, עם הערה וקובץ
+    await soldier.locator('.redbox button', { hasText: 'שטיפת רכבים' }).click(); await soldier.getByText('חרגת מהזמן. עוד לא סימנת ביצוע').waitFor(); await soldier.getByLabel('הערה (לא חובה)').fill('נשטפו כולם')
+    await soldier.locator('input[type=file]').setInputFiles({ name: 'ok.txt', mimeType: 'text/plain', buffer: Buffer.from('ok') }); await soldier.getByText('ok.txt').waitFor(); await shot(soldier, 'cyc-send'); await fits(soldier); await soldier.getByRole('button', { name: 'סמן שבוצע' }).click(); await soldier.getByText('בוצע').first().waitFor(); await soldier.getByText('הגשה או סימון ביצוע').waitFor()
+    // האדום נשאר אצל המפקד עד שהוא מאשר
+    await go(boss, 'cycles?v=wait'); const card = boss.locator('.cyc.late', { hasText: 'שטיפת רכבים' }); await card.getByText('משימה, רכבים (חייל א׳)').waitFor(); await card.getByText(/אבל עוד לא אישרת/).waitFor(); await shot(boss, 'cyc-wait'); await fits(boss); await card.getByRole('button', { name: 'בדוק ואשר' }).click(); await boss.getByText('נשטפו כולם').first().waitFor()
+    { const [d] = await Promise.all([boss.waitForEvent('download'), boss.getByRole('button', { name: 'ok.txt' }).first().click()]); assert.equal(d.suggestedFilename(), 'ok.txt') }
+    await boss.getByRole('button', { name: 'אשר ביצוע' }).click(); await boss.locator('.facts').getByText('אושר').waitFor(); await shot(boss, 'cyc-page'); await go(boss, ''); await boss.locator('.hero').waitFor(); await boss.locator('.redbox', { hasText: 'שטיפת רכבים' }).waitFor({ state: 'detached' })
+    // הלוח, בטלפון ובמחשב
+    await go(boss, 'cycles?v=board'); await boss.locator('.board tbody tr').nth(6).waitFor(); await fits(boss); await shot(boss, 'cyc-board'); await go(wide, 'cycles?v=board'); await wide.reload(); await wide.locator('.board tbody tr').nth(6).waitFor(); await fits(wide); await shot(wide, 'cyc-board-wide')
+    await go(boss, 'list/report'); await boss.getByText('דוחות מחזוריים').waitFor(); await fits(boss); await shot(boss, 'cyc-reports'); await boss.locator('.row', { hasText: 'מלאי מול מצאי' }).click(); await boss.getByRole('heading', { name: 'מלאי מול מצאי' }).first().waitFor(); await boss.locator('.board').waitFor(); await fits(boss); await shot(boss, 'cyc-stock')
+    // הלשכה מסמנת שנקבע זמן, והמפקד רואה
+    await go(deputy, 'cycles?v=mine'); await deputy.locator('.cyc', { hasText: 'שיחה רחבה' }).first().getByRole('button', { name: 'סמן ביצוע' }).click(); await deputy.getByRole('button', { name: 'נקבע זמן בלו״ז', exact: true }).click(); await deputy.getByText(/סגנית לדוגמה,/).first().waitFor()
+    // ספירה רגישה: האחראי ממלא ומגיש, מנהל האפליקציה רואה רק מצב
+    { const p = await login('0500000005'); await go(p, 'cycles?v=mine'); await p.locator('.cyc', { hasText: 'דוח ספירות' }).first().getByRole('button', { name: 'הגש' }).click(); await p.getByRole('button', { name: 'הוסף פריט' }).click(); await p.getByLabel('פריט', { exact: true }).fill('פריט א'); await p.getByLabel('צריך להיות').fill('10'); await p.getByLabel('נספרו').fill('9')
+      assert.ok(await p.getByRole('button', { name: 'הגש את הדוח' }).isDisabled()); await p.getByRole('button', { name: 'שמור ספירה' }).click(); await p.getByText('הספירה נשמרה').waitFor(); await fits(p); await shot(p, 'cyc-sheet'); await p.getByRole('button', { name: 'הגש את הדוח' }).click(); await p.getByText('הוגש, ממתין לאישור').waitFor(); const h = await p.evaluate(() => location.hash.slice(2))
+      await go(lead, h); await lead.getByText('פתוח רק למי שהוגדר לו').waitFor(); assert.equal(await lead.getByText('פריט א').count(), 0); await go(deputy, h); await deputy.getByText('הניסיון נרשם').waitFor(); await p.context().close() }
+    // מנהל האפליקציה: החלפת מחזיק, שינוי תדירות והזזת מועד
+    await go(lead, 'cycles?v=posts'); { const c = lead.locator('details', { hasText: 'לשכה' }); await shot(lead, 'cyc-posts'); await c.locator('summary').click(); await c.getByLabel('מי מחזיק בתפקיד').selectOption({ label: 'חייל א׳' }); await c.getByRole('button', { name: 'שמור' }).click(); await lead.locator('details', { hasText: 'לשכה' }).locator('summary', { hasText: 'חייל א׳' }).waitFor(); await fits(lead) }
+    await go(soldier, ''); await soldier.reload(); await synced(soldier); await go(soldier, 'cycles?v=mine'); await soldier.locator('.cyc', { hasText: 'דוח חודשי' }).first().waitFor()
+    await go(lead, 'cycles?v=board'); await lead.getByRole('button', { name: 'עריכה: דוח חודשי' }).click(); await lead.getByLabel('שם', { exact: true }).fill('דוח חודשי חדש'); await lead.getByRole('button', { name: 'אחת לשבועיים' }).click(); await fits(lead); await shot(lead, 'cyc-edit'); await lead.getByRole('button', { name: 'שמור' }).click(); await lead.locator('.board tr', { hasText: 'דוח חודשי חדש' }).getByText('אחת לשבועיים').waitFor()
+    await wide.context().close(); await lead.context().close(); await go(boss, '')
   })
 
   if (PART === 5) await step('חייל שנבחר עורך את המלאי של הצוות שלו', async () => {

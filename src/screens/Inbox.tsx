@@ -4,6 +4,7 @@ import { readNotices } from '../lib/store'
 import { go } from '../nav'
 import { PushCard } from '../Push'
 import { useMeta } from '../ui'
+import { RedAlerts } from './Cycles'
 
 export function Bell() {
   const n = useMeta().inbox.filter((x) => !x.read).length
@@ -11,7 +12,7 @@ export function Bell() {
 }
 export function Inbox() {
   // מה שהיה חדש בכניסה נשאר מסומן גם אחרי שהשרת רשם שנקרא
-  const { inbox } = useMeta(), [fresh] = useState(() => new Set(inbox.filter((x) => !x.read).map((x) => x.id))), top = inbox[0]?.id
+  const m = useMeta(), { inbox } = m, [fresh] = useState(() => new Set(inbox.filter((x) => !x.read).map((x) => x.id))), top = inbox[0]?.id
   useEffect(() => { void readNotices() }, [top])
-  return <><div className="card">{inbox.map((x) => <button key={x.id} className="row" onClick={() => go(x.url)}><span className="grow"><b>{x.title}</b><span className="sub">{x.body && <>{x.body}<br /></>}{fmtTime(x.at)}</span></span>{(fresh.has(x.id) || !x.read) && <span className="tag bad">חדש</span>}</button>)}{!inbox.length && <p className="empty">אין התראות.</p>}</div><PushCard /></>
+  return <><RedAlerts m={m} /><div className="card">{inbox.map((x) => <button key={x.id} className="row" onClick={() => go(x.url)}><span className="grow"><b>{x.title}</b><span className="sub">{x.body && <>{x.body}<br /></>}{fmtTime(x.at)}</span></span>{(fresh.has(x.id) || !x.read) && <span className="tag bad">חדש</span>}</button>)}{!inbox.length && <p className="empty">אין התראות.</p>}</div><PushCard /></>
 }

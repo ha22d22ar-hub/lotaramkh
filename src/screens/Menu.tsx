@@ -17,6 +17,7 @@ export const ICONS: Record<string, string> = {
   plans: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM14 17l2 2 4-4',
   'week-plan': 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h3M13 14h3M8 17h3',
   'app-check': 'M6 2h12v20H6zM9 12l2 2 4-4M11 19h2',
+  cycles: 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', audit: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.500 16.500L21 21M8 9h6M8 13h4', 'library/log': 'M12 3v12M8 11l4 4 4-4M4 19h16', account: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21a7 7 0 0 1 14 0',
 }
 type Link = [string, string, number?]
@@ -26,7 +27,7 @@ function hubs(m: Meta) {
   const boss = m.me.role === 'manager', inside = m.me.role !== 'reservist', on = (ok: boolean, ...l: Link[]) => (ok ? l : [])
   return {
     schedule: [['schedule', 'לו״ז'], ['list/meeting', 'כל הפגישות'], ...on(inside, ['week-plan', 'לו״ז המחלקה'])],
-    reports: [['list/report', 'דוחות'], ['tzelem', 'ספירת צל״ם'], ...on(has(m, 'audit'), ['report-log', 'מי עשה מה'])],
+    reports: [['list/report', 'דוחות'], ...on(!!m.cycles, ['cycles', 'מחזורי']), ['tzelem', 'ספירת צל״ם'], ...on(has(m, 'audit'), ['report-log', 'מי עשה מה'])],
     stock: [['list/inventory', 'מלאי'], ...on(inside, ['signouts', 'חתימה על ציוד', m.signouts?.mine]), ...desks(m).map((t): Link => ['desk?t=' + t.id, 'החתמות ' + t.name]), ...guestDesks(m).map((t): Link => ['guests?t=' + t.id, 'החתמות חוץ, ' + t.name])],
     data: [['metrics', 'מדדי המחלקה'], ...on(canControl(m), ['control', 'משימות']), ['history', 'היסטוריה'], ['export', 'ייצוא נתונים']],
     people: [['people', 'אנשים'], ...on(seesClearance(m), ['clearances', 'סיווגים ורישיונות']), ...on(has(m, 'users'), ['users', 'משתמשים'])],
@@ -44,7 +45,7 @@ export function allLinks(m: Meta): Group[] {
   const boss = m.me.role === 'manager', inside = m.me.role !== 'reservist', on = (ok: boolean, ...l: Link[]) => (ok ? l : []), h = hubs(m), team: Link[] = [['people', 'אנשים'], ['routines', 'פעולות יומיות']]
   return [
     ['דשבורד למנהל', on(boss, ...team, ['safe', 'כספת סיסמאות'], ['plans', 'תוכניות 2027'])],
-    ['יום יום', [['schedule', 'לו״ז ופגישות'], ['list/report', 'דוחות'], ['list/inventory', 'ניהול מלאי', m.signouts?.mine], ['list/doc', 'תיעוד'], ['metrics', 'מדדים'], ['list/file', 'מסמכים'], ...on(inside, ['musters', 'מסדרים']), ...on(!boss, ...team)]],
+    ['יום יום', [['schedule', 'לו״ז ופגישות'], ['list/report', 'דוחות'], ...on(!!m.cycles, ['cycles', 'לוח מחזורי', m.cycles?.wait]), ['list/inventory', 'ניהול מלאי', m.signouts?.mine], ['list/doc', 'תיעוד'], ['metrics', 'מדדים'], ['list/file', 'מסמכים'], ...on(inside, ['musters', 'מסדרים']), ...on(!boss, ...team)]],
     ['ניהול וחשבון', [...on(!!m.me.owner, ['edit', 'עריכת האפליקציה']), ...on(has(m, 'settings'), ['settings', 'הגדרות']), ...(h.audit.length ? [[h.audit[0][0], h.audit[0][1]] as Link] : []), ['account', 'החשבון שלי']]],
   ]
 }
@@ -58,5 +59,5 @@ export function Menu() {
   // לא חלק מ-allLinks, כדי שלא ייכנס לעריכת האפליקציה ולהגדרות שכולם מקבלים
   const extra = (l: Link[]): Link[] => (m.dm && l.some(([k]) => k === 'account') ? [...l, ['app-check', 'בדיקת אפליקציה']] : l)
   const groups = allLinks(m).map(([t, l]): Group => [a.names[t] || t, sorted(l, a.order).filter(([k]) => FIXED.includes(k) || !a.who[k] || rank >= RANK[a.who[k]])]).map(([t, l]): Group => [t, extra(l)])
-  return <>{groups.filter(([, l]) => l.length).map(([t, l]) => <Section key={t} title={t}><div className="menu">{l.map(([to, x, n]) => <button key={to} className="btn" onClick={() => go(to)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICONS[to] ?? ICONS[to.split('?')[0]]} /></svg>{a.names[to] || x}{!!n && <i aria-label={`${n} חתומים עליך`}>{n}</i>}</button>)}</div></Section>)}</>
+  return <>{groups.filter(([, l]) => l.length).map(([t, l]) => <Section key={t} title={t}><div className="menu">{l.map(([to, x, n]) => <button key={to} className="btn" onClick={() => go(to)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICONS[to] ?? ICONS[to.split('?')[0]]} /></svg>{a.names[to] || x}{!!n && <i aria-label={to === 'cycles' ? `${n} ממתינים לאישור` : `${n} חתומים עליך`}>{n}</i>}</button>)}</div></Section>)}</>
 }

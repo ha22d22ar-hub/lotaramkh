@@ -10,6 +10,7 @@ import { isShort, isTask } from '../lib/metrics.ts'
 import { Clock, GreetPick } from '../Greet'
 import { PushCard } from '../Push'
 import { Menu } from './Menu'
+import { CycleCards } from './Cycles'
 import { KIND, WHO } from './Cleaning'
 import { MoveRow } from './Inventory'
 import { runs } from '../lib/routines.ts'
@@ -66,6 +67,7 @@ export function Home() {
         <button className={'tile' + (late ? ' hot' : '')} onClick={() => go('list/task?s=late')}><b><Count n={late} /></b>באיחור</button>
       </div>
     </div>
+    <CycleCards />
     {appCfg(m).banner && <div className="note"><span style={{ whiteSpace: 'pre-line' }}>{appCfg(m).banner}</span></div>}
     <div className="quick">
       {canCreate(m, 'task') && <button className="btn main" onClick={() => go('new/task')}>משימה חדשה</button>}

@@ -329,3 +329,20 @@ body { touch-action: manipulation; }
 .popup h2 { font-size: 1.5rem; font-weight: 900; color: var(--brand); } .popup .pre { font-size: 1.25rem; line-height: 1.5; overflow-wrap: anywhere; }
 .popup #popup-t { font-size: 2.4rem; line-height: 1.1; }
 :root[data-theme=black] body { background: var(--bg); }
+
+/* מערך מחזורי. האדום קבוע ולא תלוי בצבע האפליקציה. */
+.redbox { display: grid; gap: 10px; padding: 16px; border-radius: 24px; background: #b00020; color: #fff; border: 3px solid #ffcf33; box-shadow: 0 12px 30px #b0002055; }
+.redbox h2 { font-size: 1.3rem; } .redbox button { display: grid; gap: 2px; text-align: start; padding: 10px 14px; min-height: 48px; border-radius: 14px; background: #fff; color: #7d0017; } .redbox button b { overflow-wrap: anywhere; } .redbox .more { background: transparent; color: #fff; text-decoration: underline; }
+.tag.red { background: #b00020; color: #fff; }
+.cyc { display: grid; gap: 12px; padding: 16px; border-radius: var(--r); background: var(--card); box-shadow: 0 1px 2px var(--c-7a061614), 0 12px 32px var(--c-7a061612); }
+.cyc > button:first-child { display: grid; gap: 4px; justify-items: start; text-align: start; } .cyc .why { color: #8f001a; font-weight: 650; } .cyc b { font-weight: 700; overflow-wrap: anywhere; } .cyc.late { color: var(--ink); font-weight: inherit; border: 2px solid #b00020; background: #fff1f2; }
+.board { width: 100%; border-collapse: collapse; font-size: .92rem; } .board th, .board td { padding: 10px 12px; text-align: start; vertical-align: top; border-top: 1px solid var(--line); } .board thead th { border-top: 0; font-size: .82rem; color: var(--muted); } .board td:last-child { font-weight: inherit; } .board .sub { display: block; } .board tr.off { opacity: .55; } .board tr.late { color: var(--ink); font-weight: inherit; background: #fff1f2; box-shadow: inset -5px 0 #b00020; } .board .link { min-height: 0; text-align: start; } .board .link:disabled { text-decoration: none; opacity: 1; color: inherit; } .board .btn { min-height: 44px; padding: 4px 14px; } .board input { width: 100%; min-width: 0; }
+.card:has(> .board) { overflow-x: auto; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; } .facts dt { color: var(--muted); } .facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.past { padding: 10px 16px; border-top: 1px solid var(--line); } .past:first-child { border-top: 0; } .past summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; } .past summary .grow { flex: 1; }
+@media (max-width: 760px) {
+  .board, .board tbody, .board tr, .board td { display: block; } .board thead { display: none; } .board tr { padding: 12px 16px; border-top: 1px solid var(--line); } .board tr:first-child { border-top: 0; }
+  .board td { display: grid; grid-template-columns: 6.2em 1fr; gap: 2px 10px; padding: 4px 0; border: 0; } .board td::before { content: attr(data-l); color: var(--muted); } .board td > * { grid-column: 2; justify-self: start; } .board td > input { justify-self: stretch; } .board td:not([data-l]) { display: block; margin-top: 6px; } .board td:not([data-l])::before { content: none; }
+  .board td:first-child { display: block; } .board td:first-child::before { content: none; } .board td:first-child > :first-child { font-weight: 700; font-size: 1.05rem; }
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

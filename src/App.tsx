@@ -49,6 +49,7 @@ import { ControlScreen } from './screens/Control'
 import { Users, UserForm } from './screens/Users'
 import { SettingsScreen } from './screens/Settings'
 import { Audit } from './screens/Audit'
+import { CyclePage, CyclesScreen } from './screens/Cycles'
 import { SyncScreen } from './screens/Sync'
 
 const SafeScreen = lazy(() => import('./screens/Safe').then((x) => ({ default: x.SafeScreen })))
@@ -123,6 +124,7 @@ export function App() {
       case 'routines': return ['פעולות יומיות', <RoutinesScreen key={location.hash} query={query} />]
       case 'report-log': return has(s.meta!, 'audit') ? ['דוחות', <Audit only="report" />] : missing
       case 'tzelem': return ['דוחות', <ArmsScreen />]
+      case 'cycles': return !s.meta!.cycles ? missing : b ? ['פרטי פריט', <CyclePage key={b} id={b} />] : ['דוחות', <CyclesScreen key={location.hash} query={query} />]
       case 'export': return ['מדדים', <ExportScreen />]
       case 'signouts': return [s.meta!.me.role === 'soldier' ? 'חתימה על ציוד' : 'ניהול מלאי', <SignoutsScreen />]
       case 'schedule': return ['לו״ז ופגישות', <ScheduleScreen key={location.hash} query={query} />]

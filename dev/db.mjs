@@ -136,3 +136,22 @@ export async function seed(db) {
   await save('soldier', { kind: 'textile', title: 'כיסוי לציוד קשר', body: 'נגזר הבד, מחכה לתפירה', status: 'in_progress', on_date: day(-6), assignees: [soldier.id], data: { work_type: 'גזירה', qty: 10 } })
   return { users, teams: T, recs, today, day, save }
 }
+
+/** מערך מחזורי לדוגמה: תפקידים, מחזיקים ופריטים בתאריכים קבועים */
+export async function seedCycles(db, s) {
+  const post = async (key, name, holder, team = null) => (await db.query(`insert into app.posts (key, name, holder, team_id) values ($1,$2,$3,$4) returning id`, [key, name, holder, team])).rows[0].id
+  const U = s.users, P = { commander: await post('commander', 'מפקד לדוגמה', U.manager.id), admin: await post('admin', 'מנהל לדוגמה', U.lead.id), office: await post(null, 'לשכה', U.deputy.id), cars: await post(null, 'רכבים', U.soldier.id), ammo: await post(null, 'ספירות', U.soldier2.id), field: await post(null, 'סיורים', null, s.teams.textile) }
+  const C = {}
+  const add = async (key, title, kind, owner, ok, every, first, warnOwner, warnOk, x = {}) => { C[key] = (await db.query(`insert into app.cycles (key, title, kind, owner_post, ok_post, every, first_on, from_on, warn_owner, warn_ok, auto, secret, help_post, help_text) values ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10,$11,$12,$13) returning id`,
+    [key, title, kind, owner, ok, every, first, warnOwner, warnOk, x.auto ?? null, x.secret ?? false, x.help ?? null, x.text ?? ''])).rows[0].id }
+  const d = s.day
+  await add('cars', 'שטיפת רכבים', 'task', P.cars, P.commander, 'week2', d(0), [7, 3, 0], [0])
+  await add('talk', 'שיחה רחבה', 'talk', P.commander, P.commander, 'week', d(3), [3], [], { help: P.office, text: 'נקבע זמן בלו״ז' })
+  await add('monthly', 'דוח חודשי', 'report', P.office, P.commander, 'month', d(3), [7, 3], [0])
+  await add('tour', 'דוח סיור', 'report', P.field, P.commander, 'week', d(2), [], [0], { auto: 'infra' })
+  await add('stock', 'מלאי מול מצאי', 'report', P.commander, P.commander, 'month', d(1), [0], [], { auto: 'stock' })
+  await add('ammo', 'דוח ספירות', 'report', P.ammo, P.commander, 'month', d(2), [7], [0], { auto: 'sheet', secret: true })
+  await add('clear', 'מעבר על הרשימה', 'report', P.commander, P.commander, 'week', d(0), [0], [], { auto: 'clear' })
+  await db.query(`select app.make_runs(app.today())`)
+  return { P, C }
+}

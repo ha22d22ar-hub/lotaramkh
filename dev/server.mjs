@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { addPhoto, createDb, dropFile, rpc, seed, seePhoto, claimsFor } from './db.mjs'
+import { addPhoto, createDb, dropFile, rpc, seed, seedCycles, seePhoto, claimsFor } from './db.mjs'
 
 import pptx from 'pptxgenjs'
 import { sendWeek, tick } from '../supabase/functions/jobs/core.ts'
@@ -11,7 +11,7 @@ import { check, start as challenge } from '../supabase/functions/passkey/core.ts
 import { share, ShareError } from '../supabase/functions/share/core.ts'
 
 const db = await createDb()
-await seed(db)
+const seeded = await seed(db)
 // משתמשי הדוגמה כבר מילאו תאריכים, חוץ ממי שעוד לא נכנס
 await db.query(`insert into app.releases (profile_id, day, birthday) select id, '2030-01-01', '2000-06-15' from app.profiles where phone is not null`)
 const files = new Map(), signed = new Map(), sign = (path) => { const k = randomUUID(); signed.set(k, path); return k }, refresh = new Map(), links = new Map()
@@ -91,6 +91,7 @@ createServer(async (req, res) => {
       await sendWeek(jobs, body.id, await rpc(db, claims, 'can_send_week', { p_id: body.id }))
       return send(200, { ok: true })
     }
+    if (path === '/dev/cycles') { const { C } = await seedCycles(db, seeded); await db.query(`insert into app.cycle_runs (cycle_id, slot, due) values ($1, $2, $2)`, [C.cars, seeded.day(-14)]); await db.query(`select app.tick_cycles(app.today() + time '09:00')`); return send(200, {}) }
     if (path === '/dev/pair') { await db.query(`insert into app.dm_pair (a, b) select (select id from app.profiles where phone = '+972500000001'), (select id from app.profiles where phone = '+972500000003')`); return send(200, {}) }
     if (path === '/dev/owner') { await db.query(`select app.make_owner(id) from app.profiles where full_name = 'מנהל לדוגמה'`); return send(200, {}) }
     if (path === '/dev/outbox') return send(200, { mails, pushes })
