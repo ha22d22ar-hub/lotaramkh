@@ -75,7 +75,7 @@ function Row({ c, r, load }: { c: Cycle; r: Run; load?: () => Promise<void> }) {
 }
 const pair = (b: Board, ok: (c: Cycle, r: Run) => boolean) => b.runs.map((r) => ({ r, c: b.cycles.find((c) => c.id === r.cycle)! })).filter((x) => x.c && x.r.state !== 'done' && ok(x.c, x.r)).sort((a, z) => byLate(a.r, z.r))
 
-/** מסך חזן: קודם האדום, אחר כך מה שמחכה, ובסוף מה שמתקרב */
+/** מסך המפקד: קודם האדום, אחר כך מה שמחכה, ובסוף מה שמתקרב */
 function Wait({ b, load }: { b: Board; load: () => Promise<void> }) {
   const m = useMeta(), l = pair(b, (c) => c.ok || b.all && !!c.ok_post), late = l.filter((x) => x.r.late), wait = l.filter((x) => !x.r.late && (x.r.state === 'sent' || isSelf(x.c) && x.r.due <= today())), soon = l.filter((x) => !late.includes(x) && !wait.includes(x) && x.r.due <= addDays(today(), 14))
   const old = m.cycles!.red.filter((x) => x.url.startsWith('r/')), row = (x: typeof l[number]) => <Row key={x.r.id} {...x} load={load} />
